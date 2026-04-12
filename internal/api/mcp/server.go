@@ -1,0 +1,295 @@
+package mcp
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/workergraph/workergraph/internal/domain"
+	"github.com/workergraph/workergraph/internal/store"
+)
+
+type Server struct {
+	queues    store.QueueStore
+	jobs      store.JobStore
+	attempts  store.AttemptStore
+	workers   store.WorkerStore
+	incidents store.IncidentStore
+	policies  store.PolicyStore
+	owners    store.OwnerStore
+}
+
+func NewServer(queues store.QueueStore, jobs store.JobStore, attempts store.AttemptStore, workers store.WorkerStore, incidents store.IncidentStore, policies store.PolicyStore, owners store.OwnerStore) *Server {
+	return &Server{queues: queues, jobs: jobs, attempts: attempts, workers: workers, incidents: incidents, policies: policies, owners: owners}
+}
+
+func (s *Server) HTTPHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		payload, err := s.snapshot(r.Context())
+		if err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(payload)
+	})
+}
+
+func (s *Server) ServeStdio(ctx context.Context) error {
+	scanner := bufio.NewScanner(os.Stdin)
+	encoder := json.NewEncoder(os.Stdout)
+	encoder.SetEscapeHTML(false)
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		default:
+		}
+		if !scanner.Scan() {
+			if err := scanner.Err(); err != nil {
+				return err
+			}
+			return nil
+		}
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		response, err := s.dispatch(ctx, line)
+		if err != nil {
+			return err
+		}
+		if err := encoder.Encode(response); err != nil {
+			return err
+		}
+	}
+}
+
+func (s *Server) dispatch(ctx context.Context, line string) (map[string]any, error) {
+	var request map[string]any
+	if err := json.Unmarshal([]byte(line), &request); err == nil {
+		method, _ := request["method"].(string)
+		id := request["id"]
+
+		switch method {
+		case "initialize":
+			return rpcResult(id, map[string]any{
+				"protocolVersion": "2024-11-05",
+				"serverInfo":      map[string]any{"name": "workergraph-mcp", "version": "1.0.0"},
+				"capabilities":    map[string]any{"tools": map[string]any{}},
+			}), nil
+		case "snapshot", "resources/read":
+			payload, err := s.snapshot(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return rpcResult(id, payload), nil
+		case "tools/list":
+			return rpcResult(id, map[string]any{"tools": s.toolsList()}), nil
+		case "tools/call":
+			return s.handleToolCall(ctx, id, request)
+		}
+	}
+	if line == "snapshot" || line == "status" {
+		return s.snapshot(ctx)
+	}
+	return map[string]any{"server": "workergraph-mcp", "commands": []string{"snapshot", "status"}, "time": time.Now().UTC()}, nil
+}
+
+func rpcResult(id any, result any) map[string]any {
+	return map[string]any{"jsonrpc": "2.0", "id": id, "result": result}
+}
+
+func rpcError(id any, code int, message string) map[string]any {
+	return map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{"code": code, "message": message}}
+}
+
+func (s *Server) toolsList() []map[string]any {
+	return []map[string]any{
+		{
+			"name":        "snapshot",
+			"description": "Return a full read-only WorkerGraph snapshot.",
+			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
+		},
+		{
+			"name":        "list_queues",
+			"description": "List queues with optional environment, status, technology, limit, and offset filters.",
+			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{"environment": map[string]any{"type": "string"}, "status": map[string]any{"type": "string"}, "technology": map[string]any{"type": "string"}, "limit": map[string]any{"type": "integer"}, "offset": map[string]any{"type": "integer"}}},
+		},
+		{
+			"name":        "get_queue",
+			"description": "Fetch a single queue by id.",
+			"inputSchema": map[string]any{"type": "object", "required": []string{"id"}, "properties": map[string]any{"id": map[string]any{"type": "string"}}},
+		},
+		{
+			"name":        "list_workers",
+			"description": "List workers with optional pool, status, region, technology, limit, and offset filters.",
+			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{"pool_id": map[string]any{"type": "string"}, "status": map[string]any{"type": "string"}, "region": map[string]any{"type": "string"}, "technology": map[string]any{"type": "string"}, "limit": map[string]any{"type": "integer"}, "offset": map[string]any{"type": "integer"}}},
+		},
+		{
+			"name":        "list_incidents",
+			"description": "List incidents with optional status, severity, queue_id, limit, and offset filters.",
+			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{"status": map[string]any{"type": "string"}, "severity": map[string]any{"type": "string"}, "queue_id": map[string]any{"type": "string"}, "limit": map[string]any{"type": "integer"}, "offset": map[string]any{"type": "integer"}}},
+		},
+	}
+}
+
+func (s *Server) handleToolCall(ctx context.Context, id any, request map[string]any) (map[string]any, error) {
+	params, _ := request["params"].(map[string]any)
+	name, _ := params["name"].(string)
+	arguments, _ := params["arguments"].(map[string]any)
+
+	switch name {
+	case "snapshot":
+		payload, err := s.snapshot(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return rpcResult(id, toolResult("Generated WorkerGraph snapshot.", payload)), nil
+	case "list_queues":
+		queues, err := s.queues.ListQueues(ctx, domain.QueueFilters{
+			Environment: stringArg(arguments, "environment"),
+			Status:      domain.QueueStatus(stringArg(arguments, "status")),
+			Technology:  domain.Technology(stringArg(arguments, "technology")),
+			Limit:       intArg(arguments, "limit"),
+			Offset:      intArg(arguments, "offset"),
+		})
+		if err != nil {
+			return nil, err
+		}
+		return rpcResult(id, toolResult(fmt.Sprintf("Listed %d queue(s).", len(queues)), map[string]any{"data": queues, "count": len(queues)})), nil
+	case "get_queue":
+		queueID := stringArg(arguments, "id")
+		if queueID == "" {
+			return rpcError(id, -32602, "missing required argument: id"), nil
+		}
+		queue, err := s.queues.GetQueue(ctx, queueID)
+		if err != nil {
+			return nil, err
+		}
+		return rpcResult(id, toolResult(fmt.Sprintf("Loaded queue %s.", queue.ID), map[string]any{"data": queue})), nil
+	case "list_workers":
+		workers, err := s.workers.ListWorkers(ctx, domain.WorkerFilters{
+			PoolID:     stringArg(arguments, "pool_id"),
+			Status:     domain.WorkerStatus(stringArg(arguments, "status")),
+			Region:     stringArg(arguments, "region"),
+			Technology: domain.Technology(stringArg(arguments, "technology")),
+			Limit:      intArg(arguments, "limit"),
+			Offset:     intArg(arguments, "offset"),
+		})
+		if err != nil {
+			return nil, err
+		}
+		return rpcResult(id, toolResult(fmt.Sprintf("Listed %d worker(s).", len(workers)), map[string]any{"data": workers, "count": len(workers)})), nil
+	case "list_incidents":
+		incidents, err := s.incidents.ListIncidents(ctx, domain.IncidentFilters{
+			Status:   domain.IncidentStatus(stringArg(arguments, "status")),
+			Severity: domain.IncidentSeverity(stringArg(arguments, "severity")),
+			QueueID:  stringArg(arguments, "queue_id"),
+			Limit:    intArg(arguments, "limit"),
+			Offset:   intArg(arguments, "offset"),
+		})
+		if err != nil {
+			return nil, err
+		}
+		return rpcResult(id, toolResult(fmt.Sprintf("Listed %d incident(s).", len(incidents)), map[string]any{"data": incidents, "count": len(incidents)})), nil
+	default:
+		return rpcError(id, -32601, fmt.Sprintf("unknown tool %q", name)), nil
+	}
+}
+
+func toolResult(message string, payload map[string]any) map[string]any {
+	return map[string]any{
+		"content":           []map[string]any{{"type": "text", "text": message}},
+		"structuredContent": payload,
+	}
+}
+
+func stringArg(arguments map[string]any, key string) string {
+	if arguments == nil {
+		return ""
+	}
+	value, _ := arguments[key].(string)
+	return value
+}
+
+func intArg(arguments map[string]any, key string) int {
+	if arguments == nil {
+		return 0
+	}
+	value, ok := arguments[key]
+	if !ok {
+		return 0
+	}
+	switch typed := value.(type) {
+	case float64:
+		return int(typed)
+	case float32:
+		return int(typed)
+	case int:
+		return typed
+	case int32:
+		return int(typed)
+	case int64:
+		return int(typed)
+	default:
+		return 0
+	}
+}
+
+func (s *Server) snapshot(ctx context.Context) (map[string]any, error) {
+	queues, err := s.queues.ListQueues(ctx, domain.QueueFilters{})
+	if err != nil {
+		return nil, err
+	}
+	jobs, err := s.jobs.ListJobs(ctx, domain.JobFilters{})
+	if err != nil {
+		return nil, err
+	}
+	attempts, err := s.attempts.ListAttempts(ctx, domain.JobFilters{})
+	if err != nil {
+		return nil, err
+	}
+	workers, err := s.workers.ListWorkers(ctx, domain.WorkerFilters{})
+	if err != nil {
+		return nil, err
+	}
+	incidents, err := s.incidents.ListIncidents(ctx, domain.IncidentFilters{})
+	if err != nil {
+		return nil, err
+	}
+	policies, err := s.policies.ListPolicies(ctx)
+	if err != nil {
+		return nil, err
+	}
+	owners, err := s.owners.ListOwners(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{
+		"server": "workergraph-mcp",
+		"resources": map[string]any{
+			"queues":    queues,
+			"jobs":      jobs,
+			"attempts":  attempts,
+			"workers":   workers,
+			"incidents": incidents,
+			"policies":  policies,
+			"owners":    owners,
+		},
+		"meta": map[string]any{
+			"generated_at": time.Now().UTC(),
+			"summary":      fmt.Sprintf("queues=%d jobs=%d attempts=%d workers=%d incidents=%d", len(queues), len(jobs), len(attempts), len(workers), len(incidents)),
+		},
+	}, nil
+}
