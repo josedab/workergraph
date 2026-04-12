@@ -1,0 +1,144 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	_ "github.com/lib/pq"
+
+	"github.com/workergraph/workergraph/internal/domain"
+	storepkg "github.com/workergraph/workergraph/internal/store"
+)
+
+var errNotImplemented = errors.New("not implemented")
+
+type Store struct {
+	db *sql.DB
+}
+
+var (
+	_ storepkg.QueueStore       = (*Store)(nil)
+	_ storepkg.JobStore         = (*Store)(nil)
+	_ storepkg.AttemptStore     = (*Store)(nil)
+	_ storepkg.WorkerStore      = (*Store)(nil)
+	_ storepkg.WorkerPoolStore  = (*Store)(nil)
+	_ storepkg.IncidentStore    = (*Store)(nil)
+	_ storepkg.PolicyStore      = (*Store)(nil)
+	_ storepkg.RemediationStore = (*Store)(nil)
+	_ storepkg.DeploymentStore  = (*Store)(nil)
+	_ storepkg.OwnerStore       = (*Store)(nil)
+	_ storepkg.AuditStore       = (*Store)(nil)
+	_ storepkg.GraphStore       = (*Store)(nil)
+)
+
+func NewStore(connString string) (*Store, error) {
+	db, err := sql.Open("postgres", connString)
+	if err != nil {
+		return nil, err
+	}
+	return &Store{db: db}, nil
+}
+
+func (s *Store) DB() *sql.DB { return s.db }
+
+func (s *Store) Close() error {
+	if s.db == nil {
+		return nil
+	}
+	return s.db.Close()
+}
+
+func (s *Store) Queues() storepkg.QueueStore             { return s }
+func (s *Store) Jobs() storepkg.JobStore                 { return s }
+func (s *Store) Attempts() storepkg.AttemptStore         { return s }
+func (s *Store) Workers() storepkg.WorkerStore           { return s }
+func (s *Store) WorkerPools() storepkg.WorkerPoolStore   { return s }
+func (s *Store) Incidents() storepkg.IncidentStore       { return s }
+func (s *Store) Policies() storepkg.PolicyStore          { return s }
+func (s *Store) Remediations() storepkg.RemediationStore { return s }
+func (s *Store) Deployments() storepkg.DeploymentStore   { return s }
+func (s *Store) Owners() storepkg.OwnerStore             { return s }
+func (s *Store) Audit() storepkg.AuditStore              { return s }
+func (s *Store) Graph() storepkg.GraphStore              { return s }
+
+func (s *Store) Migrate(context.Context) error { return errNotImplemented }
+
+func (s *Store) UpsertQueue(context.Context, domain.Queue) error { return errNotImplemented }
+func (s *Store) ListQueues(context.Context, domain.QueueFilters) ([]domain.Queue, error) {
+	return nil, errNotImplemented
+}
+func (s *Store) GetQueue(context.Context, string) (domain.Queue, error) {
+	return domain.Queue{}, errNotImplemented
+}
+
+func (s *Store) UpsertJob(context.Context, domain.Job) error { return errNotImplemented }
+func (s *Store) ListJobs(context.Context, domain.JobFilters) ([]domain.Job, error) {
+	return nil, errNotImplemented
+}
+func (s *Store) GetJob(context.Context, string) (domain.Job, error) {
+	return domain.Job{}, errNotImplemented
+}
+
+func (s *Store) UpsertAttempt(context.Context, domain.Attempt) error { return errNotImplemented }
+func (s *Store) ListAttempts(context.Context, domain.JobFilters) ([]domain.Attempt, error) {
+	return nil, errNotImplemented
+}
+func (s *Store) GetAttempt(context.Context, string) (domain.Attempt, error) {
+	return domain.Attempt{}, errNotImplemented
+}
+
+func (s *Store) UpsertWorker(context.Context, domain.Worker) error { return errNotImplemented }
+func (s *Store) ListWorkers(context.Context, domain.WorkerFilters) ([]domain.Worker, error) {
+	return nil, errNotImplemented
+}
+func (s *Store) GetWorker(context.Context, string) (domain.Worker, error) {
+	return domain.Worker{}, errNotImplemented
+}
+
+func (s *Store) UpsertWorkerPool(context.Context, domain.WorkerPool) error { return errNotImplemented }
+func (s *Store) ListWorkerPools(context.Context) ([]domain.WorkerPool, error) {
+	return nil, errNotImplemented
+}
+func (s *Store) GetWorkerPool(context.Context, string) (domain.WorkerPool, error) {
+	return domain.WorkerPool{}, errNotImplemented
+}
+
+func (s *Store) UpsertIncident(context.Context, domain.Incident) error { return errNotImplemented }
+func (s *Store) ListIncidents(context.Context, domain.IncidentFilters) ([]domain.Incident, error) {
+	return nil, errNotImplemented
+}
+func (s *Store) GetIncident(context.Context, string) (domain.Incident, error) {
+	return domain.Incident{}, errNotImplemented
+}
+
+func (s *Store) UpsertPolicy(context.Context, domain.Policy) error { return errNotImplemented }
+func (s *Store) ListPolicies(context.Context) ([]domain.Policy, error) {
+	return nil, errNotImplemented
+}
+
+func (s *Store) UpsertRemediationPlan(context.Context, domain.RemediationPlan) error {
+	return errNotImplemented
+}
+func (s *Store) ListRemediationPlans(context.Context) ([]domain.RemediationPlan, error) {
+	return nil, errNotImplemented
+}
+
+func (s *Store) UpsertDeployment(context.Context, domain.Deployment) error { return errNotImplemented }
+func (s *Store) ListDeployments(context.Context) ([]domain.Deployment, error) {
+	return nil, errNotImplemented
+}
+
+func (s *Store) UpsertOwner(context.Context, domain.Owner) error { return errNotImplemented }
+func (s *Store) ListOwners(context.Context) ([]domain.Owner, error) {
+	return nil, errNotImplemented
+}
+
+func (s *Store) AppendAuditEntry(context.Context, domain.AuditEntry) error { return errNotImplemented }
+func (s *Store) ListAuditEntries(context.Context) ([]domain.AuditEntry, error) {
+	return nil, errNotImplemented
+}
+
+func (s *Store) QueryGraph(context.Context, domain.GraphQuery) (domain.GraphResponse, error) {
+	return domain.GraphResponse{}, errNotImplemented
+}
