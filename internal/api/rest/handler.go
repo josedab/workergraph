@@ -1,0 +1,509 @@
+package rest
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/workergraph/workergraph/internal/adapter"
+	"github.com/workergraph/workergraph/internal/domain"
+	"github.com/workergraph/workergraph/internal/store"
+)
+
+type Handler struct {
+	queues       store.QueueStore
+	jobs         store.JobStore
+	attempts     store.AttemptStore
+	workers      store.WorkerStore
+	pools        store.WorkerPoolStore
+	incidents    store.IncidentStore
+	policies     store.PolicyStore
+	remediations store.RemediationStore
+	deployments  store.DeploymentStore
+	owners       store.OwnerStore
+	audit        store.AuditStore
+	graph        store.GraphStore
+	adapters     *adapter.Registry
+}
+
+type remediationActionRequest struct {
+	Type       string                 `json:"type"`
+	Target     string                 `json:"target"`
+	Parameters map[string]interface{} `json:"parameters"`
+}
+
+type remediationPlanRequest struct {
+	IncidentID       string                     `json:"incident_id"`
+	RequestedActions []remediationActionRequest `json:"requested_actions"`
+}
+
+func NewHandler(
+	queues store.QueueStore,
+	jobs store.JobStore,
+	attempts store.AttemptStore,
+	workers store.WorkerStore,
+	pools store.WorkerPoolStore,
+	incidents store.IncidentStore,
+	policies store.PolicyStore,
+	remediations store.RemediationStore,
+	deployments store.DeploymentStore,
+	owners store.OwnerStore,
+	audit store.AuditStore,
+	graph store.GraphStore,
+	adapters *adapter.Registry,
+) *Handler {
+	return &Handler{queues: queues, jobs: jobs, attempts: attempts, workers: workers, pools: pools, incidents: incidents, policies: policies, remediations: remediations, deployments: deployments, owners: owners, audit: audit, graph: graph, adapters: adapters}
+}
+
+func (h *Handler) ListQueues(w http.ResponseWriter, r *http.Request) {
+	limit, offset, err := parsePagination(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	queues, err := h.queues.ListQueues(r.Context(), domain.QueueFilters{Environment: r.URL.Query().Get("environment"), RiskLevel: domain.RiskLevel(r.URL.Query().Get("risk_level")), Status: domain.QueueStatus(r.URL.Query().Get("status")), OwnerID: r.URL.Query().Get("owner_id"), Technology: domain.Technology(r.URL.Query().Get("technology")), Limit: limit, Offset: offset})
+	if err != nil {
+		h.writeStoreError(w, err, "failed to list queues")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": queues})
+}
+
+func (h *Handler) GetQueue(w http.ResponseWriter, r *http.Request) {
+	queueID := chi.URLParam(r, "queue_id")
+	if queueID == "" {
+		writeError(w, http.StatusBadRequest, "queue_id is required")
+		return
+	}
+	queue, err := h.queues.GetQueue(r.Context(), queueID)
+	if err != nil {
+		h.writeStoreError(w, err, "queue not found")
+		return
+	}
+	response := map[string]any{"data": queue}
+	if h.owners != nil && queue.OwnerID != "" {
+		if owner, ok, err := h.findOwner(r.Context(), queue.OwnerID); err == nil && ok {
+			response["owner"] = owner
+		}
+	}
+	if h.policies != nil && len(queue.PolicyIDs) > 0 {
+		if policies, err := h.policies.ListPolicies(r.Context()); err == nil {
+			selected := make([]domain.Policy, 0, len(queue.PolicyIDs))
+			for _, policy := range policies {
+				for _, id := range queue.PolicyIDs {
+					if policy.ID == id {
+						selected = append(selected, policy)
+						break
+					}
+				}
+			}
+			response["policies"] = selected
+		}
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
+func (h *Handler) GetJob(w http.ResponseWriter, r *http.Request) {
+	jobID := chi.URLParam(r, "job_id")
+	if jobID == "" {
+		writeError(w, http.StatusBadRequest, "job_id is required")
+		return
+	}
+	job, err := h.jobs.GetJob(r.Context(), jobID)
+	if err != nil {
+		h.writeStoreError(w, err, "job not found")
+		return
+	}
+	attempts, err := h.findAttemptsByJob(r.Context(), job.ID)
+	if err != nil {
+		h.writeStoreError(w, err, "failed to load job attempts")
+		return
+	}
+	response := map[string]any{"job": job, "attempts": attempts}
+	if queue, err := h.queues.GetQueue(r.Context(), job.QueueID); err == nil {
+		response["queue"] = queue
+		if owner, ok, err := h.findOwner(r.Context(), queue.OwnerID); err == nil && ok {
+			response["owner"] = owner
+		}
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
+func (h *Handler) ListWorkers(w http.ResponseWriter, r *http.Request) {
+	limit, offset, err := parsePagination(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	filters := domain.WorkerFilters{PoolID: r.URL.Query().Get("pool_id"), Status: domain.WorkerStatus(r.URL.Query().Get("status")), Region: r.URL.Query().Get("region"), Technology: domain.Technology(r.URL.Query().Get("technology")), Limit: limit, Offset: offset}
+	workers, err := h.workers.ListWorkers(r.Context(), filters)
+	if err != nil {
+		h.writeStoreError(w, err, "failed to list workers")
+		return
+	}
+	pools := []domain.WorkerPool{}
+	if h.pools != nil {
+		if items, err := h.pools.ListWorkerPools(r.Context()); err == nil {
+			for _, pool := range items {
+				if filters.PoolID != "" && pool.ID != filters.PoolID {
+					continue
+				}
+				pools = append(pools, pool)
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"workers": workers, "pools": pools}})
+}
+
+func (h *Handler) ListIncidents(w http.ResponseWriter, r *http.Request) {
+	limit, offset, err := parsePagination(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	incidents, err := h.incidents.ListIncidents(r.Context(), domain.IncidentFilters{Status: domain.IncidentStatus(r.URL.Query().Get("status")), Severity: domain.IncidentSeverity(r.URL.Query().Get("severity")), QueueID: r.URL.Query().Get("queue_id"), Limit: limit, Offset: offset})
+	if err != nil {
+		h.writeStoreError(w, err, "failed to list incidents")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": incidents})
+}
+
+func (h *Handler) GetIncident(w http.ResponseWriter, r *http.Request) {
+	incidentID := chi.URLParam(r, "incident_id")
+	if incidentID == "" {
+		writeError(w, http.StatusBadRequest, "incident_id is required")
+		return
+	}
+	incident, err := h.incidents.GetIncident(r.Context(), incidentID)
+	if err != nil {
+		h.writeStoreError(w, err, "incident not found")
+		return
+	}
+	response := map[string]any{"data": incident}
+	if h.remediations != nil {
+		if plans, err := h.findRemediationPlans(r.Context(), incidentID); err == nil {
+			response["remediations"] = plans
+		}
+	}
+	if h.audit != nil {
+		if entries, err := h.findAuditEntries(r.Context(), "incident", incidentID, 20); err == nil {
+			response["audit"] = entries
+		}
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
+func (h *Handler) GraphQuery(w http.ResponseWriter, r *http.Request) {
+	payload, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "failed to read request body")
+		return
+	}
+	var query domain.GraphQuery
+	if err := json.Unmarshal(payload, &query); err != nil || query.Entity == "" {
+		var wrapped struct {
+			Query domain.GraphQuery `json:"query"`
+		}
+		if wrapErr := json.Unmarshal(payload, &wrapped); wrapErr != nil || wrapped.Query.Entity == "" {
+			writeError(w, http.StatusBadRequest, "invalid graph query payload")
+			return
+		}
+		query = wrapped.Query
+	}
+	resp, err := h.graph.QueryGraph(r.Context(), query)
+	if err != nil {
+		h.writeStoreError(w, err, "failed to execute graph query")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": resp})
+}
+
+func (h *Handler) PlanRemediation(w http.ResponseWriter, r *http.Request) {
+	var req remediationPlanRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if req.IncidentID == "" {
+		writeError(w, http.StatusBadRequest, "incident_id is required")
+		return
+	}
+	if len(req.RequestedActions) == 0 {
+		writeError(w, http.StatusBadRequest, "requested_actions is required")
+		return
+	}
+	incident, err := h.incidents.GetIncident(r.Context(), req.IncidentID)
+	if err != nil {
+		h.writeStoreError(w, err, "incident not found")
+		return
+	}
+	evidence := make([]string, 0)
+	for _, finding := range incident.Findings {
+		if finding.Summary != "" {
+			evidence = append(evidence, finding.Summary)
+		}
+		evidence = append(evidence, finding.EvidenceRefs...)
+	}
+	if len(evidence) == 0 {
+		evidence = []string{"requested actions captured from API request"}
+	}
+	steps := make([]domain.RemediationStep, 0, len(req.RequestedActions))
+	rollback := make([]string, 0, len(req.RequestedActions))
+	for i, action := range req.RequestedActions {
+		steps = append(steps, domain.RemediationStep{Step: i + 1, Action: action.Type, Target: action.Target, ExpectedEffect: expectedEffect(action.Type), Parameters: action.Parameters})
+		rollback = append(rollback, rollbackAction(action.Type, action.Target, action.Parameters))
+	}
+	plan := domain.RemediationPlan{ID: newID("plan"), WorkspaceID: incident.WorkspaceID, IncidentID: req.IncidentID, RiskLevel: domain.RiskLevelMedium, Status: "approval_required", Summary: fmt.Sprintf("Execute %d requested remediation action(s) for incident %s.", len(req.RequestedActions), req.IncidentID), RequiredApprovals: []string{"operator", "queue_owner"}, Steps: steps, Rollback: rollback, Evidence: evidence, CreatedBy: "api", CreatedAt: time.Now().UTC()}
+	if err := h.remediations.UpsertRemediationPlan(r.Context(), plan); err != nil {
+		h.writeStoreError(w, err, "failed to create remediation plan")
+		return
+	}
+	if h.audit != nil {
+		_ = h.audit.AppendAuditEntry(r.Context(), domain.AuditEntry{ID: newID("audit"), WorkspaceID: incident.WorkspaceID, Action: "remediation_plan_created", Actor: "api", TargetType: "remediation_plan", TargetID: plan.ID, Detail: map[string]interface{}{"incident_id": req.IncidentID, "status": plan.Status}, CreatedAt: time.Now().UTC()})
+	}
+	writeJSON(w, http.StatusCreated, plan)
+}
+
+func (h *Handler) ApproveRemediation(w http.ResponseWriter, r *http.Request) {
+	planID := chi.URLParam(r, "id")
+	if planID == "" {
+		writeError(w, http.StatusBadRequest, "id is required")
+		return
+	}
+	plan, ok, err := h.findRemediationPlan(r.Context(), planID)
+	if err != nil {
+		h.writeStoreError(w, err, "failed to load remediation plan")
+		return
+	}
+	if !ok {
+		h.writeStoreError(w, store.ErrNotFound, "remediation plan not found")
+		return
+	}
+	plan.Status = "approved"
+	if err := h.remediations.UpsertRemediationPlan(r.Context(), plan); err != nil {
+		h.writeStoreError(w, err, "failed to approve remediation plan")
+		return
+	}
+	if h.audit != nil {
+		_ = h.audit.AppendAuditEntry(r.Context(), domain.AuditEntry{ID: newID("audit"), WorkspaceID: plan.WorkspaceID, Action: "remediation_plan_approved", Actor: "api", TargetType: "remediation_plan", TargetID: plan.ID, Detail: map[string]interface{}{"status": plan.Status}, CreatedAt: time.Now().UTC()})
+	}
+	writeJSON(w, http.StatusOK, plan)
+}
+
+func (h *Handler) RegisterAdapter(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": "pending", "message": "runtime adapter registration is not implemented yet"})
+}
+
+func (h *Handler) ListPolicies(w http.ResponseWriter, r *http.Request) {
+	policies, err := h.policies.ListPolicies(r.Context())
+	if err != nil {
+		h.writeStoreError(w, err, "failed to list policies")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": policies})
+}
+
+func (h *Handler) HealthCheck(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "generated_at": time.Now().UTC(), "adapters": h.adapterHealth(r)})
+}
+
+func (h *Handler) GetAdaptersHealth(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"data": h.adapterHealth(r)})
+}
+
+func writeJSON(w http.ResponseWriter, status int, data any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	encoder := json.NewEncoder(w)
+	encoder.SetEscapeHTML(false)
+	_ = encoder.Encode(data)
+}
+
+func writeError(w http.ResponseWriter, status int, message string) {
+	writeJSON(w, status, domain.ErrorResponse{Code: status, Message: message, Details: http.StatusText(status)})
+}
+
+func readJSON(r *http.Request, v any) error {
+	defer r.Body.Close()
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(v); err != nil {
+		return err
+	}
+	if decoder.More() {
+		return errors.New("request body must contain a single JSON object")
+	}
+	return nil
+}
+
+func (h *Handler) writeStoreError(w http.ResponseWriter, err error, fallback string) {
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, fallback)
+		return
+	}
+	if err == nil {
+		writeError(w, http.StatusNotFound, fallback)
+		return
+	}
+	writeError(w, http.StatusInternalServerError, err.Error())
+}
+
+func (h *Handler) adapterHealth(r *http.Request) map[string]adapter.HealthStatus {
+	if h.adapters == nil {
+		return map[string]adapter.HealthStatus{}
+	}
+	return h.adapters.HealthAll(r.Context())
+}
+
+func parsePagination(r *http.Request) (int, int, error) {
+	limit, err := parseOptionalInt(r.URL.Query().Get("limit"))
+	if err != nil {
+		return 0, 0, fmt.Errorf("invalid limit: %w", err)
+	}
+	offset, err := parseOptionalInt(r.URL.Query().Get("offset"))
+	if err != nil {
+		return 0, 0, fmt.Errorf("invalid offset: %w", err)
+	}
+	return limit, offset, nil
+}
+
+func parseOptionalInt(value string) (int, error) {
+	if value == "" {
+		return 0, nil
+	}
+	parsed, err := strconv.Atoi(value)
+	if err != nil {
+		return 0, err
+	}
+	if parsed < 0 {
+		return 0, fmt.Errorf("must be >= 0")
+	}
+	return parsed, nil
+}
+
+func (h *Handler) findAttemptsByJob(ctx context.Context, jobID string) ([]domain.Attempt, error) {
+	attempts, err := h.attempts.ListAttempts(ctx, domain.JobFilters{})
+	if err != nil {
+		return nil, err
+	}
+	items := make([]domain.Attempt, 0)
+	for _, attempt := range attempts {
+		if attempt.JobID == jobID {
+			items = append(items, attempt)
+		}
+	}
+	return items, nil
+}
+
+func (h *Handler) findOwner(ctx context.Context, ownerID string) (domain.Owner, bool, error) {
+	owners, err := h.owners.ListOwners(ctx)
+	if err != nil {
+		return domain.Owner{}, false, err
+	}
+	for _, owner := range owners {
+		if owner.ID == ownerID {
+			return owner, true, nil
+		}
+	}
+	return domain.Owner{}, false, nil
+}
+
+func (h *Handler) findRemediationPlan(ctx context.Context, planID string) (domain.RemediationPlan, bool, error) {
+	plans, err := h.remediations.ListRemediationPlans(ctx)
+	if err != nil {
+		return domain.RemediationPlan{}, false, err
+	}
+	for _, plan := range plans {
+		if plan.ID == planID {
+			return plan, true, nil
+		}
+	}
+	return domain.RemediationPlan{}, false, nil
+}
+
+func (h *Handler) findRemediationPlans(ctx context.Context, incidentID string) ([]domain.RemediationPlan, error) {
+	plans, err := h.remediations.ListRemediationPlans(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]domain.RemediationPlan, 0)
+	for _, plan := range plans {
+		if plan.IncidentID == incidentID {
+			items = append(items, plan)
+		}
+	}
+	return items, nil
+}
+
+func (h *Handler) findAuditEntries(ctx context.Context, targetType, targetID string, limit int) ([]domain.AuditEntry, error) {
+	entries, err := h.audit.ListAuditEntries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]domain.AuditEntry, 0)
+	for _, entry := range entries {
+		if targetType != "" && entry.TargetType != targetType {
+			continue
+		}
+		if targetID != "" && entry.TargetID != targetID {
+			continue
+		}
+		items = append(items, entry)
+	}
+	if limit > 0 && len(items) > limit {
+		items = items[:limit]
+	}
+	return items, nil
+}
+
+func expectedEffect(action string) string {
+	switch strings.ToLower(action) {
+	case "pause_queue":
+		return "Stops new work intake and reduces retry amplification"
+	case "scale_worker_pool":
+		return "Increases worker capacity to improve drain speed"
+	case "resume_queue":
+		return "Resumes normal queue processing"
+	case "restart_worker_pool":
+		return "Refreshes workers to clear stuck or unhealthy processes"
+	default:
+		return "Applies the requested remediation action"
+	}
+}
+
+func rollbackAction(action, target string, params map[string]interface{}) string {
+	switch strings.ToLower(action) {
+	case "pause_queue":
+		return fmt.Sprintf("resume queue %s", target)
+	case "resume_queue":
+		return fmt.Sprintf("pause queue %s", target)
+	case "scale_worker_pool":
+		if previous, ok := params["previous_capacity"]; ok {
+			return fmt.Sprintf("scale worker pool %s to %v", target, previous)
+		}
+		return fmt.Sprintf("restore worker pool %s to previous capacity", target)
+	case "restart_worker_pool":
+		return fmt.Sprintf("restart worker pool %s again if rollback is required", target)
+	default:
+		return fmt.Sprintf("rollback %s for %s", action, target)
+	}
+}
+
+func newID(prefix string) string {
+	buffer := make([]byte, 8)
+	if _, err := rand.Read(buffer); err != nil {
+		return fmt.Sprintf("%s_%d", prefix, time.Now().UTC().UnixNano())
+	}
+	return fmt.Sprintf("%s_%s", prefix, hex.EncodeToString(buffer))
+}
