@@ -1,0 +1,253 @@
+package generic
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math/rand"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/workergraph/workergraph/internal/adapter"
+	"github.com/workergraph/workergraph/internal/domain"
+)
+
+type Config struct {
+	ListenAddr  string `yaml:"listen_addr" json:"listen_addr"`
+	WorkspaceID string `yaml:"workspace_id" json:"workspace_id"`
+}
+
+type GenericAdapter struct {
+	cfg    Config
+	mu     sync.Mutex
+	buffer []domain.Envelope
+	notify chan struct{}
+}
+
+func New(cfg Config) *GenericAdapter {
+	return &GenericAdapter{
+		cfg:    cfg,
+		notify: make(chan struct{}, 1),
+	}
+}
+
+func (a *GenericAdapter) Name() string {
+	return "generic"
+}
+
+func (a *GenericAdapter) Kind() string {
+	return "generic"
+}
+
+func (a *GenericAdapter) Ingest(envelope domain.Envelope) {
+	normalized := envelope
+	if normalized.EventID == "" {
+		normalized.EventID = nextEventID("generic")
+	}
+	if normalized.WorkspaceID == "" {
+		normalized.WorkspaceID = a.workspaceID()
+	}
+	if normalized.OccurredAt.IsZero() {
+		normalized.OccurredAt = time.Now().UTC()
+	}
+	if normalized.Source.Technology == "" {
+		normalized.Source.Technology = domain.TechnologyGeneric
+	}
+	if normalized.Source.AdapterVersion == "" {
+		normalized.Source.AdapterVersion = "push/v1"
+	}
+	if normalized.Source.Cluster == "" {
+		normalized.Source.Cluster = "webhook-ingest"
+	}
+
+	a.mu.Lock()
+	a.buffer = append(a.buffer, normalized)
+	a.mu.Unlock()
+
+	select {
+	case a.notify <- struct{}{}:
+	default:
+	}
+}
+
+func (a *GenericAdapter) Poll(ctx context.Context, since time.Time) ([]domain.Envelope, error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	default:
+	}
+
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	if len(a.buffer) == 0 {
+		return nil, nil
+	}
+
+	events := make([]domain.Envelope, len(a.buffer))
+	copy(events, a.buffer)
+	a.buffer = a.buffer[:0]
+
+	return events, nil
+}
+
+func (a *GenericAdapter) Stream(ctx context.Context, sink chan<- domain.Envelope) error {
+	go func() {
+		flush := func() bool {
+			events, err := a.Poll(ctx, time.Time{})
+			if err != nil {
+				return false
+			}
+
+			for _, event := range events {
+				select {
+				case <-ctx.Done():
+					return false
+				case sink <- event:
+				}
+			}
+
+			return true
+		}
+
+		if !flush() {
+			return
+		}
+
+		ticker := time.NewTicker(1 * time.Second)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-a.notify:
+				if !flush() {
+					return
+				}
+			case <-ticker.C:
+				if !flush() {
+					return
+				}
+			}
+		}
+	}()
+
+	return nil
+}
+
+func (a *GenericAdapter) Health(ctx context.Context) (adapter.HealthStatus, error) {
+	select {
+	case <-ctx.Done():
+		return adapter.HealthStatus{}, ctx.Err()
+	default:
+	}
+
+	return adapter.HealthStatus{
+		Healthy:     true,
+		Message:     fmt.Sprintf("generic webhook adapter ready on %s", a.listenAddr()),
+		LastCheckAt: time.Now().UTC(),
+	}, nil
+}
+
+func (a *GenericAdapter) ListenAndServe(ctx context.Context) error {
+	mux := http.NewServeMux()
+	mux.Handle("/ingest", a)
+	mux.Handle("/healthz", a)
+
+	server := &http.Server{
+		Addr:    a.listenAddr(),
+		Handler: mux,
+	}
+
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = server.Shutdown(shutdownCtx)
+	}()
+
+	err := server.ListenAndServe()
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+
+	return err
+}
+
+func (a *GenericAdapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case r.URL.Path == "/healthz":
+		status, err := a.Health(r.Context())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(status)
+		return
+	case r.Method != http.MethodPost:
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	payload, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		http.Error(w, "failed to read request body", http.StatusBadRequest)
+		return
+	}
+
+	trimmed := strings.TrimSpace(string(payload))
+	if trimmed == "" {
+		http.Error(w, "empty request body", http.StatusBadRequest)
+		return
+	}
+
+	var envelopes []domain.Envelope
+	if strings.HasPrefix(trimmed, "[") {
+		if err := json.Unmarshal(payload, &envelopes); err != nil {
+			http.Error(w, "invalid envelope array", http.StatusBadRequest)
+			return
+		}
+	} else {
+		var envelope domain.Envelope
+		if err := json.Unmarshal(payload, &envelope); err != nil {
+			http.Error(w, "invalid envelope payload", http.StatusBadRequest)
+			return
+		}
+		envelopes = []domain.Envelope{envelope}
+	}
+
+	for _, envelope := range envelopes {
+		a.Ingest(envelope)
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"accepted": len(envelopes),
+	})
+}
+
+func (a *GenericAdapter) workspaceID() string {
+	if a.cfg.WorkspaceID == "" {
+		return "default-workspace"
+	}
+
+	return a.cfg.WorkspaceID
+}
+
+func (a *GenericAdapter) listenAddr() string {
+	if a.cfg.ListenAddr == "" {
+		return ":8080"
+	}
+
+	return a.cfg.ListenAddr
+}
+
+func nextEventID(prefix string) string {
+	return fmt.Sprintf("%s-%d-%06d", prefix, time.Now().UnixNano(), rand.Intn(1_000_000))
+}
