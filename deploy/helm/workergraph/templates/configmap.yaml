@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-workergraph-config
+  labels:
+    app.kubernetes.io/name: workergraph
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: server
+    helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+data:
+  workergraph.yaml: |
+    server:
+      http_addr: {{ .Values.server.config.httpAddr | quote }}
+      cors_origins:
+        - "*"
+
+    database:
+      driver: {{ .Values.server.config.databaseDriver | quote }}
+
+    adapters: {}
+
+    log:
+      level: {{ .Values.server.config.logLevel | quote }}
+      format: "text"

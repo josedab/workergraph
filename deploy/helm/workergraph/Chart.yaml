@@ -1,0 +1,6 @@
+apiVersion: v2
+name: workergraph
+description: WorkerGraph — Observability and AI-readable interface for distributed worker pools
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
