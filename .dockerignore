@@ -1,0 +1,6 @@
+.git
+bin/
+web/dashboard/node_modules
+web/dashboard/.next
+*.md
+!README.md
