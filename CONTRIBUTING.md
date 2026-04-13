@@ -1,0 +1,161 @@
+# Contributing to WorkerGraph
+
+Thanks for your interest in improving WorkerGraph.
+
+This guide explains how to get a local environment running, how the codebase is organized, and how to contribute changes that are easy to review and maintain.
+
+## Development Setup
+
+### Prerequisites
+
+- Go 1.26+
+- Git
+- Optional: Docker, Redis, and representative worker systems if you want to test adapters against non-demo sources
+
+### Clone and verify
+
+```bash
+git clone https://github.com/workergraph/workergraph.git
+cd workergraph
+
+make build
+make test
+```
+
+### Running locally
+
+```bash
+# Start the API server
+make run
+
+# Query it with the CLI
+go run ./cmd/cli query queues
+
+# Start the stdio MCP server
+go run ./cmd/cli mcp
+
+# Start the dashboard in development mode
+make dashboard-dev
+```
+
+## Code Organization
+
+```text
+cmd/
+  cli/                 Cobra-based CLI entrypoint
+  server/              HTTP server entrypoint
+  adapters/            Standalone adapter entrypoints
+
+web/
+  dashboard/           Next.js operator dashboard
+
+internal/
+  adapter/             Shared adapter interface and adapter implementations
+  api/rest/            REST handlers and router
+  api/graphql/         GraphQL schema and resolvers
+  api/mcp/             MCP server and tool dispatch
+  bus/                 In-memory event bus
+  config/              YAML config model and defaults
+  detect/              Incident detectors and detection engine
+  domain/              Core entities, enums, filters, and API responses
+  middleware/          HTTP middleware
+  normalize/           Envelope-to-entity normalization logic
+  server/              Runtime wiring for adapters, normalization, APIs, and detectors
+  store/               Store interfaces and implementations
+```
+
+## How to Add an Adapter
+
+1. **Implement the shared interface** in `internal/adapter/`:
+   - `Name()`
+   - `Kind()`
+   - `Poll(ctx, since)`
+   - `Stream(ctx, sink)`
+   - `Health(ctx)`
+2. **Add a package** under `internal/adapter/<name>/`.
+3. **Define a config struct** for connection details, polling intervals, and workspace defaults.
+4. **Emit normalized envelopes** using `internal/domain.Envelope` with stable IDs, timestamps, source provenance, and useful `SourceMetadata`.
+5. **Register the adapter** in `internal/server/buildAdapters` so the server can construct and run it.
+6. **Add tests** covering:
+   - adapter identity (`Name`, `Kind`)
+   - healthy startup / health checks
+   - `Poll` behavior and emitted entity types
+7. **Document it** in `README.md` if the adapter is user-visible.
+
+### Adapter design guidelines
+
+- Keep adapters read-only by default.
+- Prefer deterministic IDs and timestamps where possible.
+- Include enough metadata for the normalizer and detectors to infer relationships.
+- Avoid leaking source-specific noise when a common representation is available.
+
+## How to Add a Detector
+
+1. Add a new type in `internal/detect/` that implements:
+
+```go
+type Detector interface {
+    Name() string
+    Detect(ctx context.Context, snapshot *Snapshot) ([]domain.Incident, error)
+}
+```
+
+2. Keep detection logic:
+   - deterministic
+   - explainable
+   - evidence-oriented
+3. Populate `domain.Incident` with:
+   - `IncType`
+   - `Severity`
+   - impacted `QueueIDs`
+   - `Findings` with concrete evidence references
+4. Register the detector in `internal/detect.NewEngine` and, if appropriate, tune thresholds in `internal/server.Run`.
+5. Add focused tests for both positive detection and non-triggering cases when useful.
+
+## Testing Guidelines
+
+### Required commands
+
+```bash
+make test
+make build
+```
+
+### Expectations
+
+- Prefer table-driven tests for detectors, filters, and API surfaces.
+- Use `httptest` for REST and GraphQL behavior.
+- Keep tests deterministic: fixed times, stable IDs, and explicit fixture data.
+- Run `gofmt -w` on any modified Go files before opening a PR.
+- If you touch adapters, normalization, or detectors, add or update tests in the same PR.
+
+### What to test
+
+- **Domain changes**: serialization, enums, and filters
+- **Store changes**: CRUD, filtering, pagination, concurrency safety
+- **Adapter changes**: envelopes, health, polling behavior
+- **API changes**: status codes, payload shape, filtering behavior
+- **Detection changes**: thresholds, severity, evidence, false-positive behavior
+
+## Pull Request Process
+
+1. Open a focused PR with one coherent change set.
+2. Include a clear description covering:
+   - what changed
+   - why it changed
+   - how it was tested
+3. Update user-facing docs when behavior or commands change.
+4. Keep commits and diffs reviewable; large refactors should be broken into smaller steps whenever possible.
+5. Be responsive to review feedback and prefer incremental follow-ups over force-fitting unrelated cleanup.
+
+## Suggested PR Checklist
+
+- [ ] `go test ./...` passes
+- [ ] `go build ./...` passes
+- [ ] Go files are formatted with `gofmt`
+- [ ] Documentation is updated if needed
+- [ ] New behavior is covered by tests
+
+## Questions and Discussions
+
+If you are unsure where a change belongs, open an issue or draft PR with your proposed direction. Small design notes in the PR description are much more helpful than large speculative diffs.
