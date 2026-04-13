@@ -1,0 +1,32 @@
+server:
+  http_addr: ":8080"
+  cors_origins:
+    - "http://localhost:3000"
+    - "http://localhost:8080"
+
+database:
+  driver: memory
+
+adapters:
+  sidekiq:
+    enabled: true
+    redis_addr: "localhost:6379"
+    namespace: "default"
+    poll_interval: "10s"
+    workspace_id: "demo"
+  celery:
+    enabled: true
+    broker_url: "redis://localhost:6379/0"
+    result_backend: "redis://localhost:6379/1"
+    poll_interval: "10s"
+    workspace_id: "demo"
+  bullmq:
+    enabled: true
+    redis_addr: "localhost:6379"
+    queue_prefix: "bull"
+    poll_interval: "10s"
+    workspace_id: "demo"
+
+log:
+  level: info
+  format: text

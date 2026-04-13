@@ -1,0 +1,18 @@
+FROM node:20-alpine AS builder
+WORKDIR /app
+COPY web/dashboard/ ./
+RUN test -f package.json || (echo "web/dashboard/package.json not found. Create the Next.js dashboard before building this image." >&2 && exit 1)
+RUN mkdir -p public
+RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
+RUN npm run build
+
+FROM node:20-alpine
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+WORKDIR /app
+COPY --from=builder /app/.next ./.next
+COPY --from=builder /app/public ./public
+COPY --from=builder /app/package*.json ./
+COPY --from=builder /app/node_modules ./node_modules
+EXPOSE 3000
+CMD ["npm", "start"]
