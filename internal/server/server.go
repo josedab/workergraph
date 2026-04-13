@@ -1,0 +1,239 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/workergraph/workergraph/internal/adapter"
+	bullmqadapter "github.com/workergraph/workergraph/internal/adapter/bullmq"
+	celeryadapter "github.com/workergraph/workergraph/internal/adapter/celery"
+	sidekiqadapter "github.com/workergraph/workergraph/internal/adapter/sidekiq"
+	graphqlapi "github.com/workergraph/workergraph/internal/api/graphql"
+	mcp "github.com/workergraph/workergraph/internal/api/mcp"
+	rest "github.com/workergraph/workergraph/internal/api/rest"
+	"github.com/workergraph/workergraph/internal/bus"
+	"github.com/workergraph/workergraph/internal/config"
+	"github.com/workergraph/workergraph/internal/detect"
+	"github.com/workergraph/workergraph/internal/normalize"
+	"github.com/workergraph/workergraph/internal/store/memory"
+)
+
+type registeredAdapter struct {
+	adapter  adapter.Adapter
+	interval time.Duration
+}
+
+func Run(cfg *config.Config) error {
+	if cfg == nil {
+		cfg = config.Default()
+	}
+
+	logger := newLogger(cfg.Log)
+	slog.SetDefault(logger)
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	store := memory.NewStore()
+	queues := store.Queues()
+	jobs := store.Jobs()
+	attempts := store.Attempts()
+	workers := store.Workers()
+	pools := store.WorkerPools()
+	incidents := store.Incidents()
+	policies := store.Policies()
+	remediations := store.Remediations()
+	deployments := store.Deployments()
+	owners := store.Owners()
+	audit := store.Audit()
+	graph := store.Graph()
+
+	registry := adapter.NewRegistry()
+	eventBus := bus.New(256)
+	normalizer := normalize.New(queues, jobs, attempts, workers)
+	subscription := eventBus.Subscribe()
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case envelope, ok := <-subscription:
+				if !ok {
+					return
+				}
+				if err := normalizer.Process(ctx, envelope); err != nil && !errors.Is(err, context.Canceled) {
+					logger.Error("failed to normalize envelope", "event_id", envelope.EventID, "event_type", envelope.EventType, "error", err)
+				}
+			}
+		}
+	}()
+
+	adapters, err := buildAdapters(cfg, registry)
+	if err != nil {
+		return err
+	}
+	for _, candidate := range adapters {
+		startPolling(ctx, candidate.adapter, candidate.interval, eventBus, logger)
+	}
+
+	engine := detect.NewEngine(queues, workers, incidents, 10*time.Second)
+	engine.Register(detect.NewBacklogGrowthDetector(15))
+	engine.Register(detect.NewRetryStormDetector(0.25))
+	engine.Register(detect.NewStalledQueueDetector(15, 60))
+	engine.Register(detect.NewHeartbeatGapDetector(45 * time.Second))
+	engine.Register(detect.NewDeadLetterSurgeDetector(nil, 5))
+	go func() {
+		if err := engine.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+			logger.Error("detection engine stopped", "error", err)
+		}
+	}()
+
+	restHandler := rest.NewHandler(queues, jobs, attempts, workers, pools, incidents, policies, remediations, deployments, owners, audit, graph, registry)
+	restRouter := rest.NewRouter(restHandler, cfg.Server.CORSOrigins)
+	graphqlServer := graphqlapi.NewServer(queues, jobs, attempts, workers, pools, incidents, policies, owners)
+	mcpServer := mcp.NewServer(queues, jobs, attempts, workers, incidents, policies, owners)
+
+	mux := http.NewServeMux()
+	mux.Handle("/graphql", graphqlServer.Handler())
+	mux.Handle("/mcp", mcpServer.HTTPHandler())
+	mux.Handle("/", restRouter)
+
+	httpServer := &http.Server{Addr: cfg.Server.HTTPAddr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	errCh := make(chan error, 1)
+	go func() {
+		logger.Info("starting WorkerGraph server", "addr", cfg.Server.HTTPAddr, "graphql_path", "/graphql", "mcp_path", "/mcp", "adapters", adapterNames(adapters))
+		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+		}
+	}()
+
+	select {
+	case err := <-errCh:
+		eventBus.Close()
+		return err
+	case <-ctx.Done():
+		logger.Info("shutdown signal received")
+	}
+
+	eventBus.Close()
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := httpServer.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("shutdown http server: %w", err)
+	}
+	logger.Info("WorkerGraph server stopped")
+	return nil
+}
+
+func buildAdapters(cfg *config.Config, registry *adapter.Registry) ([]registeredAdapter, error) {
+	registered := make([]registeredAdapter, 0, 3)
+	if cfg.Adapters.Sidekiq.Enabled {
+		interval, err := parseInterval(cfg.Adapters.Sidekiq.PollInterval)
+		if err != nil {
+			return nil, fmt.Errorf("sidekiq poll interval: %w", err)
+		}
+		candidate := sidekiqadapter.New(sidekiqadapter.Config{RedisAddr: cfg.Adapters.Sidekiq.RedisAddr, Namespace: cfg.Adapters.Sidekiq.Namespace, PollInterval: interval, WorkspaceID: cfg.Adapters.Sidekiq.WorkspaceID})
+		if err := registry.Register(candidate); err != nil {
+			return nil, err
+		}
+		registered = append(registered, registeredAdapter{adapter: candidate, interval: interval})
+	}
+	if cfg.Adapters.Celery.Enabled {
+		interval, err := parseInterval(cfg.Adapters.Celery.PollInterval)
+		if err != nil {
+			return nil, fmt.Errorf("celery poll interval: %w", err)
+		}
+		candidate := celeryadapter.New(celeryadapter.Config{BrokerURL: cfg.Adapters.Celery.BrokerURL, ResultBackend: cfg.Adapters.Celery.ResultBackend, PollInterval: interval, WorkspaceID: cfg.Adapters.Celery.WorkspaceID})
+		if err := registry.Register(candidate); err != nil {
+			return nil, err
+		}
+		registered = append(registered, registeredAdapter{adapter: candidate, interval: interval})
+	}
+	if cfg.Adapters.BullMQ.Enabled {
+		interval, err := parseInterval(cfg.Adapters.BullMQ.PollInterval)
+		if err != nil {
+			return nil, fmt.Errorf("bullmq poll interval: %w", err)
+		}
+		candidate := bullmqadapter.New(bullmqadapter.Config{RedisAddr: cfg.Adapters.BullMQ.RedisAddr, QueuePrefix: cfg.Adapters.BullMQ.QueuePrefix, PollInterval: interval, WorkspaceID: cfg.Adapters.BullMQ.WorkspaceID})
+		if err := registry.Register(candidate); err != nil {
+			return nil, err
+		}
+		registered = append(registered, registeredAdapter{adapter: candidate, interval: interval})
+	}
+	return registered, nil
+}
+
+func startPolling(ctx context.Context, candidate adapter.Adapter, interval time.Duration, eventBus *bus.EventBus, logger *slog.Logger) {
+	go func() {
+		var since time.Time
+		poll := func() {
+			envelopes, err := candidate.Poll(ctx, since)
+			since = time.Now().UTC()
+			if err != nil {
+				logger.Error("adapter poll failed", "adapter", candidate.Name(), "error", err)
+				return
+			}
+			for _, envelope := range envelopes {
+				eventBus.Publish(envelope)
+			}
+			logger.Debug("adapter poll completed", "adapter", candidate.Name(), "events", len(envelopes))
+		}
+		poll()
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				poll()
+			}
+		}
+	}()
+}
+
+func parseInterval(raw string) (time.Duration, error) {
+	if raw == "" {
+		return 15 * time.Second, nil
+	}
+	return time.ParseDuration(raw)
+}
+
+func adapterNames(adapters []registeredAdapter) []string {
+	names := make([]string, 0, len(adapters))
+	for _, candidate := range adapters {
+		names = append(names, candidate.adapter.Name())
+	}
+	return names
+}
+
+func newLogger(cfg config.LogConfig) *slog.Logger {
+	level := new(slog.LevelVar)
+	level.Set(parseLevel(cfg.Level))
+	options := &slog.HandlerOptions{Level: level}
+	if strings.EqualFold(cfg.Format, "json") {
+		return slog.New(slog.NewJSONHandler(os.Stdout, options))
+	}
+	return slog.New(slog.NewTextHandler(os.Stdout, options))
+}
+
+func parseLevel(raw string) slog.Level {
+	switch strings.ToLower(raw) {
+	case "debug":
+		return slog.LevelDebug
+	case "warn", "warning":
+		return slog.LevelWarn
+	case "error":
+		return slog.LevelError
+	default:
+		return slog.LevelInfo
+	}
+}
