@@ -1,4 +1,4 @@
-.PHONY: build test lint run clean docker docker-up docker-down fmt vet dashboard-dev check test-coverage
+.PHONY: build test lint run clean docker docker-up docker-down fmt vet dashboard-dev run-dashboard run-all seed check test-coverage help
 
 VERSION ?= 1.0.0
 BIN_DIR ?= bin
@@ -6,7 +6,10 @@ DASHBOARD_DIR ?= web/dashboard
 COMPOSE ?= docker compose
 LDFLAGS = -ldflags "-s -w -X main.version=$(VERSION)"
 
-build:
+help: ## Show this help
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
+
+build: ## Build all binaries
 	mkdir -p $(BIN_DIR)
 	go build $(LDFLAGS) -o $(BIN_DIR)/workergraph-server ./cmd/server
 	go build $(LDFLAGS) -o $(BIN_DIR)/workergraph ./cmd/cli
@@ -14,40 +17,66 @@ build:
 	go build $(LDFLAGS) -o $(BIN_DIR)/workergraph-adapter-celery ./cmd/adapters/celery
 	go build $(LDFLAGS) -o $(BIN_DIR)/workergraph-adapter-bullmq ./cmd/adapters/bullmq
 
-test:
+test: ## Run tests with race detection
 	go test -race -cover ./...
 
-lint:
+lint: ## Run golangci-lint
 	golangci-lint run
 
-fmt:
+fmt: ## Format Go source files
 	gofmt -s -w .
 
-vet:
+vet: ## Run go vet
 	go vet ./...
 
-run:
+run: ## Start the WorkerGraph server
 	go run ./cmd/server -config workergraph.yaml
 
-clean:
+clean: ## Remove build artifacts and node_modules
 	rm -rf $(BIN_DIR)/
 	rm -rf $(DASHBOARD_DIR)/.next
 	rm -rf $(DASHBOARD_DIR)/node_modules
 
-docker:
+docker: ## Build Docker images
 	docker build -t workergraph-server .
 	docker build -t workergraph-dashboard -f Dockerfile.dashboard .
 
-docker-up:
+docker-up: ## Start all services with Docker Compose
 	$(COMPOSE) up -d --build
 
-docker-down:
+docker-down: ## Stop Docker Compose services
 	$(COMPOSE) down --remove-orphans
 
-dashboard-dev:
+dashboard-dev: ## Start dashboard in development mode
 	cd $(DASHBOARD_DIR) && npm install && npm run dev
 
-check:
+run-dashboard: dashboard-dev ## Alias for dashboard-dev
+
+run-all: ## Start server and dashboard together
+	@echo "Starting WorkerGraph server and dashboard..."
+	@trap 'kill 0' EXIT; \
+	go run ./cmd/server -config workergraph.yaml & \
+	sleep 2; \
+	cd $(DASHBOARD_DIR) && npm install && npm run dev
+
+seed: ## Verify demo data from a running server
+	@echo "Seeding sample data via the WorkerGraph API..."
+	@curl -s -X POST http://localhost:8080/v1/graph/query \
+		-H "Content-Type: application/json" \
+		-d '{"entity":"queue"}' | head -c 200
+	@echo ""
+	@echo "Verifying queues..."
+	@curl -s http://localhost:8080/v1/queues | python3 -m json.tool 2>/dev/null || curl -s http://localhost:8080/v1/queues
+	@echo ""
+	@echo "Verifying workers..."
+	@curl -s http://localhost:8080/v1/workers | python3 -m json.tool 2>/dev/null || curl -s http://localhost:8080/v1/workers
+	@echo ""
+	@echo "Verifying incidents..."
+	@curl -s http://localhost:8080/v1/incidents | python3 -m json.tool 2>/dev/null || curl -s http://localhost:8080/v1/incidents
+	@echo ""
+	@echo "Seed check complete. Demo adapters auto-generate data on each poll cycle."
+
+check: ## Run format check, vet, and tests
 	@echo "==> Checking formatting..."
 	@test -z "$$(gofmt -l .)" || (echo "Files need formatting:" && gofmt -l . && exit 1)
 	@echo "==> Running vet..."
@@ -56,7 +85,7 @@ check:
 	go test -race ./...
 	@echo "==> All checks passed."
 
-test-coverage:
+test-coverage: ## Generate HTML coverage report
 	go test -coverprofile=coverage.out ./...
 	go tool cover -html=coverage.out -o coverage.html
 	@echo "Coverage report: coverage.html"
