@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -23,12 +24,20 @@ const version = "1.0.0"
 
 var build = "development"
 
+var debug bool
+
 func main() {
 	root := &cobra.Command{
 		Use:          "workergraph",
 		Short:        "WorkerGraph — Observability and AI-readable interface for distributed worker pools",
 		SilenceUsage: true,
+		PersistentPreRun: func(cmd *cobra.Command, args []string) {
+			if debug {
+				slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug})))
+			}
+		},
 	}
+	root.PersistentFlags().BoolVar(&debug, "debug", false, "enable debug logging for HTTP requests")
 	root.AddCommand(newServeCommand(), newVersionCommand(), newQueryCommand(), newAdapterCommand(), newMCPCommand())
 	if err := root.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -178,6 +187,7 @@ func fetchAndPrint(ctx context.Context, out io.Writer, serverURL, endpoint strin
 	if err != nil {
 		return err
 	}
+	slog.Debug("HTTP request", "method", request.Method, "url", base.String())
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
 		return err
@@ -187,6 +197,7 @@ func fetchAndPrint(ctx context.Context, out io.Writer, serverURL, endpoint strin
 	if err != nil {
 		return err
 	}
+	slog.Debug("HTTP response", "status", response.Status, "body_length", len(body))
 	if response.StatusCode >= http.StatusBadRequest {
 		return fmt.Errorf("server returned %s: %s", response.Status, strings.TrimSpace(string(body)))
 	}
