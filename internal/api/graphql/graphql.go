@@ -63,11 +63,17 @@ func (s *Server) Handler() http.Handler {
 	schema, err := s.schema()
 	if err != nil {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			http.Error(w, "graphql schema initialization error", http.StatusInternalServerError)
 		})
 	}
 
-	return gqlhandler.New(&gqlhandler.Config{Schema: &schema, Pretty: s.devMode, GraphiQL: s.devMode})
+	h := gqlhandler.New(&gqlhandler.Config{Schema: &schema, Pretty: s.devMode, GraphiQL: s.devMode})
+
+	// Wrap with request body size limit to mitigate oversized query DoS.
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		h.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) schema() (gql.Schema, error) {
