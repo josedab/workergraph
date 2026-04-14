@@ -8,12 +8,27 @@ import (
 	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
 )
 
-func NewRouter(h *Handler, corsOrigins []string) http.Handler {
+// RouterConfig holds configuration for the REST router.
+type RouterConfig struct {
+	CORSOrigins []string
+	APIKey      string
+	RateLimit   int // requests per minute per IP, 0 = disabled
+}
+
+func NewRouter(h *Handler, cfg RouterConfig) http.Handler {
 	r := chi.NewRouter()
 	r.Use(apimiddleware.Logger)
 	r.Use(apimiddleware.Recovery)
-	r.Use(apimiddleware.CORS(corsOrigins))
+	r.Use(apimiddleware.SecurityHeaders)
+	r.Use(apimiddleware.CORS(cfg.CORSOrigins))
 	r.Use(apimiddleware.RequestID)
+
+	if cfg.APIKey != "" {
+		r.Use(apimiddleware.APIKeyAuth(cfg.APIKey, "/health"))
+	}
+	if cfg.RateLimit > 0 {
+		r.Use(apimiddleware.RateLimiter(cfg.RateLimit))
+	}
 
 	r.Get("/v1/queues", h.ListQueues)
 	r.Get("/v1/queues/{queue_id}", h.GetQueue)
