@@ -332,7 +332,9 @@ func writeJSON(w http.ResponseWriter, status int, data any) {
 	w.WriteHeader(status)
 	encoder := json.NewEncoder(w)
 	encoder.SetEscapeHTML(false)
-	_ = encoder.Encode(data)
+	if err := encoder.Encode(data); err != nil {
+		slog.Error("failed to encode response", "error", err)
+	}
 }
 
 func writeError(w http.ResponseWriter, status int, message string) {
