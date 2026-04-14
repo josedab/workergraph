@@ -20,6 +20,7 @@ web/dashboard/out/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+!.vscode/launch.json
 *.swp
 *.swo
 *~
