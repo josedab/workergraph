@@ -1,7 +1,9 @@
 package bus
 
 import (
+	"log/slog"
 	"sync"
+	"sync/atomic"
 
 	"github.com/workergraph/workergraph/internal/domain"
 )
@@ -11,6 +13,7 @@ type EventBus struct {
 	bufferSize int
 	closed     bool
 	subs       []chan domain.Envelope
+	dropped    atomic.Int64
 }
 
 func New(bufferSize int) *EventBus {
@@ -30,6 +33,12 @@ func (b *EventBus) Publish(envelope domain.Envelope) {
 		select {
 		case sub <- envelope:
 		default:
+			total := b.dropped.Add(1)
+			slog.Warn("event dropped: subscriber channel full",
+				"dropped_total", total,
+				"subscribers", len(b.subs),
+				"buffer_size", b.bufferSize,
+			)
 		}
 	}
 }
@@ -57,4 +66,9 @@ func (b *EventBus) Close() {
 		close(sub)
 	}
 	b.subs = nil
+}
+
+// Dropped returns the total number of events dropped since creation.
+func (b *EventBus) Dropped() int64 {
+	return b.dropped.Load()
 }
