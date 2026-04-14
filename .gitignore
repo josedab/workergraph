@@ -8,6 +8,7 @@ bin/
 *.test
 *.out
 vendor/
+/cli
 
 # Node
 web/dashboard/node_modules/
@@ -16,7 +17,8 @@ web/dashboard/out/
 
 # IDE
 .idea/
-.vscode/
+.vscode/*
+!.vscode/extensions.json
 *.swp
 *.swo
 *~
