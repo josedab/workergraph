@@ -1,7 +1,10 @@
 package config
 
 import (
+	"fmt"
 	"os"
+	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -124,5 +127,66 @@ func Load(path string) (*Config, error) {
 		cfg.Log.Format = Default().Log.Format
 	}
 
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+
 	return cfg, nil
+}
+
+func (c *Config) Validate() error {
+	var errs []string
+
+	switch c.Database.Driver {
+	case "memory", "postgres":
+	default:
+		errs = append(errs, fmt.Sprintf("invalid database.driver %q: must be one of [memory, postgres]", c.Database.Driver))
+	}
+
+	switch strings.ToLower(c.Log.Level) {
+	case "debug", "info", "warn", "error":
+	default:
+		errs = append(errs, fmt.Sprintf("invalid log.level %q: must be one of [debug, info, warn, error]", c.Log.Level))
+	}
+
+	switch strings.ToLower(c.Log.Format) {
+	case "text", "json":
+	default:
+		errs = append(errs, fmt.Sprintf("invalid log.format %q: must be one of [text, json]", c.Log.Format))
+	}
+
+	if c.Adapters.Sidekiq.Enabled {
+		if _, err := parsePollInterval(c.Adapters.Sidekiq.PollInterval); err != nil {
+			errs = append(errs, fmt.Sprintf("invalid adapters.sidekiq.poll_interval %q: %v", c.Adapters.Sidekiq.PollInterval, err))
+		}
+	}
+	if c.Adapters.Celery.Enabled {
+		if _, err := parsePollInterval(c.Adapters.Celery.PollInterval); err != nil {
+			errs = append(errs, fmt.Sprintf("invalid adapters.celery.poll_interval %q: %v", c.Adapters.Celery.PollInterval, err))
+		}
+	}
+	if c.Adapters.BullMQ.Enabled {
+		if _, err := parsePollInterval(c.Adapters.BullMQ.PollInterval); err != nil {
+			errs = append(errs, fmt.Sprintf("invalid adapters.bullmq.poll_interval %q: %v", c.Adapters.BullMQ.PollInterval, err))
+		}
+	}
+
+	if len(errs) > 0 {
+		return fmt.Errorf("config validation failed:\n  %s", strings.Join(errs, "\n  "))
+	}
+	return nil
+}
+
+func parsePollInterval(raw string) (time.Duration, error) {
+	if raw == "" {
+		return 15 * time.Second, nil
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil {
+		return 0, err
+	}
+	if d <= 0 {
+		return 0, fmt.Errorf("must be positive")
+	}
+	return d, nil
 }
