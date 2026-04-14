@@ -9,6 +9,7 @@ This guide explains how to get a local environment running, how the codebase is 
 ### Prerequisites
 
 - Go 1.26+
+- Node.js 20+ (for dashboard development)
 - Git
 - Optional: Docker, Redis, and representative worker systems if you want to test adapters against non-demo sources
 
@@ -109,7 +110,7 @@ type Detector interface {
    - `Severity`
    - impacted `QueueIDs`
    - `Findings` with concrete evidence references
-4. Register the detector in `internal/detect.NewEngine` and, if appropriate, tune thresholds in `internal/server.Run`.
+4. Register the detector in `internal/server.Run` with appropriate thresholds.
 5. Add focused tests for both positive detection and non-triggering cases when useful.
 
 ## Testing Guidelines
