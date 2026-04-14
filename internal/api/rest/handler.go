@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -270,7 +271,9 @@ func (h *Handler) PlanRemediation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.audit != nil {
-		_ = h.audit.AppendAuditEntry(r.Context(), domain.AuditEntry{ID: newID("audit"), WorkspaceID: incident.WorkspaceID, Action: "remediation_plan_created", Actor: "api", TargetType: "remediation_plan", TargetID: plan.ID, Detail: map[string]interface{}{"incident_id": req.IncidentID, "status": plan.Status}, CreatedAt: time.Now().UTC()})
+		if err := h.audit.AppendAuditEntry(r.Context(), domain.AuditEntry{ID: newID("audit"), WorkspaceID: incident.WorkspaceID, Action: "remediation_plan_created", Actor: "api", TargetType: "remediation_plan", TargetID: plan.ID, Detail: map[string]interface{}{"incident_id": req.IncidentID, "status": plan.Status}, CreatedAt: time.Now().UTC()}); err != nil {
+			slog.Error("failed to write audit entry", "action", "remediation_plan_created", "error", err)
+		}
 	}
 	writeJSON(w, http.StatusCreated, plan)
 }
@@ -296,7 +299,9 @@ func (h *Handler) ApproveRemediation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.audit != nil {
-		_ = h.audit.AppendAuditEntry(r.Context(), domain.AuditEntry{ID: newID("audit"), WorkspaceID: plan.WorkspaceID, Action: "remediation_plan_approved", Actor: "api", TargetType: "remediation_plan", TargetID: plan.ID, Detail: map[string]interface{}{"status": plan.Status}, CreatedAt: time.Now().UTC()})
+		if err := h.audit.AppendAuditEntry(r.Context(), domain.AuditEntry{ID: newID("audit"), WorkspaceID: plan.WorkspaceID, Action: "remediation_plan_approved", Actor: "api", TargetType: "remediation_plan", TargetID: plan.ID, Detail: map[string]interface{}{"status": plan.Status}, CreatedAt: time.Now().UTC()}); err != nil {
+			slog.Error("failed to write audit entry", "action", "remediation_plan_approved", "error", err)
+		}
 	}
 	writeJSON(w, http.StatusOK, plan)
 }
