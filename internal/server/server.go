@@ -98,7 +98,7 @@ func Run(cfg *config.Config) error {
 
 	restHandler := rest.NewHandler(queues, jobs, attempts, workers, pools, incidents, policies, remediations, deployments, owners, audit, graph, registry)
 	restRouter := rest.NewRouter(restHandler, cfg.Server.CORSOrigins)
-	graphqlServer := graphqlapi.NewServer(queues, jobs, attempts, workers, pools, incidents, policies, owners)
+	graphqlServer := graphqlapi.NewServer(queues, jobs, attempts, workers, pools, incidents, policies, owners, graphqlapi.WithDevMode(cfg.Server.DevMode))
 	mcpServer := mcp.NewServer(queues, jobs, attempts, workers, incidents, policies, owners)
 
 	mux := http.NewServeMux()
