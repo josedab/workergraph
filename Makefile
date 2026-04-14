@@ -1,4 +1,4 @@
-.PHONY: build test lint run clean docker docker-up docker-down fmt vet dashboard-dev run-dashboard run-all seed check test-coverage dev install-hooks help
+.PHONY: build test test-integration lint run clean docker docker-up docker-down fmt vet dashboard-dev test-dashboard run-dashboard run-all seed check test-coverage dev install-hooks doctor help
 
 VERSION ?= 1.0.0
 BIN_DIR ?= bin
@@ -19,6 +19,9 @@ build: ## Build all binaries
 
 test: ## Run tests with race detection
 	go test -race -cover ./...
+
+test-integration: ## Run integration tests
+	go test -race -tags=integration ./internal/integration/...
 
 lint: ## Run golangci-lint
 	golangci-lint run
@@ -59,13 +62,25 @@ docker-down: ## Stop Docker Compose services
 dashboard-dev: ## Start dashboard in development mode
 	cd $(DASHBOARD_DIR) && npm install && npm run dev
 
+test-dashboard: ## Run dashboard tests
+	cd $(DASHBOARD_DIR) && npm ci --prefer-offline && npx vitest run
+
 run-dashboard: dashboard-dev ## Alias for dashboard-dev
 
 run-all: ## Start server and dashboard together
 	@echo "Starting WorkerGraph server and dashboard..."
 	@trap 'kill 0' EXIT; \
 	go run ./cmd/server -config workergraph.yaml & \
-	sleep 2; \
+	echo "Waiting for server to be ready..."; \
+	timeout=30; elapsed=0; \
+	until curl -sf http://localhost:8080/health >/dev/null 2>&1; do \
+		sleep 1; elapsed=$$((elapsed + 1)); \
+		if [ $$elapsed -ge $$timeout ]; then \
+			echo "Error: server did not become ready within $${timeout}s"; \
+			exit 1; \
+		fi; \
+	done; \
+	echo "Server is ready."; \
 	cd $(DASHBOARD_DIR) && npm install && npm run dev
 
 seed: ## Verify demo data from a running server
@@ -104,5 +119,59 @@ install-hooks: ## Install git pre-commit hook that runs make check
 	@printf '#!/bin/sh\nmake check\n' > .git/hooks/pre-commit
 	@chmod +x .git/hooks/pre-commit
 	@echo "Pre-commit hook installed."
+
+doctor: ## Check development environment prerequisites
+	@echo "Checking development prerequisites..."
+	@echo ""
+	@printf "  Go 1.26+:        "; \
+	if command -v go >/dev/null 2>&1; then \
+		ver=$$(go version | grep -oE 'go[0-9]+\.[0-9]+' | sed 's/go//'); \
+		major=$$(echo $$ver | cut -d. -f1); \
+		minor=$$(echo $$ver | cut -d. -f2); \
+		if [ "$$major" -gt 1 ] || ([ "$$major" -eq 1 ] && [ "$$minor" -ge 26 ]); then \
+			echo "✅ $$(go version)"; \
+		else \
+			echo "❌ found go$$ver, need 1.26+ (https://go.dev/dl/)"; \
+		fi; \
+	else \
+		echo "❌ not found (https://go.dev/dl/)"; \
+	fi
+	@printf "  Node.js 20+:     "; \
+	if command -v node >/dev/null 2>&1; then \
+		ver=$$(node -v | sed 's/v//'); \
+		major=$$(echo $$ver | cut -d. -f1); \
+		if [ "$$major" -ge 20 ]; then \
+			echo "✅ node v$$ver"; \
+		else \
+			echo "❌ found v$$ver, need 20+ (https://nodejs.org/)"; \
+		fi; \
+	else \
+		echo "❌ not found (https://nodejs.org/)"; \
+	fi
+	@printf "  npm:             "; \
+	if command -v npm >/dev/null 2>&1; then \
+		echo "✅ npm $$(npm -v)"; \
+	else \
+		echo "❌ not found (install Node.js)"; \
+	fi
+	@printf "  Docker:          "; \
+	if command -v docker >/dev/null 2>&1; then \
+		echo "✅ $$(docker --version 2>/dev/null | head -1)"; \
+	else \
+		echo "⚠️  not found (optional — https://docs.docker.com/get-docker/)"; \
+	fi
+	@printf "  air:             "; \
+	if command -v air >/dev/null 2>&1; then \
+		echo "✅ installed"; \
+	else \
+		echo "⚠️  not found (optional — go install github.com/air-verse/air@latest)"; \
+	fi
+	@printf "  golangci-lint:   "; \
+	if command -v golangci-lint >/dev/null 2>&1; then \
+		echo "✅ $$(golangci-lint --version 2>/dev/null | head -1)"; \
+	else \
+		echo "⚠️  not found (optional — https://golangci-lint.run/welcome/install/)"; \
+	fi
+	@echo ""
 
 .DEFAULT_GOAL := build
