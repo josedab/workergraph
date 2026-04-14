@@ -206,6 +206,7 @@ func (h *Handler) GetIncident(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GraphQuery(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	payload, err := io.ReadAll(r.Body)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "failed to read request body")
@@ -343,7 +344,8 @@ func writeError(w http.ResponseWriter, status int, message string) {
 
 func readJSON(r *http.Request, v any) error {
 	defer r.Body.Close()
-	decoder := json.NewDecoder(r.Body)
+	limitedBody := io.LimitReader(r.Body, 1<<20)
+	decoder := json.NewDecoder(limitedBody)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(v); err != nil {
 		return err
@@ -363,7 +365,8 @@ func (h *Handler) writeStoreError(w http.ResponseWriter, err error, fallback str
 		writeError(w, http.StatusNotFound, fallback)
 		return
 	}
-	writeError(w, http.StatusInternalServerError, err.Error())
+	slog.Error("internal store error", "error", err)
+	writeError(w, http.StatusInternalServerError, "internal server error")
 }
 
 func (h *Handler) adapterHealth(r *http.Request) map[string]adapter.HealthStatus {
@@ -395,6 +398,10 @@ func parseOptionalInt(value string) (int, error) {
 	}
 	if parsed < 0 {
 		return 0, fmt.Errorf("must be >= 0")
+	}
+	const maxLimit = 1000
+	if parsed > maxLimit {
+		return maxLimit, nil
 	}
 	return parsed, nil
 }
