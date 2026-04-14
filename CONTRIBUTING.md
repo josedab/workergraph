@@ -23,6 +23,14 @@ make build
 make test
 ```
 
+### Install git hooks
+
+```bash
+make install-hooks
+```
+
+This installs a pre-commit hook that runs `make check` (format check, vet, and tests) before each commit.
+
 ### Running locally
 
 ```bash

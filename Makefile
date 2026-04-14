@@ -99,4 +99,10 @@ test-coverage: ## Generate HTML coverage report
 	go tool cover -html=coverage.out -o coverage.html
 	@echo "Coverage report: coverage.html"
 
+install-hooks: ## Install git pre-commit hook that runs make check
+	@mkdir -p .git/hooks
+	@printf '#!/bin/sh\nmake check\n' > .git/hooks/pre-commit
+	@chmod +x .git/hooks/pre-commit
+	@echo "Pre-commit hook installed."
+
 .DEFAULT_GOAL := build
