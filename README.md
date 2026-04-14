@@ -2,6 +2,7 @@
 
 > OSS observability and AI-readable interface layer for distributed worker pools.
 
+[![CI](https://github.com/workergraph/workergraph/actions/workflows/ci.yml/badge.svg)](https://github.com/workergraph/workergraph/actions/workflows/ci.yml)
 [![Go Report Card](https://goreportcard.com/badge/github.com/workergraph/workergraph)](https://goreportcard.com/report/github.com/workergraph/workergraph)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Go Version](https://img.shields.io/badge/Go-1.26%2B-00ADD8?logo=go)](go.mod)
