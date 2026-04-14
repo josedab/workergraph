@@ -20,6 +20,7 @@ type ServerConfig struct {
 	HTTPAddr    string   `yaml:"http_addr"`
 	MCPAddr     string   `yaml:"mcp_addr"`
 	CORSOrigins []string `yaml:"cors_origins"`
+	DevMode     bool     `yaml:"dev_mode"`
 }
 
 type DatabaseConfig struct {
@@ -127,11 +128,83 @@ func Load(path string) (*Config, error) {
 		cfg.Log.Format = Default().Log.Format
 	}
 
+	applyEnvOverrides(cfg)
+
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
 
 	return cfg, nil
+}
+
+// applyEnvOverrides overrides config fields with WG_ prefixed environment variables.
+func applyEnvOverrides(cfg *Config) {
+	if v := os.Getenv("WG_SERVER_HTTP_ADDR"); v != "" {
+		cfg.Server.HTTPAddr = v
+	}
+	if v := os.Getenv("WG_SERVER_CORS_ORIGINS"); v != "" {
+		cfg.Server.CORSOrigins = strings.Split(v, ",")
+	}
+	if v := os.Getenv("WG_DEV_MODE"); v != "" {
+		cfg.Server.DevMode = strings.EqualFold(v, "true")
+	}
+	if v := os.Getenv("WG_DATABASE_DRIVER"); v != "" {
+		cfg.Database.Driver = v
+	}
+	if v := os.Getenv("WG_DATABASE_DSN"); v != "" {
+		cfg.Database.DSN = v
+	}
+	if v := os.Getenv("WG_LOG_LEVEL"); v != "" {
+		cfg.Log.Level = v
+	}
+	if v := os.Getenv("WG_LOG_FORMAT"); v != "" {
+		cfg.Log.Format = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_SIDEKIQ_ENABLED"); v != "" {
+		cfg.Adapters.Sidekiq.Enabled = strings.EqualFold(v, "true")
+	}
+	if v := os.Getenv("WG_ADAPTERS_SIDEKIQ_REDIS_ADDR"); v != "" {
+		cfg.Adapters.Sidekiq.RedisAddr = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_SIDEKIQ_NAMESPACE"); v != "" {
+		cfg.Adapters.Sidekiq.Namespace = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_SIDEKIQ_POLL_INTERVAL"); v != "" {
+		cfg.Adapters.Sidekiq.PollInterval = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_SIDEKIQ_WORKSPACE_ID"); v != "" {
+		cfg.Adapters.Sidekiq.WorkspaceID = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_CELERY_ENABLED"); v != "" {
+		cfg.Adapters.Celery.Enabled = strings.EqualFold(v, "true")
+	}
+	if v := os.Getenv("WG_ADAPTERS_CELERY_BROKER_URL"); v != "" {
+		cfg.Adapters.Celery.BrokerURL = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_CELERY_RESULT_BACKEND"); v != "" {
+		cfg.Adapters.Celery.ResultBackend = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_CELERY_POLL_INTERVAL"); v != "" {
+		cfg.Adapters.Celery.PollInterval = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_CELERY_WORKSPACE_ID"); v != "" {
+		cfg.Adapters.Celery.WorkspaceID = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_BULLMQ_ENABLED"); v != "" {
+		cfg.Adapters.BullMQ.Enabled = strings.EqualFold(v, "true")
+	}
+	if v := os.Getenv("WG_ADAPTERS_BULLMQ_REDIS_ADDR"); v != "" {
+		cfg.Adapters.BullMQ.RedisAddr = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_BULLMQ_QUEUE_PREFIX"); v != "" {
+		cfg.Adapters.BullMQ.QueuePrefix = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_BULLMQ_POLL_INTERVAL"); v != "" {
+		cfg.Adapters.BullMQ.PollInterval = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_BULLMQ_WORKSPACE_ID"); v != "" {
+		cfg.Adapters.BullMQ.WorkspaceID = v
+	}
 }
 
 func (c *Config) Validate() error {
