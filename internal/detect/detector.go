@@ -36,13 +36,7 @@ func NewEngine(queues store.QueueStore, workers store.WorkerStore, incidents sto
 		interval = time.Minute
 	}
 
-	engine := &Engine{queues: queues, workers: workers, incidents: incidents, interval: interval}
-	engine.Register(NewBacklogGrowthDetector(0))
-	engine.Register(NewRetryStormDetector(0))
-	engine.Register(NewStalledQueueDetector(0, 0))
-	engine.Register(NewHeartbeatGapDetector(0))
-	engine.Register(NewDeadLetterSurgeDetector(nil, 0))
-	return engine
+	return &Engine{queues: queues, workers: workers, incidents: incidents, interval: interval}
 }
 
 func (e *Engine) Register(detector Detector) {
