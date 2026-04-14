@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -190,6 +191,9 @@ func fetchAndPrint(ctx context.Context, out io.Writer, serverURL, endpoint strin
 	slog.Debug("HTTP request", "method", request.Method, "url", base.String())
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
+		if isConnectionRefused(err) {
+			return fmt.Errorf("cannot reach WorkerGraph server at %s. Is the server running?\n  Try: make run", serverURL)
+		}
 		return err
 	}
 	defer response.Body.Close()
@@ -212,4 +216,12 @@ func fetchAndPrint(ctx context.Context, out io.Writer, serverURL, endpoint strin
 	}
 	_, err = fmt.Fprintln(out, string(formatted))
 	return err
+}
+
+func isConnectionRefused(err error) bool {
+	var opErr *net.OpError
+	if errors.As(err, &opErr) {
+		return opErr.Op == "dial"
+	}
+	return false
 }
