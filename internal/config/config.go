@@ -21,6 +21,8 @@ type ServerConfig struct {
 	MCPAddr     string   `yaml:"mcp_addr"`
 	CORSOrigins []string `yaml:"cors_origins"`
 	DevMode     bool     `yaml:"dev_mode"`
+	APIKey      string   `yaml:"api_key"`
+	RateLimit   int      `yaml:"rate_limit"` // requests per minute per IP, 0 = disabled
 }
 
 type DatabaseConfig struct {
@@ -68,7 +70,7 @@ func Default() *Config {
 		Server: ServerConfig{
 			HTTPAddr:    ":8080",
 			MCPAddr:     ":8080",
-			CORSOrigins: []string{"*"},
+			CORSOrigins: []string{},
 		},
 		Database: DatabaseConfig{
 			Driver: "memory",
@@ -147,6 +149,14 @@ func applyEnvOverrides(cfg *Config) {
 	}
 	if v := os.Getenv("WG_DEV_MODE"); v != "" {
 		cfg.Server.DevMode = strings.EqualFold(v, "true")
+	}
+	if v := os.Getenv("WG_API_KEY"); v != "" {
+		cfg.Server.APIKey = v
+	}
+	if v := os.Getenv("WG_RATE_LIMIT"); v != "" {
+		if n, err := fmt.Sscanf(v, "%d", &cfg.Server.RateLimit); n == 1 && err == nil && cfg.Server.RateLimit < 0 {
+			cfg.Server.RateLimit = 0
+		}
 	}
 	if v := os.Getenv("WG_DATABASE_DRIVER"); v != "" {
 		cfg.Database.Driver = v
