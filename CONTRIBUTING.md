@@ -157,11 +157,72 @@ make build
 4. Keep commits and diffs reviewable; large refactors should be broken into smaller steps whenever possible.
 5. Be responsive to review feedback and prefer incremental follow-ups over force-fitting unrelated cleanup.
 
+## Code Conventions
+
+### Error handling
+
+Wrap errors with `%w` so callers can use `errors.Is` / `errors.As`:
+
+```go
+return fmt.Errorf("parse config: %w", err)
+```
+
+### Logging
+
+Use `log/slog` for all logging. Avoid `fmt.Println` or `log.Printf` in library code:
+
+```go
+slog.Info("adapter poll completed", "adapter", name, "events", len(envelopes))
+```
+
+### Testing
+
+Use table-driven tests for functions with multiple input/output cases:
+
+```go
+tests := []struct {
+    name string
+    input  string
+    want   int
+}{
+    {"empty", "", 0},
+    {"single", "a", 1},
+}
+for _, tt := range tests {
+    t.Run(tt.name, func(t *testing.T) {
+        got := Len(tt.input)
+        if got != tt.want {
+            t.Errorf("Len(%q) = %d, want %d", tt.input, got, tt.want)
+        }
+    })
+}
+```
+
+### Struct validation
+
+Implement a `Validate() error` method on config and domain structs that need it. Collect all errors before returning:
+
+```go
+func (c *Config) Validate() error {
+    var errs []string
+    if c.Addr == "" {
+        errs = append(errs, "addr is required")
+    }
+    if len(errs) > 0 {
+        return fmt.Errorf("validation: %s", strings.Join(errs, "; "))
+    }
+    return nil
+}
+```
+
+### Formatting
+
+All Go files must be formatted with `gofmt -s`. Run `make check` before opening a PR.
+
 ## Suggested PR Checklist
 
-- [ ] `go test ./...` passes
+- [ ] `make check` passes (format, vet, tests)
 - [ ] `go build ./...` passes
-- [ ] Go files are formatted with `gofmt`
 - [ ] Documentation is updated if needed
 - [ ] New behavior is covered by tests
 
