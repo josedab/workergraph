@@ -1,4 +1,4 @@
-.PHONY: build test lint run clean docker docker-up docker-down fmt vet dashboard-dev run-dashboard run-all seed check test-coverage help
+.PHONY: build test lint run clean docker docker-up docker-down fmt vet dashboard-dev run-dashboard run-all seed check test-coverage dev install-hooks help
 
 VERSION ?= 1.0.0
 BIN_DIR ?= bin
@@ -31,6 +31,15 @@ vet: ## Run go vet
 
 run: ## Start the WorkerGraph server
 	go run ./cmd/server -config workergraph.yaml
+
+dev: ## Start server with hot-reload (requires air; falls back to make run)
+	@if command -v air >/dev/null 2>&1; then \
+		air; \
+	else \
+		echo "air not found. Install it for hot-reload: go install github.com/air-verse/air@latest"; \
+		echo "Falling back to make run (no hot-reload)..."; \
+		$(MAKE) run; \
+	fi
 
 clean: ## Remove build artifacts and node_modules
 	rm -rf $(BIN_DIR)/

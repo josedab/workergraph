@@ -1,0 +1,16 @@
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  cmd = "go build -o ./tmp/workergraph-server ./cmd/server"
+  bin = "./tmp/workergraph-server"
+  args_bin = ["-config", "workergraph.yaml"]
+  include_ext = ["go", "yaml"]
+  exclude_dir = ["tmp", "bin", "vendor", "web", "website", "node_modules"]
+  delay = 1000
+
+[log]
+  time = false
+
+[misc]
+  clean_on_exit = true
