@@ -276,24 +276,28 @@ func intArg(arguments map[string]any, key string) int {
 	}
 }
 
+// snapshotLimit caps the number of items returned in a full snapshot
+// to prevent unbounded data dumps.
+const snapshotLimit = 500
+
 func (s *Server) snapshot(ctx context.Context) (map[string]any, error) {
-	queues, err := s.queues.ListQueues(ctx, domain.QueueFilters{})
+	queues, err := s.queues.ListQueues(ctx, domain.QueueFilters{Limit: snapshotLimit})
 	if err != nil {
 		return nil, err
 	}
-	jobs, err := s.jobs.ListJobs(ctx, domain.JobFilters{})
+	jobs, err := s.jobs.ListJobs(ctx, domain.JobFilters{Limit: snapshotLimit})
 	if err != nil {
 		return nil, err
 	}
-	attempts, err := s.attempts.ListAttempts(ctx, domain.JobFilters{})
+	attempts, err := s.attempts.ListAttempts(ctx, domain.JobFilters{Limit: snapshotLimit})
 	if err != nil {
 		return nil, err
 	}
-	workers, err := s.workers.ListWorkers(ctx, domain.WorkerFilters{})
+	workers, err := s.workers.ListWorkers(ctx, domain.WorkerFilters{Limit: snapshotLimit})
 	if err != nil {
 		return nil, err
 	}
-	incidents, err := s.incidents.ListIncidents(ctx, domain.IncidentFilters{})
+	incidents, err := s.incidents.ListIncidents(ctx, domain.IncidentFilters{Limit: snapshotLimit})
 	if err != nil {
 		return nil, err
 	}
