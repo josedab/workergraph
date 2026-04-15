@@ -37,8 +37,9 @@ func (s *Server) HTTPHandler() http.Handler {
 		}
 		payload, err := s.snapshot(r.Context())
 		if err != nil {
+			slog.Error("failed to generate MCP snapshot", "error", err)
 			w.WriteHeader(http.StatusInternalServerError)
-			if err := json.NewEncoder(w).Encode(map[string]string{"error": err.Error()}); err != nil {
+			if err := json.NewEncoder(w).Encode(map[string]string{"error": "internal server error"}); err != nil {
 				slog.Error("failed to encode response", "error", err)
 			}
 			return
