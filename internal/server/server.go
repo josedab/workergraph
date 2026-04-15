@@ -110,7 +110,7 @@ func Run(cfg *config.Config) error {
 	mux.Handle("/mcp", mcpServer.HTTPHandler())
 	mux.Handle("/", restRouter)
 
-	httpServer := &http.Server{Addr: cfg.Server.HTTPAddr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	httpServer := &http.Server{Addr: cfg.Server.HTTPAddr, Handler: mux, ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 120 * time.Second, MaxHeaderBytes: 1 << 20}
 	errCh := make(chan error, 1)
 	go func() {
 		logger.Info("starting WorkerGraph server", "addr", cfg.Server.HTTPAddr, "graphql_path", "/graphql", "mcp_path", "/mcp", "adapters", adapterNames(adapters))

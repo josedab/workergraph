@@ -161,8 +161,12 @@ func (a *GenericAdapter) ListenAndServe(ctx context.Context) error {
 	mux.Handle("/healthz", a)
 
 	server := &http.Server{
-		Addr:    a.listenAddr(),
-		Handler: mux,
+		Addr:              a.listenAddr(),
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    1 << 20,
 	}
 
 	go func() {
