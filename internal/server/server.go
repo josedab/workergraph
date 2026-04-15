@@ -22,6 +22,7 @@ import (
 	"github.com/workergraph/workergraph/internal/bus"
 	"github.com/workergraph/workergraph/internal/config"
 	"github.com/workergraph/workergraph/internal/detect"
+	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
 	"github.com/workergraph/workergraph/internal/normalize"
 	"github.com/workergraph/workergraph/internal/store/memory"
 )
@@ -105,9 +106,15 @@ func Run(cfg *config.Config) error {
 	graphqlServer := graphqlapi.NewServer(queues, jobs, attempts, workers, pools, incidents, policies, owners, graphqlapi.WithDevMode(cfg.Server.DevMode))
 	mcpServer := mcp.NewServer(queues, jobs, attempts, workers, incidents, policies, owners)
 
+	// Wrap GraphQL and MCP handlers with the same security middleware
+	// applied to the REST router so they are not exposed unprotected.
+	sharedMiddleware := buildSharedMiddleware(cfg)
+	wrappedGraphQL := applyMiddleware(graphqlServer.Handler(), sharedMiddleware)
+	wrappedMCP := applyMiddleware(mcpServer.HTTPHandler(), sharedMiddleware)
+
 	mux := http.NewServeMux()
-	mux.Handle("/graphql", graphqlServer.Handler())
-	mux.Handle("/mcp", mcpServer.HTTPHandler())
+	mux.Handle("/graphql", wrappedGraphQL)
+	mux.Handle("/mcp", wrappedMCP)
 	mux.Handle("/", restRouter)
 
 	httpServer := &http.Server{Addr: cfg.Server.HTTPAddr, Handler: mux, ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 120 * time.Second, MaxHeaderBytes: 1 << 20}
@@ -227,6 +234,30 @@ func newLogger(cfg config.LogConfig) *slog.Logger {
 		return slog.New(slog.NewJSONHandler(os.Stdout, options))
 	}
 	return slog.New(slog.NewTextHandler(os.Stdout, options))
+}
+
+func buildSharedMiddleware(cfg *config.Config) []func(http.Handler) http.Handler {
+	mw := []func(http.Handler) http.Handler{
+		apimiddleware.Logger,
+		apimiddleware.Recovery,
+		apimiddleware.SecurityHeaders,
+		apimiddleware.CORS(cfg.Server.CORSOrigins),
+		apimiddleware.RequestID,
+	}
+	if cfg.Server.APIKey != "" {
+		mw = append(mw, apimiddleware.APIKeyAuth(cfg.Server.APIKey, "/health"))
+	}
+	if cfg.Server.RateLimit > 0 {
+		mw = append(mw, apimiddleware.RateLimiter(cfg.Server.RateLimit))
+	}
+	return mw
+}
+
+func applyMiddleware(handler http.Handler, mws []func(http.Handler) http.Handler) http.Handler {
+	for i := len(mws) - 1; i >= 0; i-- {
+		handler = mws[i](handler)
+	}
+	return handler
 }
 
 func parseLevel(raw string) slog.Level {
