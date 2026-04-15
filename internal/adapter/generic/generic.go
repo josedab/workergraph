@@ -33,6 +33,12 @@ type GenericAdapter struct {
 	notify chan struct{}
 }
 
+// maxBufferSize caps the in-memory webhook buffer to prevent unbounded growth.
+const maxBufferSize = 10000
+
+// maxBatchSize limits the number of envelopes accepted in a single ingest request.
+const maxBatchSize = 500
+
 func New(cfg Config) *GenericAdapter {
 	return &GenericAdapter{
 		cfg:    cfg,
@@ -71,6 +77,9 @@ func (a *GenericAdapter) Ingest(envelope domain.Envelope) {
 
 	a.mu.Lock()
 	a.buffer = append(a.buffer, normalized)
+	if len(a.buffer) > maxBufferSize {
+		a.buffer = a.buffer[len(a.buffer)-maxBufferSize:]
+	}
 	a.mu.Unlock()
 
 	select {
@@ -236,6 +245,10 @@ func (a *GenericAdapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(trimmed, "[") {
 		if err := json.Unmarshal(payload, &envelopes); err != nil {
 			http.Error(w, "invalid envelope array", http.StatusBadRequest)
+			return
+		}
+		if len(envelopes) > maxBatchSize {
+			http.Error(w, fmt.Sprintf("batch size exceeds maximum of %d", maxBatchSize), http.StatusRequestEntityTooLarge)
 			return
 		}
 	} else {
