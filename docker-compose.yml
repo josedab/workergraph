@@ -47,9 +47,10 @@ services:
     ports:
       - "5432:5432"
     environment:
-      - POSTGRES_USER=workergraph
-      - POSTGRES_PASSWORD=workergraph
-      - POSTGRES_DB=workergraph
+      # WARNING: Change these credentials in production via environment variables.
+      - POSTGRES_USER=${POSTGRES_USER:-workergraph}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-workergraph}
+      - POSTGRES_DB=${POSTGRES_DB:-workergraph}
     volumes:
       - pgdata:/var/lib/postgresql/data
     profiles:
