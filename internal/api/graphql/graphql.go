@@ -1,6 +1,10 @@
 package graphql
 
 import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"sort"
@@ -69,12 +73,26 @@ func (s *Server) Handler() http.Handler {
 
 	h := gqlhandler.New(&gqlhandler.Config{Schema: &schema, Pretty: s.devMode, GraphiQL: s.devMode})
 
-	// Wrap with request body size limit to mitigate oversized query DoS.
+	// Wrap with request body size limit and query depth check to mitigate DoS.
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, `{"errors":[{"message":"request body too large"}]}`, http.StatusRequestEntityTooLarge)
+			return
+		}
+		if queryExceedsDepth(body, maxQueryDepth) {
+			http.Error(w, `{"errors":[{"message":"query exceeds maximum depth"}]}`, http.StatusBadRequest)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
 		h.ServeHTTP(w, r)
 	})
 }
+
+// maxQueryDepth limits the nesting depth of GraphQL queries to prevent
+// resource exhaustion from deeply nested selection sets.
+const maxQueryDepth = 10
 
 func (s *Server) schema() (gql.Schema, error) {
 	ownerType := gql.NewObject(gql.ObjectConfig{
@@ -227,10 +245,18 @@ func (s *Server) resolveQueues(p gql.ResolveParams) (any, error) {
 		filters.Environment = environment
 	}
 	if status, ok := p.Args["status"].(string); ok {
-		filters.Status = domain.QueueStatus(status)
+		qs := domain.QueueStatus(status)
+		if !qs.Valid() {
+			return nil, fmt.Errorf("invalid status value: %s", status)
+		}
+		filters.Status = qs
 	}
 	if riskLevel, ok := p.Args["riskLevel"].(string); ok {
-		filters.RiskLevel = domain.RiskLevel(riskLevel)
+		rl := domain.RiskLevel(riskLevel)
+		if !rl.Valid() {
+			return nil, fmt.Errorf("invalid riskLevel value: %s", riskLevel)
+		}
+		filters.RiskLevel = rl
 	}
 	items, err := s.queues.ListQueues(p.Context, filters)
 	if err != nil {
@@ -253,7 +279,11 @@ func (s *Server) resolveJobs(p gql.ResolveParams) (any, error) {
 		filters.QueueID = queueID
 	}
 	if status, ok := p.Args["status"].(string); ok {
-		filters.Status = domain.JobStatus(status)
+		js := domain.JobStatus(status)
+		if !js.Valid() {
+			return nil, fmt.Errorf("invalid status value: %s", status)
+		}
+		filters.Status = js
 	}
 	items, err := s.jobs.ListJobs(p.Context, filters)
 	if err != nil {
@@ -276,7 +306,11 @@ func (s *Server) resolveWorkers(p gql.ResolveParams) (any, error) {
 		filters.PoolID = poolID
 	}
 	if status, ok := p.Args["status"].(string); ok {
-		filters.Status = domain.WorkerStatus(status)
+		ws := domain.WorkerStatus(status)
+		if !ws.Valid() {
+			return nil, fmt.Errorf("invalid status value: %s", status)
+		}
+		filters.Status = ws
 	}
 	items, err := s.workers.ListWorkers(p.Context, filters)
 	if err != nil {
@@ -291,10 +325,18 @@ func (s *Server) resolveWorkers(p gql.ResolveParams) (any, error) {
 func (s *Server) resolveIncidents(p gql.ResolveParams) (any, error) {
 	filters := domain.IncidentFilters{}
 	if status, ok := p.Args["status"].(string); ok {
-		filters.Status = domain.IncidentStatus(status)
+		is := domain.IncidentStatus(status)
+		if !is.Valid() {
+			return nil, fmt.Errorf("invalid status value: %s", status)
+		}
+		filters.Status = is
 	}
 	if severity, ok := p.Args["severity"].(string); ok {
-		filters.Severity = domain.IncidentSeverity(severity)
+		sev := domain.IncidentSeverity(severity)
+		if !sev.Valid() {
+			return nil, fmt.Errorf("invalid severity value: %s", severity)
+		}
+		filters.Severity = sev
 	}
 	items, err := s.incidents.ListIncidents(p.Context, filters)
 	if err != nil {
@@ -520,4 +562,36 @@ func policyValue(source any) (domain.Policy, bool) {
 	default:
 		return domain.Policy{}, false
 	}
+}
+
+// queryExceedsDepth extracts the GraphQL query string from the JSON request
+// body and checks whether its brace-nesting depth exceeds max.
+func queryExceedsDepth(body []byte, max int) bool {
+	var req struct {
+		Query string `json:"query"`
+	}
+	if err := json.Unmarshal(body, &req); err != nil || req.Query == "" {
+		return false
+	}
+	depth := 0
+	inString := false
+	for i := 0; i < len(req.Query); i++ {
+		ch := req.Query[i]
+		if ch == '"' && (i == 0 || req.Query[i-1] != '\\') {
+			inString = !inString
+			continue
+		}
+		if inString {
+			continue
+		}
+		if ch == '{' {
+			depth++
+			if depth > max {
+				return true
+			}
+		} else if ch == '}' {
+			depth--
+		}
+	}
+	return false
 }
