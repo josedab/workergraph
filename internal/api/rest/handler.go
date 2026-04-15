@@ -72,7 +72,22 @@ func (h *Handler) ListQueues(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	queues, err := h.queues.ListQueues(r.Context(), domain.QueueFilters{Environment: r.URL.Query().Get("environment"), RiskLevel: domain.RiskLevel(r.URL.Query().Get("risk_level")), Status: domain.QueueStatus(r.URL.Query().Get("status")), OwnerID: r.URL.Query().Get("owner_id"), Technology: domain.Technology(r.URL.Query().Get("technology")), Limit: limit, Offset: offset})
+	riskLevel := domain.RiskLevel(r.URL.Query().Get("risk_level"))
+	if !riskLevel.Valid() {
+		writeError(w, http.StatusBadRequest, "invalid risk_level value")
+		return
+	}
+	status := domain.QueueStatus(r.URL.Query().Get("status"))
+	if !status.Valid() {
+		writeError(w, http.StatusBadRequest, "invalid status value")
+		return
+	}
+	technology := domain.Technology(r.URL.Query().Get("technology"))
+	if !technology.Valid() {
+		writeError(w, http.StatusBadRequest, "invalid technology value")
+		return
+	}
+	queues, err := h.queues.ListQueues(r.Context(), domain.QueueFilters{Environment: r.URL.Query().Get("environment"), RiskLevel: riskLevel, Status: status, OwnerID: r.URL.Query().Get("owner_id"), Technology: technology, Limit: limit, Offset: offset})
 	if err != nil {
 		h.writeStoreError(w, err, "failed to list queues")
 		return
@@ -146,7 +161,17 @@ func (h *Handler) ListWorkers(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	filters := domain.WorkerFilters{PoolID: r.URL.Query().Get("pool_id"), Status: domain.WorkerStatus(r.URL.Query().Get("status")), Region: r.URL.Query().Get("region"), Technology: domain.Technology(r.URL.Query().Get("technology")), Limit: limit, Offset: offset}
+	workerStatus := domain.WorkerStatus(r.URL.Query().Get("status"))
+	if !workerStatus.Valid() {
+		writeError(w, http.StatusBadRequest, "invalid status value")
+		return
+	}
+	workerTech := domain.Technology(r.URL.Query().Get("technology"))
+	if !workerTech.Valid() {
+		writeError(w, http.StatusBadRequest, "invalid technology value")
+		return
+	}
+	filters := domain.WorkerFilters{PoolID: r.URL.Query().Get("pool_id"), Status: workerStatus, Region: r.URL.Query().Get("region"), Technology: workerTech, Limit: limit, Offset: offset}
 	workers, err := h.workers.ListWorkers(r.Context(), filters)
 	if err != nil {
 		h.writeStoreError(w, err, "failed to list workers")
@@ -172,7 +197,17 @@ func (h *Handler) ListIncidents(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	incidents, err := h.incidents.ListIncidents(r.Context(), domain.IncidentFilters{Status: domain.IncidentStatus(r.URL.Query().Get("status")), Severity: domain.IncidentSeverity(r.URL.Query().Get("severity")), QueueID: r.URL.Query().Get("queue_id"), Limit: limit, Offset: offset})
+	incStatus := domain.IncidentStatus(r.URL.Query().Get("status"))
+	if !incStatus.Valid() {
+		writeError(w, http.StatusBadRequest, "invalid status value")
+		return
+	}
+	incSeverity := domain.IncidentSeverity(r.URL.Query().Get("severity"))
+	if !incSeverity.Valid() {
+		writeError(w, http.StatusBadRequest, "invalid severity value")
+		return
+	}
+	incidents, err := h.incidents.ListIncidents(r.Context(), domain.IncidentFilters{Status: incStatus, Severity: incSeverity, QueueID: r.URL.Query().Get("queue_id"), Limit: limit, Offset: offset})
 	if err != nil {
 		h.writeStoreError(w, err, "failed to list incidents")
 		return
@@ -244,6 +279,12 @@ func (h *Handler) PlanRemediation(w http.ResponseWriter, r *http.Request) {
 	if len(req.RequestedActions) == 0 {
 		writeError(w, http.StatusBadRequest, "requested_actions is required")
 		return
+	}
+	for _, action := range req.RequestedActions {
+		if err := validateActionParams(action.Type, action.Parameters); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 	}
 	incident, err := h.incidents.GetIncident(r.Context(), req.IncidentID)
 	if err != nil {
@@ -332,7 +373,6 @@ func writeJSON(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	encoder := json.NewEncoder(w)
-	encoder.SetEscapeHTML(false)
 	if err := encoder.Encode(data); err != nil {
 		slog.Error("failed to encode response", "error", err)
 	}
@@ -520,4 +560,26 @@ func newID(prefix string) string {
 		return fmt.Sprintf("%s_%d", prefix, time.Now().UTC().UnixNano())
 	}
 	return fmt.Sprintf("%s_%s", prefix, hex.EncodeToString(buffer))
+}
+
+// allowedActionParams defines the valid parameter keys per remediation action type.
+var allowedActionParams = map[string]map[string]struct{}{
+	"pause_queue":         {"reason": {}, "duration": {}},
+	"resume_queue":        {"reason": {}},
+	"scale_worker_pool":   {"desired_capacity": {}, "previous_capacity": {}, "reason": {}},
+	"restart_worker_pool": {"rolling": {}, "reason": {}},
+}
+
+func validateActionParams(actionType string, params map[string]interface{}) error {
+	normalized := strings.ToLower(actionType)
+	allowed, known := allowedActionParams[normalized]
+	if !known {
+		return fmt.Errorf("unknown remediation action type: %s", actionType)
+	}
+	for key := range params {
+		if _, ok := allowed[key]; !ok {
+			return fmt.Errorf("unknown parameter %q for action %q", key, actionType)
+		}
+	}
+	return nil
 }
