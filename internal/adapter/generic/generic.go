@@ -2,13 +2,15 @@ package generic
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"crypto/rand"
-	"encoding/hex"
 	"net/http"
 	"strings"
 	"sync"
@@ -19,8 +21,9 @@ import (
 )
 
 type Config struct {
-	ListenAddr  string `yaml:"listen_addr" json:"listen_addr"`
-	WorkspaceID string `yaml:"workspace_id" json:"workspace_id"`
+	ListenAddr    string `yaml:"listen_addr" json:"listen_addr"`
+	WorkspaceID   string `yaml:"workspace_id" json:"workspace_id"`
+	WebhookSecret string `yaml:"webhook_secret" json:"webhook_secret"`
 }
 
 type GenericAdapter struct {
@@ -215,6 +218,14 @@ func (a *GenericAdapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if a.cfg.WebhookSecret != "" {
+		signature := r.Header.Get("X-Signature-256")
+		if !verifyHMAC([]byte(a.cfg.WebhookSecret), payload, signature) {
+			http.Error(w, "invalid webhook signature", http.StatusForbidden)
+			return
+		}
+	}
+
 	trimmed := strings.TrimSpace(string(payload))
 	if trimmed == "" {
 		http.Error(w, "empty request body", http.StatusBadRequest)
@@ -270,4 +281,20 @@ func nextEventID(prefix string) string {
 		return fmt.Sprintf("%s-%d", prefix, time.Now().UnixNano())
 	}
 	return fmt.Sprintf("%s-%d-%s", prefix, time.Now().UnixNano(), hex.EncodeToString(b))
+}
+
+// verifyHMAC checks the HMAC-SHA256 signature of a payload.
+// The expected header format is "sha256=<hex-digest>".
+func verifyHMAC(secret, payload []byte, signature string) bool {
+	if signature == "" {
+		return false
+	}
+	sig := strings.TrimPrefix(signature, "sha256=")
+	decoded, err := hex.DecodeString(sig)
+	if err != nil {
+		return false
+	}
+	mac := hmac.New(sha256.New, secret)
+	mac.Write(payload)
+	return hmac.Equal(mac.Sum(nil), decoded)
 }
