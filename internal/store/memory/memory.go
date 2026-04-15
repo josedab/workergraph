@@ -559,6 +559,8 @@ func (s *Store) ListOwners(ctx context.Context) ([]domain.Owner, error) {
 	return items, nil
 }
 
+const maxAuditEntries = 10000
+
 func (s *Store) AppendAuditEntry(ctx context.Context, entry domain.AuditEntry) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -568,6 +570,9 @@ func (s *Store) AppendAuditEntry(ctx context.Context, entry domain.AuditEntry) e
 	defer s.mu.Unlock()
 
 	s.audit = append(s.audit, entry)
+	if len(s.audit) > maxAuditEntries {
+		s.audit = s.audit[len(s.audit)-maxAuditEntries:]
+	}
 	return nil
 }
 
