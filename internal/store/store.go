@@ -63,6 +63,7 @@ type DeploymentStore interface {
 type OwnerStore interface {
 	UpsertOwner(context.Context, domain.Owner) error
 	ListOwners(context.Context) ([]domain.Owner, error)
+	GetOwner(context.Context, string) (domain.Owner, error)
 }
 
 type AuditStore interface {

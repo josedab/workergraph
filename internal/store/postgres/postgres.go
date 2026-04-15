@@ -133,6 +133,9 @@ func (s *Store) UpsertOwner(context.Context, domain.Owner) error { return errNot
 func (s *Store) ListOwners(context.Context) ([]domain.Owner, error) {
 	return nil, errNotImplemented
 }
+func (s *Store) GetOwner(context.Context, string) (domain.Owner, error) {
+	return domain.Owner{}, errNotImplemented
+}
 
 func (s *Store) AppendAuditEntry(context.Context, domain.AuditEntry) error { return errNotImplemented }
 func (s *Store) ListAuditEntries(context.Context) ([]domain.AuditEntry, error) {

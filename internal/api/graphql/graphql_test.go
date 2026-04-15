@@ -392,6 +392,7 @@ func (s *policyStoreStub) UpsertPolicy(context.Context, domain.Policy) error { r
 type ownerStoreStub struct {
 	list      []domain.Owner
 	listCalls int
+	getCalls  int
 }
 
 func (s *ownerStoreStub) ListOwners(ctx context.Context) ([]domain.Owner, error) {
@@ -400,6 +401,19 @@ func (s *ownerStoreStub) ListOwners(ctx context.Context) ([]domain.Owner, error)
 	}
 	s.listCalls++
 	return s.list, nil
+}
+
+func (s *ownerStoreStub) GetOwner(ctx context.Context, id string) (domain.Owner, error) {
+	if err := ensureContext(ctx); err != nil {
+		return domain.Owner{}, err
+	}
+	s.getCalls++
+	for _, owner := range s.list {
+		if owner.ID == id {
+			return owner, nil
+		}
+	}
+	return domain.Owner{}, errors.New("not found")
 }
 
 func (s *ownerStoreStub) UpsertOwner(context.Context, domain.Owner) error { return nil }

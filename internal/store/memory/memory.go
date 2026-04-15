@@ -559,6 +559,21 @@ func (s *Store) ListOwners(ctx context.Context) ([]domain.Owner, error) {
 	return items, nil
 }
 
+func (s *Store) GetOwner(ctx context.Context, id string) (domain.Owner, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Owner{}, err
+	}
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	owner, ok := s.owners[id]
+	if !ok {
+		return domain.Owner{}, storepkg.ErrNotFound
+	}
+	return owner, nil
+}
+
 const maxAuditEntries = 10000
 
 func (s *Store) AppendAuditEntry(ctx context.Context, entry domain.AuditEntry) error {
