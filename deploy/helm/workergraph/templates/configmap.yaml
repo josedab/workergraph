@@ -12,8 +12,7 @@ data:
   workergraph.yaml: |
     server:
       http_addr: {{ .Values.server.config.httpAddr | quote }}
-      cors_origins:
-        - "*"
+      cors_origins: {{ toJson .Values.server.config.corsOrigins }}
 
     database:
       driver: {{ .Values.server.config.databaseDriver | quote }}

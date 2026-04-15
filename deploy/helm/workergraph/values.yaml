@@ -19,6 +19,8 @@ server:
     httpAddr: ":8080"
     databaseDriver: memory
     logLevel: info
+    corsOrigins:
+      - "http://localhost:3000"
 
 dashboard:
   enabled: true
