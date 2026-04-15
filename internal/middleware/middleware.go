@@ -1,8 +1,10 @@
 package middleware
 
 import (
+	"context"
 	"crypto/subtle"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -145,10 +147,17 @@ func extractAPIKey(r *http.Request) string {
 }
 
 // RateLimiter implements a simple per-IP sliding window rate limiter.
-func RateLimiter(requestsPerMinute int) func(http.Handler) http.Handler {
+// It uses r.RemoteAddr by default. To trust X-Forwarded-For behind a
+// known reverse proxy, pass the proxy IPs/CIDRs via trustedProxies.
+func RateLimiter(requestsPerMinute int, opts ...RateLimiterOption) func(http.Handler) http.Handler {
+	cfg := rateLimiterConfig{}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+
 	type visitor struct {
-		tokens    float64
-		lastSeen  time.Time
+		tokens   float64
+		lastSeen time.Time
 	}
 
 	var mu sync.Mutex
@@ -156,27 +165,47 @@ func RateLimiter(requestsPerMinute int) func(http.Handler) http.Handler {
 	rate := float64(requestsPerMinute) / 60.0 // tokens per second
 	burst := float64(requestsPerMinute)
 
+	ctx := cfg.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
 	// Background cleanup of stale entries
 	go func() {
+		ticker := time.NewTicker(5 * time.Minute)
+		defer ticker.Stop()
 		for {
-			time.Sleep(5 * time.Minute)
-			mu.Lock()
-			for ip, v := range visitors {
-				if time.Since(v.lastSeen) > 5*time.Minute {
-					delete(visitors, ip)
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				mu.Lock()
+				for ip, v := range visitors {
+					if time.Since(v.lastSeen) > 5*time.Minute {
+						delete(visitors, ip)
+					}
 				}
+				mu.Unlock()
 			}
-			mu.Unlock()
 		}
 	}()
+
+	trustedSet := make(map[string]struct{}, len(cfg.trustedProxies))
+	for _, p := range cfg.trustedProxies {
+		trustedSet[p] = struct{}{}
+	}
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ip := r.RemoteAddr
-			if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
-				ip = strings.Split(forwarded, ",")[0]
+			// Only trust X-Forwarded-For when the request comes from a known proxy
+			if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" && len(trustedSet) > 0 {
+				remoteHost := stripPort(r.RemoteAddr)
+				if _, trusted := trustedSet[remoteHost]; trusted {
+					ip = strings.TrimSpace(strings.Split(forwarded, ",")[0])
+				}
 			}
-			ip = strings.TrimSpace(ip)
+			ip = stripPort(strings.TrimSpace(ip))
 
 			mu.Lock()
 			v, exists := visitors[ip]
@@ -205,4 +234,30 @@ func RateLimiter(requestsPerMinute int) func(http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+type rateLimiterConfig struct {
+	trustedProxies []string
+	ctx            context.Context
+}
+
+// RateLimiterOption configures the rate limiter.
+type RateLimiterOption func(*rateLimiterConfig)
+
+// WithTrustedProxies allows X-Forwarded-For from the given proxy addresses.
+func WithTrustedProxies(proxies []string) RateLimiterOption {
+	return func(c *rateLimiterConfig) { c.trustedProxies = proxies }
+}
+
+// WithContext enables graceful shutdown of the cleanup goroutine.
+func WithContext(ctx context.Context) RateLimiterOption {
+	return func(c *rateLimiterConfig) { c.ctx = ctx }
+}
+
+func stripPort(addr string) string {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return addr
+	}
+	return host
 }
