@@ -54,7 +54,6 @@ func (s *Server) HTTPHandler() http.Handler {
 func (s *Server) ServeStdio(ctx context.Context) error {
 	scanner := bufio.NewScanner(os.Stdin)
 	encoder := json.NewEncoder(os.Stdout)
-	encoder.SetEscapeHTML(false)
 	for {
 		select {
 		case <-ctx.Done():
@@ -163,10 +162,18 @@ func (s *Server) handleToolCall(ctx context.Context, id any, request map[string]
 		}
 		return rpcResult(id, toolResult("Generated WorkerGraph snapshot.", payload)), nil
 	case "list_queues":
+		qStatus := domain.QueueStatus(stringArg(arguments, "status"))
+		if !qStatus.Valid() {
+			return rpcError(id, -32602, "invalid status value"), nil
+		}
+		qTech := domain.Technology(stringArg(arguments, "technology"))
+		if !qTech.Valid() {
+			return rpcError(id, -32602, "invalid technology value"), nil
+		}
 		queues, err := s.queues.ListQueues(ctx, domain.QueueFilters{
 			Environment: stringArg(arguments, "environment"),
-			Status:      domain.QueueStatus(stringArg(arguments, "status")),
-			Technology:  domain.Technology(stringArg(arguments, "technology")),
+			Status:      qStatus,
+			Technology:  qTech,
 			Limit:       intArg(arguments, "limit"),
 			Offset:      intArg(arguments, "offset"),
 		})
@@ -185,11 +192,19 @@ func (s *Server) handleToolCall(ctx context.Context, id any, request map[string]
 		}
 		return rpcResult(id, toolResult(fmt.Sprintf("Loaded queue %s.", queue.ID), map[string]any{"data": queue})), nil
 	case "list_workers":
+		wStatus := domain.WorkerStatus(stringArg(arguments, "status"))
+		if !wStatus.Valid() {
+			return rpcError(id, -32602, "invalid status value"), nil
+		}
+		wTech := domain.Technology(stringArg(arguments, "technology"))
+		if !wTech.Valid() {
+			return rpcError(id, -32602, "invalid technology value"), nil
+		}
 		workers, err := s.workers.ListWorkers(ctx, domain.WorkerFilters{
 			PoolID:     stringArg(arguments, "pool_id"),
-			Status:     domain.WorkerStatus(stringArg(arguments, "status")),
+			Status:     wStatus,
 			Region:     stringArg(arguments, "region"),
-			Technology: domain.Technology(stringArg(arguments, "technology")),
+			Technology: wTech,
 			Limit:      intArg(arguments, "limit"),
 			Offset:     intArg(arguments, "offset"),
 		})
@@ -198,9 +213,17 @@ func (s *Server) handleToolCall(ctx context.Context, id any, request map[string]
 		}
 		return rpcResult(id, toolResult(fmt.Sprintf("Listed %d worker(s).", len(workers)), map[string]any{"data": workers, "count": len(workers)})), nil
 	case "list_incidents":
+		iStatus := domain.IncidentStatus(stringArg(arguments, "status"))
+		if !iStatus.Valid() {
+			return rpcError(id, -32602, "invalid status value"), nil
+		}
+		iSeverity := domain.IncidentSeverity(stringArg(arguments, "severity"))
+		if !iSeverity.Valid() {
+			return rpcError(id, -32602, "invalid severity value"), nil
+		}
 		incidents, err := s.incidents.ListIncidents(ctx, domain.IncidentFilters{
-			Status:   domain.IncidentStatus(stringArg(arguments, "status")),
-			Severity: domain.IncidentSeverity(stringArg(arguments, "severity")),
+			Status:   iStatus,
+			Severity: iSeverity,
 			QueueID:  stringArg(arguments, "queue_id"),
 			Limit:    intArg(arguments, "limit"),
 			Offset:   intArg(arguments, "offset"),
