@@ -570,9 +570,17 @@ func queryExceedsDepth(body []byte, max int) bool {
 	inString := false
 	for i := 0; i < len(req.Query); i++ {
 		ch := req.Query[i]
-		if ch == '"' && (i == 0 || req.Query[i-1] != '\\') {
-			inString = !inString
-			continue
+		if ch == '"' {
+			// Count consecutive preceding backslashes; an even count
+			// means the quote is NOT escaped.
+			bs := 0
+			for j := i - 1; j >= 0 && req.Query[j] == '\\'; j-- {
+				bs++
+			}
+			if bs%2 == 0 {
+				inString = !inString
+				continue
+			}
 		}
 		if inString {
 			continue
