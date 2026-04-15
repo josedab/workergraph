@@ -1,0 +1,73 @@
+package memory
+
+import (
+	"context"
+	"sort"
+
+	"github.com/workergraph/workergraph/internal/domain"
+	storepkg "github.com/workergraph/workergraph/internal/store"
+)
+
+func (s *Store) UpsertJob(ctx context.Context, job domain.Job) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	now := nowUTC()
+	if existing, ok := s.jobs[job.ID]; ok && !existing.CreatedAt.IsZero() {
+		job.CreatedAt = existing.CreatedAt
+	}
+	if job.CreatedAt.IsZero() {
+		job.CreatedAt = now
+	}
+	job.UpdatedAt = now
+	s.jobs[job.ID] = job
+	return nil
+}
+
+func (s *Store) ListJobs(ctx context.Context, filters domain.JobFilters) ([]domain.Job, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	items := make([]domain.Job, 0, len(s.jobs))
+	for _, job := range s.jobs {
+		if filters.QueueID != "" && job.QueueID != filters.QueueID {
+			continue
+		}
+		if filters.Status != "" && job.Status != filters.Status {
+			continue
+		}
+		if filters.JobType != "" && job.JobType != filters.JobType {
+			continue
+		}
+		if filters.CorrelationID != "" && job.CorrelationID != filters.CorrelationID {
+			continue
+		}
+		items = append(items, job)
+	}
+
+	sort.Slice(items, func(i, j int) bool { return items[i].ID < items[j].ID })
+	return applyLimitOffset(items, filters.Offset, filters.Limit), nil
+}
+
+func (s *Store) GetJob(ctx context.Context, id string) (domain.Job, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Job{}, err
+	}
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	job, ok := s.jobs[id]
+	if !ok {
+		return domain.Job{}, storepkg.ErrNotFound
+	}
+	return job, nil
+}

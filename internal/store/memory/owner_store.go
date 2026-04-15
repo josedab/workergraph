@@ -1,0 +1,53 @@
+package memory
+
+import (
+	"context"
+	"sort"
+
+	"github.com/workergraph/workergraph/internal/domain"
+	storepkg "github.com/workergraph/workergraph/internal/store"
+)
+
+func (s *Store) UpsertOwner(ctx context.Context, owner domain.Owner) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.owners[owner.ID] = owner
+	return nil
+}
+
+func (s *Store) ListOwners(ctx context.Context) ([]domain.Owner, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	items := make([]domain.Owner, 0, len(s.owners))
+	for _, owner := range s.owners {
+		items = append(items, owner)
+	}
+
+	sort.Slice(items, func(i, j int) bool { return items[i].ID < items[j].ID })
+	return items, nil
+}
+
+func (s *Store) GetOwner(ctx context.Context, id string) (domain.Owner, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Owner{}, err
+	}
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	owner, ok := s.owners[id]
+	if !ok {
+		return domain.Owner{}, storepkg.ErrNotFound
+	}
+	return owner, nil
+}

@@ -1,0 +1,67 @@
+package memory
+
+import (
+	"context"
+	"sort"
+
+	"github.com/workergraph/workergraph/internal/domain"
+	storepkg "github.com/workergraph/workergraph/internal/store"
+)
+
+func (s *Store) UpsertIncident(ctx context.Context, incident domain.Incident) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.incidents[incident.ID] = incident
+	return nil
+}
+
+func (s *Store) ListIncidents(ctx context.Context, filters domain.IncidentFilters) ([]domain.Incident, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	items := make([]domain.Incident, 0, len(s.incidents))
+	for _, incident := range s.incidents {
+		if filters.Status != "" && incident.Status != filters.Status {
+			continue
+		}
+		if filters.Severity != "" && incident.Severity != filters.Severity {
+			continue
+		}
+		if filters.QueueID != "" && !contains(incident.QueueIDs, filters.QueueID) {
+			continue
+		}
+		items = append(items, incident)
+	}
+
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].FirstSeenAt.Equal(items[j].FirstSeenAt) {
+			return items[i].ID < items[j].ID
+		}
+		return items[i].FirstSeenAt.After(items[j].FirstSeenAt)
+	})
+	return applyLimitOffset(items, filters.Offset, filters.Limit), nil
+}
+
+func (s *Store) GetIncident(ctx context.Context, id string) (domain.Incident, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Incident{}, err
+	}
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	incident, ok := s.incidents[id]
+	if !ok {
+		return domain.Incident{}, storepkg.ErrNotFound
+	}
+	return incident, nil
+}
