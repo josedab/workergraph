@@ -13,6 +13,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	mcp "github.com/workergraph/workergraph/internal/api/mcp"
@@ -189,7 +190,8 @@ func fetchAndPrint(ctx context.Context, out io.Writer, serverURL, endpoint strin
 		return err
 	}
 	slog.Debug("HTTP request", "method", request.Method, "url", base.String())
-	response, err := http.DefaultClient.Do(request)
+	client := &http.Client{Timeout: 30 * time.Second}
+	response, err := client.Do(request)
 	if err != nil {
 		if isConnectionRefused(err) {
 			return fmt.Errorf("cannot reach WorkerGraph server at %s. Is the server running?\n  Try: make run", serverURL)
