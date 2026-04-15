@@ -252,6 +252,8 @@ func stringArg(arguments map[string]any, key string) string {
 	return value
 }
 
+const maxIntArg = 1000
+
 func intArg(arguments map[string]any, key string) int {
 	if arguments == nil {
 		return 0
@@ -260,20 +262,40 @@ func intArg(arguments map[string]any, key string) int {
 	if !ok {
 		return 0
 	}
+	var n int
 	switch typed := value.(type) {
 	case float64:
-		return int(typed)
+		if typed < 0 || typed > float64(maxIntArg) {
+			if typed <= 0 {
+				return 0
+			}
+			return maxIntArg
+		}
+		n = int(typed)
 	case float32:
-		return int(typed)
+		if typed < 0 || typed > float32(maxIntArg) {
+			if typed <= 0 {
+				return 0
+			}
+			return maxIntArg
+		}
+		n = int(typed)
 	case int:
-		return typed
+		n = typed
 	case int32:
-		return int(typed)
+		n = int(typed)
 	case int64:
-		return int(typed)
+		n = int(typed)
 	default:
 		return 0
 	}
+	if n < 0 {
+		return 0
+	}
+	if n > maxIntArg {
+		return maxIntArg
+	}
+	return n
 }
 
 // snapshotLimit caps the number of items returned in a full snapshot
