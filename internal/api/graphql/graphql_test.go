@@ -160,8 +160,8 @@ func TestEntityQueriesResolveNestedRelations(t *testing.T) {
 	if jobStore.gotGetID != "job-1" {
 		t.Fatalf("expected job get id job-1, got %q", jobStore.gotGetID)
 	}
-	if ownerStore.listCalls != 1 {
-		t.Fatalf("expected 1 owner list call, got %d", ownerStore.listCalls)
+	if ownerStore.getCalls != 1 {
+		t.Fatalf("expected 1 owner get call, got %d", ownerStore.getCalls)
 	}
 	if len(workerStore.listCalls) != 1 {
 		t.Fatalf("expected 1 nested worker list call, got %d", len(workerStore.listCalls))
@@ -169,7 +169,7 @@ func TestEntityQueriesResolveNestedRelations(t *testing.T) {
 	if got, want := workerStore.listCalls[0], (domain.WorkerFilters{PoolID: "pool-1", Technology: domain.TechnologyCelery}); got != want {
 		t.Fatalf("nested worker filters mismatch: got %+v want %+v", got, want)
 	}
-	if len(attemptStore.listCalls) != 1 || attemptStore.listCalls[0] != (domain.JobFilters{}) {
+	if len(attemptStore.listCalls) != 1 || attemptStore.listCalls[0] != (domain.JobFilters{JobID: "job-1"}) {
 		t.Fatalf("unexpected attempt list filters: %+v", attemptStore.listCalls)
 	}
 

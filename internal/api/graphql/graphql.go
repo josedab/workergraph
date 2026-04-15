@@ -364,16 +364,11 @@ func (s *Server) resolveQueueOwner(p gql.ResolveParams) (any, error) {
 	if !ok || queue.OwnerID == "" || s.owners == nil {
 		return nil, nil
 	}
-	owners, err := s.owners.ListOwners(p.Context)
+	owner, err := s.owners.GetOwner(p.Context, queue.OwnerID)
 	if err != nil {
-		return nil, err
+		return nil, nil
 	}
-	for _, owner := range owners {
-		if owner.ID == queue.OwnerID {
-			return owner, nil
-		}
-	}
-	return nil, nil
+	return owner, nil
 }
 
 func (s *Server) resolveQueueWorkers(p gql.ResolveParams) (any, error) {
@@ -434,26 +429,20 @@ func (s *Server) resolveJobAttempts(p gql.ResolveParams) (any, error) {
 	if !ok || s.attempts == nil {
 		return []domain.Attempt{}, nil
 	}
-	items, err := s.attempts.ListAttempts(p.Context, domain.JobFilters{})
+	items, err := s.attempts.ListAttempts(p.Context, domain.JobFilters{JobID: job.ID})
 	if err != nil {
 		return nil, err
 	}
-	attempts := make([]domain.Attempt, 0)
-	for _, attempt := range items {
-		if attempt.JobID == job.ID {
-			attempts = append(attempts, attempt)
-		}
-	}
-	if attempts == nil {
+	if items == nil {
 		return []domain.Attempt{}, nil
 	}
-	sort.Slice(attempts, func(i, j int) bool {
-		if attempts[i].Number == attempts[j].Number {
-			return attempts[i].ID < attempts[j].ID
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].Number == items[j].Number {
+			return items[i].ID < items[j].ID
 		}
-		return attempts[i].Number < attempts[j].Number
+		return items[i].Number < items[j].Number
 	})
-	return attempts, nil
+	return items, nil
 }
 
 func fieldResolver[T any](extract func(any) (T, bool), value func(T) any) gql.FieldResolveFn {

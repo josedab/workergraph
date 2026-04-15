@@ -447,30 +447,15 @@ func parseOptionalInt(value string) (int, error) {
 }
 
 func (h *Handler) findAttemptsByJob(ctx context.Context, jobID string) ([]domain.Attempt, error) {
-	attempts, err := h.attempts.ListAttempts(ctx, domain.JobFilters{})
-	if err != nil {
-		return nil, err
-	}
-	items := make([]domain.Attempt, 0)
-	for _, attempt := range attempts {
-		if attempt.JobID == jobID {
-			items = append(items, attempt)
-		}
-	}
-	return items, nil
+	return h.attempts.ListAttempts(ctx, domain.JobFilters{JobID: jobID})
 }
 
 func (h *Handler) findOwner(ctx context.Context, ownerID string) (domain.Owner, bool, error) {
-	owners, err := h.owners.ListOwners(ctx)
+	owner, err := h.owners.GetOwner(ctx, ownerID)
 	if err != nil {
-		return domain.Owner{}, false, err
+		return domain.Owner{}, false, nil
 	}
-	for _, owner := range owners {
-		if owner.ID == ownerID {
-			return owner, true, nil
-		}
-	}
-	return domain.Owner{}, false, nil
+	return owner, true, nil
 }
 
 func (h *Handler) findRemediationPlan(ctx context.Context, planID string) (domain.RemediationPlan, bool, error) {
