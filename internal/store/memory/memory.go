@@ -222,6 +222,9 @@ func (s *Store) ListAttempts(ctx context.Context, filters domain.JobFilters) ([]
 
 	items := make([]domain.Attempt, 0, len(s.attempts))
 	for _, attempt := range s.attempts {
+		if filters.JobID != "" && attempt.JobID != filters.JobID {
+			continue
+		}
 		job, ok := s.jobs[attempt.JobID]
 		if filters.QueueID != "" && (!ok || job.QueueID != filters.QueueID) {
 			continue

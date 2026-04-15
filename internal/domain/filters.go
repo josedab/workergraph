@@ -12,6 +12,7 @@ type QueueFilters struct {
 
 type JobFilters struct {
 	QueueID       string    `json:"queue_id"`
+	JobID         string    `json:"job_id"`
 	Status        JobStatus `json:"status"`
 	JobType       string    `json:"job_type"`
 	CorrelationID string    `json:"correlation_id"`
