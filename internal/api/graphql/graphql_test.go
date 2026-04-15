@@ -73,19 +73,19 @@ func TestListQueriesApplyFilters(t *testing.T) {
 	if len(response.Errors) != 0 {
 		t.Fatalf("unexpected graphql errors: %+v", response.Errors)
 	}
-	if got, want := queueStore.gotListFilters, (domain.QueueFilters{Environment: "prod", Status: domain.QueueStatusHealthy, RiskLevel: domain.RiskLevelHigh}); got != want {
+	if got, want := queueStore.gotListFilters, (domain.QueueFilters{Environment: "prod", Status: domain.QueueStatusHealthy, RiskLevel: domain.RiskLevelHigh, Limit: defaultGraphQLLimit}); got != want {
 		t.Fatalf("queue filters mismatch: got %+v want %+v", got, want)
 	}
-	if got, want := jobStore.gotListFilters, (domain.JobFilters{QueueID: "queue-1", Status: domain.JobStatusRunning}); got != want {
+	if got, want := jobStore.gotListFilters, (domain.JobFilters{QueueID: "queue-1", Status: domain.JobStatusRunning, Limit: defaultGraphQLLimit}); got != want {
 		t.Fatalf("job filters mismatch: got %+v want %+v", got, want)
 	}
 	if len(workerStore.listCalls) != 1 {
 		t.Fatalf("expected 1 worker list call, got %d", len(workerStore.listCalls))
 	}
-	if got, want := workerStore.listCalls[0], (domain.WorkerFilters{PoolID: "pool-1", Status: domain.WorkerStatusBusy}); got != want {
+	if got, want := workerStore.listCalls[0], (domain.WorkerFilters{PoolID: "pool-1", Status: domain.WorkerStatusBusy, Limit: defaultGraphQLLimit}); got != want {
 		t.Fatalf("worker filters mismatch: got %+v want %+v", got, want)
 	}
-	if got, want := incidentStore.gotListFilters, (domain.IncidentFilters{Status: domain.IncidentStatusActive, Severity: domain.IncidentSeveritySEV2}); got != want {
+	if got, want := incidentStore.gotListFilters, (domain.IncidentFilters{Status: domain.IncidentStatusActive, Severity: domain.IncidentSeveritySEV2, Limit: defaultGraphQLLimit}); got != want {
 		t.Fatalf("incident filters mismatch: got %+v want %+v", got, want)
 	}
 

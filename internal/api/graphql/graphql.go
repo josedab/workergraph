@@ -239,8 +239,12 @@ func (s *Server) schema() (gql.Schema, error) {
 	return gql.NewSchema(gql.SchemaConfig{Query: queryType})
 }
 
+// defaultGraphQLLimit caps the number of items returned by GraphQL list
+// resolvers to prevent unbounded result sets.
+const defaultGraphQLLimit = 500
+
 func (s *Server) resolveQueues(p gql.ResolveParams) (any, error) {
-	filters := domain.QueueFilters{}
+	filters := domain.QueueFilters{Limit: defaultGraphQLLimit}
 	if environment, ok := p.Args["environment"].(string); ok {
 		filters.Environment = environment
 	}
@@ -274,7 +278,7 @@ func (s *Server) resolveQueue(p gql.ResolveParams) (any, error) {
 }
 
 func (s *Server) resolveJobs(p gql.ResolveParams) (any, error) {
-	filters := domain.JobFilters{}
+	filters := domain.JobFilters{Limit: defaultGraphQLLimit}
 	if queueID, ok := p.Args["queueID"].(string); ok {
 		filters.QueueID = queueID
 	}
@@ -301,7 +305,7 @@ func (s *Server) resolveJob(p gql.ResolveParams) (any, error) {
 }
 
 func (s *Server) resolveWorkers(p gql.ResolveParams) (any, error) {
-	filters := domain.WorkerFilters{}
+	filters := domain.WorkerFilters{Limit: defaultGraphQLLimit}
 	if poolID, ok := p.Args["poolID"].(string); ok {
 		filters.PoolID = poolID
 	}
@@ -323,7 +327,7 @@ func (s *Server) resolveWorkers(p gql.ResolveParams) (any, error) {
 }
 
 func (s *Server) resolveIncidents(p gql.ResolveParams) (any, error) {
-	filters := domain.IncidentFilters{}
+	filters := domain.IncidentFilters{Limit: defaultGraphQLLimit}
 	if status, ok := p.Args["status"].(string); ok {
 		is := domain.IncidentStatus(status)
 		if !is.Valid() {
