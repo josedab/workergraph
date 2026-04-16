@@ -374,10 +374,15 @@ func (h *Handler) GetAdaptersHealth(w http.ResponseWriter, r *http.Request) {
 
 func writeJSON(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	encoder := json.NewEncoder(w)
-	if err := encoder.Encode(data); err != nil {
+	buf, err := json.Marshal(data)
+	if err != nil {
 		slog.Error("failed to encode response", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(status)
+	if _, err := w.Write(buf); err != nil {
+		slog.Error("failed to write response", "error", err)
 	}
 }
 
