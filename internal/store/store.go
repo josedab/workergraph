@@ -8,6 +8,7 @@ import (
 )
 
 var ErrNotFound = errors.New("store: not found")
+var ErrEmptyID = errors.New("store: entity ID must not be empty")
 
 type QueueStore interface {
 	UpsertQueue(context.Context, domain.Queue) error

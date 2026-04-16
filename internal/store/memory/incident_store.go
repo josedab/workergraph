@@ -12,11 +12,14 @@ func (s *Store) UpsertIncident(ctx context.Context, incident domain.Incident) er
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if incident.ID == "" {
+		return storepkg.ErrEmptyID
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.incidents[incident.ID] = incident
+	s.incidents[incident.ID] = cloneIncident(incident)
 	return nil
 }
 
@@ -39,7 +42,7 @@ func (s *Store) ListIncidents(ctx context.Context, filters domain.IncidentFilter
 		if filters.QueueID != "" && !contains(incident.QueueIDs, filters.QueueID) {
 			continue
 		}
-		items = append(items, incident)
+		items = append(items, cloneIncident(incident))
 	}
 
 	sort.Slice(items, func(i, j int) bool {
@@ -63,5 +66,18 @@ func (s *Store) GetIncident(ctx context.Context, id string) (domain.Incident, er
 	if !ok {
 		return domain.Incident{}, storepkg.ErrNotFound
 	}
-	return incident, nil
+	return cloneIncident(incident), nil
+}
+
+func cloneIncident(incident domain.Incident) domain.Incident {
+	incident.QueueIDs = append([]string(nil), incident.QueueIDs...)
+	if incident.Findings != nil {
+		findings := make([]domain.Finding, len(incident.Findings))
+		for i, f := range incident.Findings {
+			f.EvidenceRefs = append([]string(nil), f.EvidenceRefs...)
+			findings[i] = f
+		}
+		incident.Findings = findings
+	}
+	return incident
 }

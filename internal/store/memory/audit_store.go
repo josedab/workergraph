@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	"github.com/workergraph/workergraph/internal/domain"
+	storepkg "github.com/workergraph/workergraph/internal/store"
 )
 
 const maxAuditEntries = 10000
@@ -13,11 +14,14 @@ func (s *Store) AppendAuditEntry(ctx context.Context, entry domain.AuditEntry) e
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if entry.ID == "" {
+		return storepkg.ErrEmptyID
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.audit = append(s.audit, entry)
+	s.audit = append(s.audit, cloneAuditEntry(entry))
 	if len(s.audit) > maxAuditEntries {
 		s.audit = s.audit[len(s.audit)-maxAuditEntries:]
 	}
@@ -32,7 +36,10 @@ func (s *Store) ListAuditEntries(ctx context.Context) ([]domain.AuditEntry, erro
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	entries := append([]domain.AuditEntry(nil), s.audit...)
+	entries := make([]domain.AuditEntry, len(s.audit))
+	for i, e := range s.audit {
+		entries[i] = cloneAuditEntry(e)
+	}
 	sort.Slice(entries, func(i, j int) bool {
 		if entries[i].CreatedAt.Equal(entries[j].CreatedAt) {
 			return entries[i].ID < entries[j].ID
@@ -40,4 +47,15 @@ func (s *Store) ListAuditEntries(ctx context.Context) ([]domain.AuditEntry, erro
 		return entries[i].CreatedAt.After(entries[j].CreatedAt)
 	})
 	return entries, nil
+}
+
+func cloneAuditEntry(entry domain.AuditEntry) domain.AuditEntry {
+	if entry.Detail != nil {
+		detail := make(map[string]interface{}, len(entry.Detail))
+		for k, v := range entry.Detail {
+			detail[k] = v
+		}
+		entry.Detail = detail
+	}
+	return entry
 }

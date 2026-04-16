@@ -12,6 +12,9 @@ func (s *Store) UpsertJob(ctx context.Context, job domain.Job) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if job.ID == "" {
+		return storepkg.ErrEmptyID
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -24,7 +27,7 @@ func (s *Store) UpsertJob(ctx context.Context, job domain.Job) error {
 		job.CreatedAt = now
 	}
 	job.UpdatedAt = now
-	s.jobs[job.ID] = job
+	s.jobs[job.ID] = cloneJob(job)
 	return nil
 }
 
@@ -50,7 +53,7 @@ func (s *Store) ListJobs(ctx context.Context, filters domain.JobFilters) ([]doma
 		if filters.CorrelationID != "" && job.CorrelationID != filters.CorrelationID {
 			continue
 		}
-		items = append(items, job)
+		items = append(items, cloneJob(job))
 	}
 
 	sort.Slice(items, func(i, j int) bool { return items[i].ID < items[j].ID })
@@ -69,5 +72,9 @@ func (s *Store) GetJob(ctx context.Context, id string) (domain.Job, error) {
 	if !ok {
 		return domain.Job{}, storepkg.ErrNotFound
 	}
-	return job, nil
+	return cloneJob(job), nil
+}
+
+func cloneJob(job domain.Job) domain.Job {
+	return job
 }

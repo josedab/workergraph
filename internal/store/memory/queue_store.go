@@ -12,6 +12,9 @@ func (s *Store) UpsertQueue(ctx context.Context, queue domain.Queue) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if queue.ID == "" {
+		return storepkg.ErrEmptyID
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()

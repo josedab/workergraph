@@ -12,11 +12,14 @@ func (s *Store) UpsertAttempt(ctx context.Context, attempt domain.Attempt) error
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if attempt.ID == "" {
+		return storepkg.ErrEmptyID
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.attempts[attempt.ID] = attempt
+	s.attempts[attempt.ID] = cloneAttempt(attempt)
 	return nil
 }
 
@@ -40,7 +43,7 @@ func (s *Store) ListAttempts(ctx context.Context, filters domain.JobFilters) ([]
 		if filters.Status != "" && ok && job.Status != filters.Status {
 			continue
 		}
-		items = append(items, attempt)
+		items = append(items, cloneAttempt(attempt))
 	}
 
 	sort.Slice(items, func(i, j int) bool {
@@ -64,5 +67,9 @@ func (s *Store) GetAttempt(ctx context.Context, id string) (domain.Attempt, erro
 	if !ok {
 		return domain.Attempt{}, storepkg.ErrNotFound
 	}
-	return attempt, nil
+	return cloneAttempt(attempt), nil
+}
+
+func cloneAttempt(attempt domain.Attempt) domain.Attempt {
+	return attempt
 }

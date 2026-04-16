@@ -12,11 +12,14 @@ func (s *Store) UpsertOwner(ctx context.Context, owner domain.Owner) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if owner.ID == "" {
+		return storepkg.ErrEmptyID
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.owners[owner.ID] = owner
+	s.owners[owner.ID] = cloneOwner(owner)
 	return nil
 }
 
@@ -30,7 +33,7 @@ func (s *Store) ListOwners(ctx context.Context) ([]domain.Owner, error) {
 
 	items := make([]domain.Owner, 0, len(s.owners))
 	for _, owner := range s.owners {
-		items = append(items, owner)
+		items = append(items, cloneOwner(owner))
 	}
 
 	sort.Slice(items, func(i, j int) bool { return items[i].ID < items[j].ID })
@@ -49,5 +52,9 @@ func (s *Store) GetOwner(ctx context.Context, id string) (domain.Owner, error) {
 	if !ok {
 		return domain.Owner{}, storepkg.ErrNotFound
 	}
-	return owner, nil
+	return cloneOwner(owner), nil
+}
+
+func cloneOwner(owner domain.Owner) domain.Owner {
+	return owner
 }

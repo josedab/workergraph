@@ -5,17 +5,21 @@ import (
 	"sort"
 
 	"github.com/workergraph/workergraph/internal/domain"
+	storepkg "github.com/workergraph/workergraph/internal/store"
 )
 
 func (s *Store) UpsertDeployment(ctx context.Context, deployment domain.Deployment) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if deployment.ID == "" {
+		return storepkg.ErrEmptyID
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.deployments[deployment.ID] = deployment
+	s.deployments[deployment.ID] = cloneDeployment(deployment)
 	return nil
 }
 
@@ -29,7 +33,7 @@ func (s *Store) ListDeployments(ctx context.Context) ([]domain.Deployment, error
 
 	items := make([]domain.Deployment, 0, len(s.deployments))
 	for _, deployment := range s.deployments {
-		items = append(items, deployment)
+		items = append(items, cloneDeployment(deployment))
 	}
 
 	sort.Slice(items, func(i, j int) bool {
@@ -39,4 +43,8 @@ func (s *Store) ListDeployments(ctx context.Context) ([]domain.Deployment, error
 		return items[i].DeployedAt.After(items[j].DeployedAt)
 	})
 	return items, nil
+}
+
+func cloneDeployment(deployment domain.Deployment) domain.Deployment {
+	return deployment
 }

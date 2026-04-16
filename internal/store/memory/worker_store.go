@@ -12,6 +12,9 @@ func (s *Store) UpsertWorker(ctx context.Context, worker domain.Worker) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if worker.ID == "" {
+		return storepkg.ErrEmptyID
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -19,7 +22,7 @@ func (s *Store) UpsertWorker(ctx context.Context, worker domain.Worker) error {
 	if worker.LastHeartbeatAt.IsZero() {
 		worker.LastHeartbeatAt = nowUTC()
 	}
-	s.workers[worker.ID] = worker
+	s.workers[worker.ID] = cloneWorker(worker)
 
 	if worker.PoolID != "" {
 		pool := s.pools[worker.PoolID]
@@ -61,7 +64,7 @@ func (s *Store) ListWorkers(ctx context.Context, filters domain.WorkerFilters) (
 		if filters.Technology != "" && worker.Technology != filters.Technology {
 			continue
 		}
-		items = append(items, worker)
+		items = append(items, cloneWorker(worker))
 	}
 
 	sort.Slice(items, func(i, j int) bool { return items[i].ID < items[j].ID })
@@ -80,12 +83,19 @@ func (s *Store) GetWorker(ctx context.Context, id string) (domain.Worker, error)
 	if !ok {
 		return domain.Worker{}, storepkg.ErrNotFound
 	}
-	return worker, nil
+	return cloneWorker(worker), nil
+}
+
+func cloneWorker(worker domain.Worker) domain.Worker {
+	return worker
 }
 
 func (s *Store) UpsertWorkerPool(ctx context.Context, pool domain.WorkerPool) error {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if pool.ID == "" {
+		return storepkg.ErrEmptyID
 	}
 
 	s.mu.Lock()

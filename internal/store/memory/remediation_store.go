@@ -5,17 +5,21 @@ import (
 	"sort"
 
 	"github.com/workergraph/workergraph/internal/domain"
+	storepkg "github.com/workergraph/workergraph/internal/store"
 )
 
 func (s *Store) UpsertRemediationPlan(ctx context.Context, plan domain.RemediationPlan) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if plan.ID == "" {
+		return storepkg.ErrEmptyID
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.remediations[plan.ID] = plan
+	s.remediations[plan.ID] = cloneRemediationPlan(plan)
 	return nil
 }
 
@@ -29,7 +33,7 @@ func (s *Store) ListRemediationPlans(ctx context.Context) ([]domain.RemediationP
 
 	items := make([]domain.RemediationPlan, 0, len(s.remediations))
 	for _, plan := range s.remediations {
-		items = append(items, plan)
+		items = append(items, cloneRemediationPlan(plan))
 	}
 
 	sort.Slice(items, func(i, j int) bool {
@@ -39,4 +43,25 @@ func (s *Store) ListRemediationPlans(ctx context.Context) ([]domain.RemediationP
 		return items[i].CreatedAt.After(items[j].CreatedAt)
 	})
 	return items, nil
+}
+
+func cloneRemediationPlan(plan domain.RemediationPlan) domain.RemediationPlan {
+	plan.RequiredApprovals = append([]string(nil), plan.RequiredApprovals...)
+	if plan.Steps != nil {
+		steps := make([]domain.RemediationStep, len(plan.Steps))
+		for i, step := range plan.Steps {
+			if step.Parameters != nil {
+				params := make(map[string]interface{}, len(step.Parameters))
+				for k, v := range step.Parameters {
+					params[k] = v
+				}
+				step.Parameters = params
+			}
+			steps[i] = step
+		}
+		plan.Steps = steps
+	}
+	plan.Rollback = append([]string(nil), plan.Rollback...)
+	plan.Evidence = append([]string(nil), plan.Evidence...)
+	return plan
 }
