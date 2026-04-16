@@ -17,6 +17,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/workergraph/workergraph/internal/adapter"
+	"github.com/workergraph/workergraph/internal/bus"
 	"github.com/workergraph/workergraph/internal/domain"
 	"github.com/workergraph/workergraph/internal/store"
 )
@@ -35,6 +36,7 @@ type Handler struct {
 	audit        store.AuditStore
 	graph        store.GraphStore
 	adapters     *adapter.Registry
+	bus          *bus.EventBus
 }
 
 type remediationActionRequest struct {
@@ -62,8 +64,9 @@ func NewHandler(
 	audit store.AuditStore,
 	graph store.GraphStore,
 	adapters *adapter.Registry,
+	bus *bus.EventBus,
 ) *Handler {
-	return &Handler{queues: queues, jobs: jobs, attempts: attempts, workers: workers, pools: pools, incidents: incidents, policies: policies, remediations: remediations, deployments: deployments, owners: owners, audit: audit, graph: graph, adapters: adapters}
+	return &Handler{queues: queues, jobs: jobs, attempts: attempts, workers: workers, pools: pools, incidents: incidents, policies: policies, remediations: remediations, deployments: deployments, owners: owners, audit: audit, graph: graph, adapters: adapters, bus: bus}
 }
 
 func (h *Handler) ListQueues(w http.ResponseWriter, r *http.Request) {
@@ -365,7 +368,14 @@ func (h *Handler) ListPolicies(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) HealthCheck(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "generated_at": time.Now().UTC(), "adapters": h.adapterHealth(r)})
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "generated_at": time.Now().UTC(), "adapters": h.adapterHealth(r), "events_dropped": h.droppedEvents()})
+}
+
+func (h *Handler) droppedEvents() int64 {
+	if h.bus == nil {
+		return 0
+	}
+	return h.bus.Dropped()
 }
 
 func (h *Handler) GetAdaptersHealth(w http.ResponseWriter, r *http.Request) {

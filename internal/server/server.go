@@ -97,7 +97,7 @@ func Run(cfg *config.Config) error {
 		}
 	}()
 
-	restHandler := rest.NewHandler(queues, jobs, attempts, workers, pools, incidents, policies, remediations, deployments, owners, audit, graph, registry)
+	restHandler := rest.NewHandler(queues, jobs, attempts, workers, pools, incidents, policies, remediations, deployments, owners, audit, graph, registry, eventBus)
 	restRouter := rest.NewRouter(restHandler, rest.RouterConfig{
 		CORSOrigins: cfg.Server.CORSOrigins,
 		APIKey:      cfg.Server.APIKey,

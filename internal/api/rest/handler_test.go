@@ -42,7 +42,7 @@ func TestRESTHandlers(t *testing.T) {
 		}
 	}
 
-	handler := rest.NewHandler(store.Queues(), store.Jobs(), store.Attempts(), store.Workers(), store.WorkerPools(), store.Incidents(), store.Policies(), store.Remediations(), store.Deployments(), store.Owners(), store.Audit(), store.Graph(), adapter.NewRegistry())
+	handler := rest.NewHandler(store.Queues(), store.Jobs(), store.Attempts(), store.Workers(), store.WorkerPools(), store.Incidents(), store.Policies(), store.Remediations(), store.Deployments(), store.Owners(), store.Audit(), store.Graph(), adapter.NewRegistry(), nil)
 	router := rest.NewRouter(handler, rest.RouterConfig{CORSOrigins: []string{"*"}})
 
 	t.Run("GET /v1/queues", func(t *testing.T) {
