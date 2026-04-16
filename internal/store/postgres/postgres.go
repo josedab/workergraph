@@ -123,7 +123,12 @@ func (s *Store) GetWorker(context.Context, string) (domain.Worker, error) {
 	return domain.Worker{}, errNotImplemented
 }
 
-func (s *Store) UpsertWorkerPool(context.Context, domain.WorkerPool) error { return errNotImplemented }
+func (s *Store) UpsertWorkerPool(_ context.Context, pool domain.WorkerPool) error {
+	if pool.ID == "" {
+		return storepkg.ErrEmptyID
+	}
+	return errNotImplemented
+}
 func (s *Store) ListWorkerPools(context.Context) ([]domain.WorkerPool, error) {
 	return nil, errNotImplemented
 }

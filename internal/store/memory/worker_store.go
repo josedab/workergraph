@@ -71,6 +71,34 @@ func (s *Store) ListWorkers(ctx context.Context, filters domain.WorkerFilters) (
 	return applyLimitOffset(items, filters.Offset, filters.Limit), nil
 }
 
+func (s *Store) ListWorkersByPoolIDs(ctx context.Context, poolIDs []string, technology domain.Technology) ([]domain.Worker, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	poolSet := make(map[string]struct{}, len(poolIDs))
+	for _, id := range poolIDs {
+		poolSet[id] = struct{}{}
+	}
+
+	items := make([]domain.Worker, 0)
+	for _, worker := range s.workers {
+		if _, ok := poolSet[worker.PoolID]; !ok {
+			continue
+		}
+		if technology != "" && worker.Technology != technology {
+			continue
+		}
+		items = append(items, cloneWorker(worker))
+	}
+
+	sort.Slice(items, func(i, j int) bool { return items[i].ID < items[j].ID })
+	return items, nil
+}
+
 func (s *Store) GetWorker(ctx context.Context, id string) (domain.Worker, error) {
 	if err := ctx.Err(); err != nil {
 		return domain.Worker{}, err

@@ -31,6 +31,7 @@ type AttemptStore interface {
 type WorkerStore interface {
 	UpsertWorker(context.Context, domain.Worker) error
 	ListWorkers(context.Context, domain.WorkerFilters) ([]domain.Worker, error)
+	ListWorkersByPoolIDs(ctx context.Context, poolIDs []string, technology domain.Technology) ([]domain.Worker, error)
 	GetWorker(context.Context, string) (domain.Worker, error)
 }
 
