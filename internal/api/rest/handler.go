@@ -69,7 +69,7 @@ func NewHandler(
 func (h *Handler) ListQueues(w http.ResponseWriter, r *http.Request) {
 	limit, offset, err := parsePagination(r)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeError(w, http.StatusBadRequest, "invalid request parameters")
 		return
 	}
 	riskLevel := domain.RiskLevel(r.URL.Query().Get("risk_level"))
@@ -158,7 +158,7 @@ func (h *Handler) GetJob(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ListWorkers(w http.ResponseWriter, r *http.Request) {
 	limit, offset, err := parsePagination(r)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeError(w, http.StatusBadRequest, "invalid request parameters")
 		return
 	}
 	workerStatus := domain.WorkerStatus(r.URL.Query().Get("status"))
@@ -194,7 +194,7 @@ func (h *Handler) ListWorkers(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ListIncidents(w http.ResponseWriter, r *http.Request) {
 	limit, offset, err := parsePagination(r)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeError(w, http.StatusBadRequest, "invalid request parameters")
 		return
 	}
 	incStatus := domain.IncidentStatus(r.URL.Query().Get("status"))
@@ -267,9 +267,10 @@ func (h *Handler) GraphQuery(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) PlanRemediation(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req remediationPlanRequest
 	if err := readJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
 	if req.IncidentID == "" {
@@ -282,7 +283,7 @@ func (h *Handler) PlanRemediation(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, action := range req.RequestedActions {
 		if err := validateActionParams(action.Type, action.Parameters); err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			writeError(w, http.StatusBadRequest, "invalid action parameters")
 			return
 		}
 	}
@@ -321,6 +322,7 @@ func (h *Handler) PlanRemediation(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) ApproveRemediation(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	planID := chi.URLParam(r, "id")
 	if planID == "" {
 		writeError(w, http.StatusBadRequest, "id is required")
@@ -349,6 +351,7 @@ func (h *Handler) ApproveRemediation(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) RegisterAdapter(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	writeJSON(w, http.StatusAccepted, map[string]string{"status": "pending", "message": "runtime adapter registration is not implemented yet"})
 }
 
