@@ -86,51 +86,54 @@ func newQueryCommand() *cobra.Command {
 }
 
 func newQueuesQueryCommand() *cobra.Command {
-	var serverURL, environment, status, riskLevel string
+	var serverURL, environment, status, riskLevel, format string
 	cmd := &cobra.Command{
 		Use:   "queues",
 		Short: "Query queues from a running server",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			params := map[string]string{"environment": environment, "status": status, "risk_level": riskLevel}
-			return fetchAndPrint(cmd.Context(), cmd.OutOrStdout(), serverURL, "/v1/queues", params)
+			return fetchAndPrint(cmd.Context(), cmd.OutOrStdout(), serverURL, "/v1/queues", params, format)
 		},
 	}
 	cmd.Flags().StringVar(&serverURL, "server", "http://localhost:8080", "WorkerGraph server base URL")
 	cmd.Flags().StringVar(&environment, "environment", "", "filter by environment")
 	cmd.Flags().StringVar(&status, "status", "", "filter by queue status")
 	cmd.Flags().StringVar(&riskLevel, "risk-level", "", "filter by risk level")
+	cmd.Flags().StringVar(&format, "format", "text", "output format: text or json")
 	return cmd
 }
 
 func newIncidentsQueryCommand() *cobra.Command {
-	var serverURL, status, severity string
+	var serverURL, status, severity, format string
 	cmd := &cobra.Command{
 		Use:   "incidents",
 		Short: "Query incidents from a running server",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			params := map[string]string{"status": status, "severity": severity}
-			return fetchAndPrint(cmd.Context(), cmd.OutOrStdout(), serverURL, "/v1/incidents", params)
+			return fetchAndPrint(cmd.Context(), cmd.OutOrStdout(), serverURL, "/v1/incidents", params, format)
 		},
 	}
 	cmd.Flags().StringVar(&serverURL, "server", "http://localhost:8080", "WorkerGraph server base URL")
 	cmd.Flags().StringVar(&status, "status", "", "filter by incident status")
 	cmd.Flags().StringVar(&severity, "severity", "", "filter by incident severity")
+	cmd.Flags().StringVar(&format, "format", "text", "output format: text or json")
 	return cmd
 }
 
 func newWorkersQueryCommand() *cobra.Command {
-	var serverURL, status, poolID string
+	var serverURL, status, poolID, format string
 	cmd := &cobra.Command{
 		Use:   "workers",
 		Short: "Query workers from a running server",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			params := map[string]string{"status": status, "pool_id": poolID}
-			return fetchAndPrint(cmd.Context(), cmd.OutOrStdout(), serverURL, "/v1/workers", params)
+			return fetchAndPrint(cmd.Context(), cmd.OutOrStdout(), serverURL, "/v1/workers", params, format)
 		},
 	}
 	cmd.Flags().StringVar(&serverURL, "server", "http://localhost:8080", "WorkerGraph server base URL")
 	cmd.Flags().StringVar(&status, "status", "", "filter by worker status")
 	cmd.Flags().StringVar(&poolID, "pool-id", "", "filter by pool ID")
+	cmd.Flags().StringVar(&format, "format", "text", "output format: text or json")
 	return cmd
 }
 
@@ -141,7 +144,7 @@ func newAdapterCommand() *cobra.Command {
 		Use:   "list",
 		Short: "List registered adapters",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return fetchAndPrint(cmd.Context(), cmd.OutOrStdout(), serverURL, "/v1/adapters/health", nil)
+			return fetchAndPrint(cmd.Context(), cmd.OutOrStdout(), serverURL, "/v1/adapters/health", nil, "text")
 		},
 	}
 	list.Flags().StringVar(&serverURL, "server", "http://localhost:8080", "WorkerGraph server base URL")
@@ -172,7 +175,7 @@ func loadConfig(path string) (*config.Config, error) {
 	return nil, err
 }
 
-func fetchAndPrint(ctx context.Context, out io.Writer, serverURL, endpoint string, params map[string]string) error {
+func fetchAndPrint(ctx context.Context, out io.Writer, serverURL, endpoint string, params map[string]string, format string) error {
 	base, err := url.Parse(serverURL)
 	if err != nil {
 		return err
@@ -210,6 +213,10 @@ func fetchAndPrint(ctx context.Context, out io.Writer, serverURL, endpoint strin
 	var payload any
 	if err := json.Unmarshal(body, &payload); err != nil {
 		_, err = out.Write(body)
+		return err
+	}
+	if format == "json" {
+		_, err = fmt.Fprintln(out, string(body))
 		return err
 	}
 	formatted, err := json.MarshalIndent(payload, "", "  ")
