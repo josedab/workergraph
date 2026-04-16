@@ -42,6 +42,7 @@ func NewRouter(h *Handler, cfg RouterConfig) http.Handler {
 	r.Post("/v1/adapters/register", h.RegisterAdapter)
 	r.Get("/v1/policies", h.ListPolicies)
 	r.Get("/health", h.HealthCheck)
+	r.Get("/metrics", h.Metrics)
 	r.Get("/v1/adapters/health", h.GetAdaptersHealth)
 
 	return r

@@ -371,6 +371,43 @@ func (h *Handler) HealthCheck(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "generated_at": time.Now().UTC(), "adapters": h.adapterHealth(r), "events_dropped": h.droppedEvents()})
 }
 
+func (h *Handler) Metrics(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	var queueCount, incidentCount, workerCount int
+	var eventsDropped int64
+
+	if h.queues != nil {
+		if queues, err := h.queues.ListQueues(ctx, domain.QueueFilters{}); err == nil {
+			queueCount = len(queues)
+		}
+	}
+	if h.incidents != nil {
+		if incidents, err := h.incidents.ListIncidents(ctx, domain.IncidentFilters{}); err == nil {
+			incidentCount = len(incidents)
+		}
+	}
+	if h.workers != nil {
+		if workers, err := h.workers.ListWorkers(ctx, domain.WorkerFilters{}); err == nil {
+			workerCount = len(workers)
+		}
+	}
+	eventsDropped = h.droppedEvents()
+
+	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+	fmt.Fprintf(w, "# HELP workergraph_queues_total Total number of tracked queues.\n")
+	fmt.Fprintf(w, "# TYPE workergraph_queues_total gauge\n")
+	fmt.Fprintf(w, "workergraph_queues_total %d\n", queueCount)
+	fmt.Fprintf(w, "# HELP workergraph_incidents_total Total number of tracked incidents.\n")
+	fmt.Fprintf(w, "# TYPE workergraph_incidents_total gauge\n")
+	fmt.Fprintf(w, "workergraph_incidents_total %d\n", incidentCount)
+	fmt.Fprintf(w, "# HELP workergraph_workers_total Total number of tracked workers.\n")
+	fmt.Fprintf(w, "# TYPE workergraph_workers_total gauge\n")
+	fmt.Fprintf(w, "workergraph_workers_total %d\n", workerCount)
+	fmt.Fprintf(w, "# HELP workergraph_events_dropped_total Total number of dropped events on the event bus.\n")
+	fmt.Fprintf(w, "# TYPE workergraph_events_dropped_total counter\n")
+	fmt.Fprintf(w, "workergraph_events_dropped_total %d\n", eventsDropped)
+}
+
 func (h *Handler) droppedEvents() int64 {
 	if h.bus == nil {
 		return 0
