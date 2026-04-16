@@ -1,0 +1,831 @@
+openapi: 3.1.0
+info:
+  title: WorkerGraph API
+  description: REST API for WorkerGraph — a unified observability platform for background job infrastructure.
+  version: 1.0.0
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+
+security:
+  - ApiKeyAuth: []
+
+paths:
+  /health:
+    get:
+      operationId: healthCheck
+      summary: Health check
+      description: Returns server health status with adapter connectivity and dropped event count.
+      security: []
+      tags: [System]
+      responses:
+        "200":
+          description: Server is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  generated_at:
+                    type: string
+                    format: date-time
+                  events_dropped:
+                    type: integer
+                    format: int64
+                  adapters:
+                    type: object
+                required: [status, generated_at]
+
+  /v1/queues:
+    get:
+      operationId: listQueues
+      summary: List queues
+      tags: [Queues]
+      parameters:
+        - $ref: "#/components/parameters/LimitParam"
+        - $ref: "#/components/parameters/OffsetParam"
+        - name: environment
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/QueueStatus"
+        - name: risk_level
+          in: query
+          schema:
+            $ref: "#/components/schemas/RiskLevel"
+        - name: owner_id
+          in: query
+          schema:
+            type: string
+        - name: technology
+          in: query
+          schema:
+            $ref: "#/components/schemas/Technology"
+      responses:
+        "200":
+          description: List of queues
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Queue"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /v1/queues/{queue_id}:
+    get:
+      operationId: getQueue
+      summary: Get queue by ID
+      tags: [Queues]
+      parameters:
+        - name: queue_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Queue details with optional owner and policies
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Queue"
+                  owner:
+                    $ref: "#/components/schemas/Owner"
+                  policies:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Policy"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/jobs/{job_id}:
+    get:
+      operationId: getJob
+      summary: Get job by ID
+      tags: [Jobs]
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Job details with attempts and queue context
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  job:
+                    $ref: "#/components/schemas/Job"
+                  attempts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Attempt"
+                  queue:
+                    $ref: "#/components/schemas/Queue"
+                  owner:
+                    $ref: "#/components/schemas/Owner"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/workers:
+    get:
+      operationId: listWorkers
+      summary: List workers and pools
+      tags: [Workers]
+      parameters:
+        - $ref: "#/components/parameters/LimitParam"
+        - $ref: "#/components/parameters/OffsetParam"
+        - name: pool_id
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/WorkerStatus"
+        - name: region
+          in: query
+          schema:
+            type: string
+        - name: technology
+          in: query
+          schema:
+            $ref: "#/components/schemas/Technology"
+      responses:
+        "200":
+          description: Workers and their pools
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      workers:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Worker"
+                      pools:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/WorkerPool"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /v1/incidents:
+    get:
+      operationId: listIncidents
+      summary: List incidents
+      tags: [Incidents]
+      parameters:
+        - $ref: "#/components/parameters/LimitParam"
+        - $ref: "#/components/parameters/OffsetParam"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/IncidentStatus"
+        - name: severity
+          in: query
+          schema:
+            $ref: "#/components/schemas/IncidentSeverity"
+        - name: queue_id
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of incidents
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Incident"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /v1/incidents/{incident_id}:
+    get:
+      operationId: getIncident
+      summary: Get incident by ID
+      tags: [Incidents]
+      parameters:
+        - name: incident_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Incident details with remediations and audit trail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Incident"
+                  remediations:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RemediationPlan"
+                  audit:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AuditEntry"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/policies:
+    get:
+      operationId: listPolicies
+      summary: List policies
+      tags: [Policies]
+      responses:
+        "200":
+          description: List of policies
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Policy"
+
+  /v1/graph/query:
+    post:
+      operationId: graphQuery
+      summary: Query the entity graph
+      tags: [Graph]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GraphQuery"
+      responses:
+        "200":
+          description: Graph query results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/GraphResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /v1/remediations/plan:
+    post:
+      operationId: planRemediation
+      summary: Create a remediation plan
+      tags: [Remediations]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [incident_id, requested_actions]
+              properties:
+                incident_id:
+                  type: string
+                requested_actions:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                      target:
+                        type: string
+                      parameters:
+                        type: object
+      responses:
+        "201":
+          description: Remediation plan created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RemediationPlan"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/remediations/{id}/approve:
+    post:
+      operationId: approveRemediation
+      summary: Approve a remediation plan
+      tags: [Remediations]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Remediation plan approved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RemediationPlan"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/adapters/register:
+    post:
+      operationId: registerAdapter
+      summary: Register a runtime adapter (not yet implemented)
+      tags: [Adapters]
+      responses:
+        "202":
+          description: Registration pending
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  message:
+                    type: string
+
+  /v1/adapters/health:
+    get:
+      operationId: getAdaptersHealth
+      summary: Get health status of all registered adapters
+      tags: [Adapters]
+      responses:
+        "200":
+          description: Adapter health statuses
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: Optional API key authentication. Only required when server.api_key is configured.
+
+  parameters:
+    LimitParam:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 1000
+        default: 100
+    OffsetParam:
+      name: offset
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+
+  responses:
+    BadRequest:
+      description: Invalid request parameters
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        details:
+          type: string
+      required: [code, message]
+
+    Queue:
+      type: object
+      properties:
+        id:
+          type: string
+        workspace_id:
+          type: string
+        name:
+          type: string
+        technology:
+          $ref: "#/components/schemas/Technology"
+        environment:
+          type: string
+        status:
+          $ref: "#/components/schemas/QueueStatus"
+        risk_score:
+          type: number
+          format: double
+        backlog_depth:
+          type: integer
+        retry_rate:
+          type: number
+          format: double
+        drain_eta_seconds:
+          type: integer
+        owner_id:
+          type: string
+        policy_ids:
+          type: array
+          items:
+            type: string
+        source_metadata:
+          type: object
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    Job:
+      type: object
+      properties:
+        id:
+          type: string
+        workspace_id:
+          type: string
+        queue_id:
+          type: string
+        job_type:
+          type: string
+        status:
+          $ref: "#/components/schemas/JobStatus"
+        correlation_id:
+          type: string
+        payload_classification:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    Attempt:
+      type: object
+      properties:
+        id:
+          type: string
+        workspace_id:
+          type: string
+        job_id:
+          type: string
+        worker_id:
+          type: string
+        number:
+          type: integer
+        status:
+          $ref: "#/components/schemas/AttemptStatus"
+        started_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: string
+          format: date-time
+        failure_reason:
+          type: string
+        dependency:
+          type: string
+
+    Worker:
+      type: object
+      properties:
+        id:
+          type: string
+        workspace_id:
+          type: string
+        pool_id:
+          type: string
+        technology:
+          $ref: "#/components/schemas/Technology"
+        host:
+          type: string
+        region:
+          type: string
+        status:
+          $ref: "#/components/schemas/WorkerStatus"
+        occupancy:
+          type: number
+          format: double
+        last_heartbeat_at:
+          type: string
+          format: date-time
+
+    WorkerPool:
+      type: object
+      properties:
+        id:
+          type: string
+        workspace_id:
+          type: string
+        service:
+          type: string
+        technology:
+          $ref: "#/components/schemas/Technology"
+        environment:
+          type: string
+        region:
+          type: string
+        desired_capacity:
+          type: integer
+        actual_capacity:
+          type: integer
+        status:
+          $ref: "#/components/schemas/WorkerPoolStatus"
+
+    Incident:
+      type: object
+      properties:
+        id:
+          type: string
+        workspace_id:
+          type: string
+        inc_type:
+          $ref: "#/components/schemas/IncidentType"
+        severity:
+          $ref: "#/components/schemas/IncidentSeverity"
+        status:
+          $ref: "#/components/schemas/IncidentStatus"
+        queue_ids:
+          type: array
+          items:
+            type: string
+        first_seen_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type: string
+          format: date-time
+        findings:
+          type: array
+          items:
+            $ref: "#/components/schemas/Finding"
+
+    Finding:
+      type: object
+      properties:
+        summary:
+          type: string
+        confidence:
+          type: number
+          format: double
+        evidence_refs:
+          type: array
+          items:
+            type: string
+
+    Policy:
+      type: object
+      properties:
+        id:
+          type: string
+        workspace_id:
+          type: string
+        action_type:
+          type: string
+        scope:
+          type: string
+        approval_mode:
+          $ref: "#/components/schemas/ApprovalMode"
+        conditions:
+          type: object
+        max_batch_size:
+          type: integer
+
+    RemediationPlan:
+      type: object
+      properties:
+        id:
+          type: string
+        workspace_id:
+          type: string
+        incident_id:
+          type: string
+        risk_level:
+          $ref: "#/components/schemas/RiskLevel"
+        status:
+          type: string
+        summary:
+          type: string
+        required_approvals:
+          type: array
+          items:
+            type: string
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/RemediationStep"
+        rollback:
+          type: array
+          items:
+            type: string
+        evidence:
+          type: array
+          items:
+            type: string
+        created_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    RemediationStep:
+      type: object
+      properties:
+        step:
+          type: integer
+        action:
+          type: string
+        target:
+          type: string
+        expected_effect:
+          type: string
+        parameters:
+          type: object
+
+    Owner:
+      type: object
+      properties:
+        id:
+          type: string
+        workspace_id:
+          type: string
+        team_name:
+          type: string
+        slack_channel:
+          type: string
+        service_catalog_ref:
+          type: string
+        runbook_url:
+          type: string
+
+    AuditEntry:
+      type: object
+      properties:
+        id:
+          type: string
+        workspace_id:
+          type: string
+        action:
+          type: string
+        actor:
+          type: string
+        target_type:
+          type: string
+        target_id:
+          type: string
+        detail:
+          type: object
+        created_at:
+          type: string
+          format: date-time
+
+    GraphQuery:
+      type: object
+      required: [entity]
+      properties:
+        entity:
+          type: string
+        filters:
+          type: object
+        include:
+          type: array
+          items:
+            type: string
+        sort:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              direction:
+                type: string
+        limit:
+          type: integer
+
+    GraphResponse:
+      type: object
+      properties:
+        nodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/GraphNode"
+        edges:
+          type: array
+          items:
+            $ref: "#/components/schemas/GraphEdge"
+
+    GraphNode:
+      type: object
+      properties:
+        type:
+          type: string
+        id:
+          type: string
+        attributes:
+          type: object
+
+    GraphEdge:
+      type: object
+      properties:
+        type:
+          type: string
+        from:
+          type: string
+        to:
+          type: string
+
+    QueueStatus:
+      type: string
+      enum: [healthy, degraded, stalled, unknown]
+
+    JobStatus:
+      type: string
+      enum: [pending, scheduled, running, blocked, retrying, succeeded, failed, dead_lettered, cancelled, unknown_source_state]
+
+    AttemptStatus:
+      type: string
+      enum: [running, succeeded, failed, retrying]
+
+    WorkerStatus:
+      type: string
+      enum: [idle, busy, draining, offline, unknown]
+
+    WorkerPoolStatus:
+      type: string
+      enum: [healthy, degraded, scaling, offline]
+
+    IncidentType:
+      type: string
+      enum: [backlog_growth, retry_storm, stalled_queue, heartbeat_gap, dead_letter_surge, deploy_correlation, dependency_failure]
+
+    IncidentSeverity:
+      type: string
+      enum: [sev1, sev2, sev3, sev4, sev5]
+
+    IncidentStatus:
+      type: string
+      enum: [active, investigating, mitigating, resolved]
+
+    RiskLevel:
+      type: string
+      enum: [low, medium, high, critical]
+
+    ApprovalMode:
+      type: string
+      enum: [auto_approve, require_operator, require_owner, require_admin]
+
+    Technology:
+      type: string
+      enum: [sidekiq, celery, bullmq, temporal, sqs, kafka, kubernetes_job, generic]
