@@ -410,14 +410,12 @@ func (s *Server) resolveQueueWorkers(p gql.ResolveParams) (any, error) {
 	}
 
 	workersByID := make(map[string]domain.Worker)
-	for _, poolID := range matchedPoolIDs {
-		items, err := s.workers.ListWorkers(p.Context, domain.WorkerFilters{PoolID: poolID, Technology: queue.Technology})
-		if err != nil {
-			return nil, err
-		}
-		for _, worker := range items {
-			workersByID[worker.ID] = worker
-		}
+	batchWorkers, err := s.workers.ListWorkersByPoolIDs(p.Context, matchedPoolIDs, queue.Technology)
+	if err != nil {
+		return nil, err
+	}
+	for _, worker := range batchWorkers {
+		workersByID[worker.ID] = worker
 	}
 
 	workers := make([]domain.Worker, 0, len(workersByID))

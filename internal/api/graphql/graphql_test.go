@@ -163,11 +163,11 @@ func TestEntityQueriesResolveNestedRelations(t *testing.T) {
 	if ownerStore.getCalls != 1 {
 		t.Fatalf("expected 1 owner get call, got %d", ownerStore.getCalls)
 	}
-	if len(workerStore.listCalls) != 1 {
-		t.Fatalf("expected 1 nested worker list call, got %d", len(workerStore.listCalls))
+	if workerStore.batchCalls != 1 {
+		t.Fatalf("expected 1 batch worker list call, got %d", workerStore.batchCalls)
 	}
-	if got, want := workerStore.listCalls[0], (domain.WorkerFilters{PoolID: "pool-1", Technology: domain.TechnologyCelery}); got != want {
-		t.Fatalf("nested worker filters mismatch: got %+v want %+v", got, want)
+	if workerStore.batchTech != domain.TechnologyCelery {
+		t.Fatalf("batch worker tech mismatch: got %v want %v", workerStore.batchTech, domain.TechnologyCelery)
 	}
 	if len(attemptStore.listCalls) != 1 || attemptStore.listCalls[0] != (domain.JobFilters{JobID: "job-1"}) {
 		t.Fatalf("unexpected attempt list filters: %+v", attemptStore.listCalls)
@@ -323,8 +323,11 @@ func (s *attemptStoreStub) ListAttempts(ctx context.Context, filters domain.JobF
 func (s *attemptStoreStub) UpsertAttempt(context.Context, domain.Attempt) error { return nil }
 
 type workerStoreStub struct {
-	listFn    func(filters domain.WorkerFilters) []domain.Worker
-	listCalls []domain.WorkerFilters
+	listFn         func(filters domain.WorkerFilters) []domain.Worker
+	listCalls      []domain.WorkerFilters
+	batchCalls     int
+	batchPoolIDs   []string
+	batchTech      domain.Technology
 }
 
 func (s *workerStoreStub) GetWorker(context.Context, string) (domain.Worker, error) {
@@ -343,6 +346,23 @@ func (s *workerStoreStub) ListWorkers(ctx context.Context, filters domain.Worker
 }
 
 func (s *workerStoreStub) UpsertWorker(context.Context, domain.Worker) error { return nil }
+
+func (s *workerStoreStub) ListWorkersByPoolIDs(ctx context.Context, poolIDs []string, technology domain.Technology) ([]domain.Worker, error) {
+	if err := ensureContext(ctx); err != nil {
+		return nil, err
+	}
+	s.batchCalls++
+	s.batchPoolIDs = poolIDs
+	s.batchTech = technology
+	if s.listFn == nil {
+		return []domain.Worker{}, nil
+	}
+	var result []domain.Worker
+	for _, poolID := range poolIDs {
+		result = append(result, s.listFn(domain.WorkerFilters{PoolID: poolID, Technology: technology})...)
+	}
+	return result, nil
+}
 
 type workerPoolStoreStub struct{ list []domain.WorkerPool }
 
