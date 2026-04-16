@@ -1,0 +1,71 @@
+package notify
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/workergraph/workergraph/internal/domain"
+)
+
+func TestWebhookSubscriber(t *testing.T) {
+	var received WebhookPayload
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Content-Type") != "application/json" {
+			t.Error("expected application/json content type")
+		}
+		if err := json.NewDecoder(r.Body).Decode(&received); err != nil {
+			t.Fatalf("failed to decode webhook payload: %v", err)
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	sub := NewWebhookSubscriber(WebhookConfig{
+		URL:     server.URL,
+		Timeout: 5 * time.Second,
+	})
+
+	ch := make(chan domain.Envelope, 2)
+	ch <- domain.Envelope{
+		EventID:    "evt-1",
+		EntityType: "incident",
+		EntityID:   "inc-1",
+		EventType:  "incident.created",
+		OccurredAt: time.Now().UTC(),
+	}
+	// Non-incident event should be skipped
+	ch <- domain.Envelope{
+		EventID:    "evt-2",
+		EntityType: "queue",
+		EntityID:   "q-1",
+		EventType:  "queue.snapshot",
+	}
+	close(ch)
+
+	ctx := context.Background()
+	if err := sub.Run(ctx, ch); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if received.EventType != "incident.created" {
+		t.Fatalf("expected event_type incident.created, got %s", received.EventType)
+	}
+	if received.Incident.ID != "inc-1" {
+		t.Fatalf("expected incident ID inc-1, got %s", received.Incident.ID)
+	}
+}
+
+func TestWebhookSubscriber_MissingURL(t *testing.T) {
+	sub := NewWebhookSubscriber(WebhookConfig{})
+	ch := make(chan domain.Envelope)
+	close(ch)
+
+	err := sub.Run(context.Background(), ch)
+	if err == nil {
+		t.Fatal("expected error for missing URL")
+	}
+}
