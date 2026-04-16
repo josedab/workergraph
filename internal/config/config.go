@@ -70,7 +70,7 @@ func Default() *Config {
 		Server: ServerConfig{
 			HTTPAddr:    ":8080",
 			MCPAddr:     ":8080",
-			CORSOrigins: []string{},
+			CORSOrigins: []string{"http://localhost:3000"},
 		},
 		Database: DatabaseConfig{
 			Driver: "memory",
