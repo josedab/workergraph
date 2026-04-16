@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -45,6 +46,7 @@ func (n *Normalizer) Process(ctx context.Context, envelope domain.Envelope) erro
 		}
 		return n.processWorker(ctx, envelope)
 	default:
+		slog.Warn("normalize: unknown entity type", "type", envelope.EntityType)
 		return nil
 	}
 }
