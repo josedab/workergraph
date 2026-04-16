@@ -29,12 +29,16 @@ func NewServer(queues store.QueueStore, jobs store.JobStore, attempts store.Atte
 	return &Server{queues: queues, jobs: jobs, attempts: attempts, workers: workers, incidents: incidents, policies: policies, owners: owners}
 }
 
+// maxRequestBodySize limits the size of incoming MCP HTTP request bodies.
+const maxRequestBodySize = 1 << 20 // 1 MB
+
 func (s *Server) HTTPHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodPost {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
+		r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodySize)
 		payload, err := s.snapshot(r.Context())
 		if err != nil {
 			slog.Error("failed to generate MCP snapshot", "error", err)
@@ -45,8 +49,14 @@ func (s *Server) HTTPHandler() http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(payload); err != nil {
+		buf, err := json.Marshal(payload)
+		if err != nil {
 			slog.Error("failed to encode response", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		if _, err := w.Write(buf); err != nil {
+			slog.Error("failed to write response", "error", err)
 		}
 	})
 }
@@ -150,8 +160,14 @@ func (s *Server) toolsList() []map[string]any {
 }
 
 func (s *Server) handleToolCall(ctx context.Context, id any, request map[string]any) (map[string]any, error) {
-	params, _ := request["params"].(map[string]any)
-	name, _ := params["name"].(string)
+	params, ok := request["params"].(map[string]any)
+	if !ok {
+		return rpcError(id, -32602, "params must be a JSON object"), nil
+	}
+	name, ok := params["name"].(string)
+	if !ok || name == "" {
+		return rpcError(id, -32602, "params.name must be a non-empty string"), nil
+	}
 	arguments, _ := params["arguments"].(map[string]any)
 
 	switch name {
