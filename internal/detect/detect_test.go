@@ -43,6 +43,13 @@ func TestDetectors(t *testing.T) {
 			snapshot: &Snapshot{Workers: []domain.Worker{{ID: "worker-stale", WorkspaceID: "ws-1", LastHeartbeatAt: time.Now().Add(-4 * time.Minute)}}},
 			wantType: domain.IncidentTypeHeartbeatGap,
 		},
+		{
+			name:     "dead letter surge",
+			detector: NewDeadLetterSurgeDetector(nil, 10),
+			snapshot: &Snapshot{Queues: []domain.Queue{{ID: "queue-dl", WorkspaceID: "ws-1", Name: "notifications", SourceMetadata: map[string]interface{}{"dead_lettered_count": 50}}}},
+			wantType: domain.IncidentTypeDeadLetterSurge,
+			wantQueues: []string{"queue-dl"},
+		},
 	}
 
 	for _, tt := range tests {
