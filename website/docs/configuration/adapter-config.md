@@ -39,6 +39,14 @@ adapters:
     workspace_id: demo-celery
 ```
 
+| Key | Type | Description |
+| --- | --- | --- |
+| `enabled` | bool | enable or disable adapter startup |
+| `broker_url` | string | Celery broker URL (e.g. Redis or AMQP) |
+| `result_backend` | string | Celery result backend URL |
+| `poll_interval` | string | Go duration string such as `20s` |
+| `workspace_id` | string | namespace used for emitted entity ids |
+
 ## BullMQ config
 
 ```yaml
@@ -50,6 +58,14 @@ adapters:
     poll_interval: 25s
     workspace_id: demo-bullmq
 ```
+
+| Key | Type | Description |
+| --- | --- | --- |
+| `enabled` | bool | enable or disable adapter startup |
+| `redis_addr` | string | Redis address used by the adapter |
+| `queue_prefix` | string | BullMQ queue key prefix |
+| `poll_interval` | string | Go duration string such as `25s` |
+| `workspace_id` | string | namespace used for emitted entity ids |
 
 ## Poll interval notes
 
