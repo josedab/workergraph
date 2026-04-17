@@ -8,6 +8,11 @@ import (
 	"github.com/workergraph/workergraph/internal/domain"
 )
 
+// EventBus is an in-process publish/subscribe hub for domain event envelopes.
+// It connects adapters (publishers) to normalizers (subscribers). All methods
+// are safe for concurrent use. Publish fans out each envelope to every
+// subscriber channel; if a channel buffer is full the event is dropped and
+// counted (see Dropped). Calling Close drains all subscriber channels.
 type EventBus struct {
 	mu         sync.RWMutex
 	bufferSize int
@@ -16,6 +21,8 @@ type EventBus struct {
 	dropped    atomic.Int64
 }
 
+// New creates an EventBus with the given per-subscriber channel buffer size.
+// A bufferSize ≤ 0 is clamped to 1.
 func New(bufferSize int) *EventBus {
 	if bufferSize <= 0 {
 		bufferSize = 1
@@ -23,6 +30,9 @@ func New(bufferSize int) *EventBus {
 	return &EventBus{bufferSize: bufferSize, subs: make([]chan domain.Envelope, 0)}
 }
 
+// Publish sends an envelope to every active subscriber. If a subscriber's
+// channel buffer is full the envelope is dropped and the drop counter is
+// incremented. Publish is a no-op after Close.
 func (b *EventBus) Publish(envelope domain.Envelope) {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
@@ -43,6 +53,10 @@ func (b *EventBus) Publish(envelope domain.Envelope) {
 	}
 }
 
+// Subscribe returns a receive-only channel that delivers envelopes published
+// after the subscription is created. The channel is closed when Close is
+// called on the bus. Callers must drain the channel to avoid blocking other
+// subscribers.
 func (b *EventBus) Subscribe() <-chan domain.Envelope {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -55,6 +69,9 @@ func (b *EventBus) Subscribe() <-chan domain.Envelope {
 	return ch
 }
 
+// Close shuts down the bus: it closes every subscriber channel and prevents
+// future Publish or Subscribe calls from having any effect. Close is
+// idempotent.
 func (b *EventBus) Close() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
