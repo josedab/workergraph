@@ -22,6 +22,8 @@ import (
 	"github.com/workergraph/workergraph/internal/store"
 )
 
+// Handler serves the WorkerGraph REST API, providing endpoints for querying
+// queues, jobs, workers, incidents, and managing remediation plans.
 type Handler struct {
 	queues       store.QueueStore
 	jobs         store.JobStore
@@ -50,6 +52,7 @@ type remediationPlanRequest struct {
 	RequestedActions []remediationActionRequest `json:"requested_actions"`
 }
 
+// NewHandler creates a new Handler with all required store and service dependencies.
 func NewHandler(
 	queues store.QueueStore,
 	jobs store.JobStore,
@@ -69,6 +72,8 @@ func NewHandler(
 	return &Handler{queues: queues, jobs: jobs, attempts: attempts, workers: workers, pools: pools, incidents: incidents, policies: policies, remediations: remediations, deployments: deployments, owners: owners, audit: audit, graph: graph, adapters: adapters, bus: bus}
 }
 
+// ListQueues handles GET /v1/queues. It returns queues filtered by environment,
+// risk level, status, owner, and technology with pagination support.
 func (h *Handler) ListQueues(w http.ResponseWriter, r *http.Request) {
 	limit, offset, err := parsePagination(r)
 	if err != nil {
@@ -98,6 +103,8 @@ func (h *Handler) ListQueues(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"data": queues})
 }
 
+// GetQueue handles GET /v1/queues/{queue_id}. It returns queue details along
+// with the associated owner and policies when available.
 func (h *Handler) GetQueue(w http.ResponseWriter, r *http.Request) {
 	queueID := chi.URLParam(r, "queue_id")
 	if queueID == "" {
@@ -132,6 +139,8 @@ func (h *Handler) GetQueue(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, response)
 }
 
+// GetJob handles GET /v1/jobs/{job_id}. It returns the job, its attempts,
+// the parent queue, and the queue owner.
 func (h *Handler) GetJob(w http.ResponseWriter, r *http.Request) {
 	jobID := chi.URLParam(r, "job_id")
 	if jobID == "" {
@@ -158,6 +167,8 @@ func (h *Handler) GetJob(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, response)
 }
 
+// ListWorkers handles GET /v1/workers. It returns workers and their associated
+// pools, filtered by pool_id, status, region, and technology.
 func (h *Handler) ListWorkers(w http.ResponseWriter, r *http.Request) {
 	limit, offset, err := parsePagination(r)
 	if err != nil {
@@ -194,6 +205,8 @@ func (h *Handler) ListWorkers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"workers": workers, "pools": pools}})
 }
 
+// ListIncidents handles GET /v1/incidents. It returns incidents filtered by
+// status, severity, and queue_id with pagination support.
 func (h *Handler) ListIncidents(w http.ResponseWriter, r *http.Request) {
 	limit, offset, err := parsePagination(r)
 	if err != nil {
@@ -218,6 +231,8 @@ func (h *Handler) ListIncidents(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"data": incidents})
 }
 
+// GetIncident handles GET /v1/incidents/{incident_id}. It returns incident
+// details along with associated remediation plans and audit entries.
 func (h *Handler) GetIncident(w http.ResponseWriter, r *http.Request) {
 	incidentID := chi.URLParam(r, "incident_id")
 	if incidentID == "" {
@@ -243,6 +258,8 @@ func (h *Handler) GetIncident(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, response)
 }
 
+// GraphQuery handles POST /v1/graph/query. It executes a graph query against
+// the operational graph and returns matching nodes and edges.
 func (h *Handler) GraphQuery(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	payload, err := io.ReadAll(r.Body)
@@ -269,6 +286,8 @@ func (h *Handler) GraphQuery(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"data": resp})
 }
 
+// PlanRemediation handles POST /v1/remediations/plan. It creates a new
+// remediation plan with ordered steps, rollback instructions, and audit entry.
 func (h *Handler) PlanRemediation(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req remediationPlanRequest
@@ -324,6 +343,8 @@ func (h *Handler) PlanRemediation(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, plan)
 }
 
+// ApproveRemediation handles POST /v1/remediations/{id}/approve. It transitions
+// a remediation plan to "approved" status and records an audit entry.
 func (h *Handler) ApproveRemediation(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	planID := chi.URLParam(r, "id")
@@ -353,11 +374,14 @@ func (h *Handler) ApproveRemediation(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, plan)
 }
 
+// RegisterAdapter handles POST /v1/adapters/register. This endpoint is a
+// placeholder for future runtime adapter registration and returns 202 Accepted.
 func (h *Handler) RegisterAdapter(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	writeJSON(w, http.StatusAccepted, map[string]string{"status": "pending", "message": "runtime adapter registration is not implemented yet"})
 }
 
+// ListPolicies handles GET /v1/policies. It returns all configured policies.
 func (h *Handler) ListPolicies(w http.ResponseWriter, r *http.Request) {
 	policies, err := h.policies.ListPolicies(r.Context())
 	if err != nil {
@@ -367,10 +391,14 @@ func (h *Handler) ListPolicies(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"data": policies})
 }
 
+// HealthCheck handles GET /health. It returns server status, adapter health,
+// and the count of dropped events on the event bus.
 func (h *Handler) HealthCheck(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "generated_at": time.Now().UTC(), "adapters": h.adapterHealth(r), "events_dropped": h.droppedEvents()})
 }
 
+// Metrics handles GET /metrics. It returns Prometheus-compatible metrics
+// including queue, incident, worker counts, and dropped event totals.
 func (h *Handler) Metrics(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var queueCount, incidentCount, workerCount int
@@ -415,6 +443,8 @@ func (h *Handler) droppedEvents() int64 {
 	return h.bus.Dropped()
 }
 
+// GetAdaptersHealth handles GET /v1/adapters/health. It returns the health
+// status of all registered adapters.
 func (h *Handler) GetAdaptersHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"data": h.adapterHealth(r)})
 }
