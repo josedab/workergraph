@@ -55,6 +55,9 @@ log:
 | `http_addr` | string | `:8080` | HTTP listener for REST, GraphQL, and `/mcp` |
 | `mcp_addr` | string | `:8080` | reserved MCP address field in the config model |
 | `cors_origins` | string[] | `[*]` | allowed browser origins for the REST router |
+| `dev_mode` | bool | `false` | enables development helpers such as the GraphQL playground |
+| `api_key` | string | `""` | when set, requires API key authentication on all endpoints except `/health` |
+| `rate_limit` | int | `0` | per-IP requests per minute; `0` disables rate limiting |
 
 ### `database`
 
@@ -89,4 +92,33 @@ environment:
   - WG_SERVER_CORS_ORIGINS=http://localhost:3000
 ```
 
-These are useful deployment hints, but the current OSS config loader reads YAML directly; it does not parse those environment variables into the config struct itself.
+Environment variables override YAML values. After loading `workergraph.yaml`, the config loader calls `applyEnvOverrides` which reads all `WG_*` variables listed below. Any non-empty variable takes precedence over the corresponding YAML field.
+
+## Environment variable reference
+
+| Variable | Type | Default | Description |
+| --- | --- | --- | --- |
+| `WG_SERVER_HTTP_ADDR` | string | `:8080` | HTTP listen address |
+| `WG_SERVER_CORS_ORIGINS` | string | `http://localhost:3000` | comma-separated CORS allowed origins |
+| `WG_DEV_MODE` | bool | `false` | enable development mode (`true`/`false`) |
+| `WG_API_KEY` | string | `""` | API key for request authentication |
+| `WG_RATE_LIMIT` | int | `0` | per-IP requests per minute; `0` disables |
+| `WG_DATABASE_DRIVER` | string | `memory` | store backend (`memory` or `postgres`) |
+| `WG_DATABASE_DSN` | string | `""` | database connection string (used with `postgres`) |
+| `WG_LOG_LEVEL` | string | `info` | log level: `debug`, `info`, `warn`, `error` |
+| `WG_LOG_FORMAT` | string | `text` | log format: `text` or `json` |
+| `WG_ADAPTERS_SIDEKIQ_ENABLED` | bool | `true` | enable Sidekiq adapter |
+| `WG_ADAPTERS_SIDEKIQ_REDIS_ADDR` | string | `localhost:6379` | Redis address for Sidekiq |
+| `WG_ADAPTERS_SIDEKIQ_NAMESPACE` | string | `default` | Sidekiq namespace prefix |
+| `WG_ADAPTERS_SIDEKIQ_POLL_INTERVAL` | string | `15s` | poll interval (Go duration) |
+| `WG_ADAPTERS_SIDEKIQ_WORKSPACE_ID` | string | `demo-sidekiq` | workspace scope for emitted entities |
+| `WG_ADAPTERS_CELERY_ENABLED` | bool | `true` | enable Celery adapter |
+| `WG_ADAPTERS_CELERY_BROKER_URL` | string | `redis://localhost:6379/0` | Celery broker URL |
+| `WG_ADAPTERS_CELERY_RESULT_BACKEND` | string | `redis://localhost:6379/1` | Celery result backend URL |
+| `WG_ADAPTERS_CELERY_POLL_INTERVAL` | string | `20s` | poll interval (Go duration) |
+| `WG_ADAPTERS_CELERY_WORKSPACE_ID` | string | `demo-celery` | workspace scope for emitted entities |
+| `WG_ADAPTERS_BULLMQ_ENABLED` | bool | `true` | enable BullMQ adapter |
+| `WG_ADAPTERS_BULLMQ_REDIS_ADDR` | string | `localhost:6379` | Redis address for BullMQ |
+| `WG_ADAPTERS_BULLMQ_QUEUE_PREFIX` | string | `bull` | BullMQ queue key prefix |
+| `WG_ADAPTERS_BULLMQ_POLL_INTERVAL` | string | `25s` | poll interval (Go duration) |
+| `WG_ADAPTERS_BULLMQ_WORKSPACE_ID` | string | `demo-bullmq` | workspace scope for emitted entities |
