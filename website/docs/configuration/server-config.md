@@ -81,6 +81,60 @@ See [Adapter Configuration](./adapter-config.md).
 
 If the file does not exist, the server falls back to the built-in defaults in `internal/config/config.go`.
 
+## Authentication
+
+When `api_key` is set (via YAML or the `WG_API_KEY` environment variable), the server requires authentication on all endpoints except `/health`.
+
+Clients can provide the key using either header:
+
+```bash
+# X-API-Key header
+curl -H 'X-API-Key: your-secret-key' http://localhost:8080/v1/queues
+
+# Authorization: Bearer header
+curl -H 'Authorization: Bearer your-secret-key' http://localhost:8080/v1/queues
+```
+
+Configure via YAML:
+
+```yaml
+server:
+  api_key: "your-secret-key"
+```
+
+Or via environment variable:
+
+```bash
+WG_API_KEY=your-secret-key ./bin/workergraph-server -config workergraph.yaml
+```
+
+Requests without a valid key receive a `401 Unauthorized` response.
+
+## Rate limiting
+
+When `rate_limit` is set to a non-zero value, the server enforces per-IP request throttling using a token-bucket algorithm.
+
+- Each IP address gets a bucket with capacity equal to `rate_limit` (requests per minute).
+- Tokens refill at `rate_limit / 60` tokens per second.
+- When a bucket is empty, the server returns `429 Too Many Requests`.
+- Stale IP entries are cleaned up every 5 minutes.
+- The `X-Forwarded-For` header is respected for clients behind a trusted proxy.
+
+Configure via YAML:
+
+```yaml
+server:
+  rate_limit: 120
+```
+
+Or via environment variable:
+
+```bash
+WG_RATE_LIMIT=120 ./bin/workergraph-server -config workergraph.yaml
+```
+
+Set `rate_limit` to `0` (the default) to disable rate limiting.
+
 ## Environment variables in Docker Compose
 
 The repository Compose file sets:
