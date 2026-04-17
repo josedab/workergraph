@@ -17,7 +17,7 @@ export function Sidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="border-b border-slate-800 bg-slate-950/90 backdrop-blur md:fixed md:inset-y-0 md:w-72 md:border-b-0 md:border-r">
+    <aside role="complementary" aria-label="Main navigation" className="border-b border-slate-800 bg-slate-950/90 backdrop-blur md:fixed md:inset-y-0 md:w-72 md:border-b-0 md:border-r">
       <div className="flex h-full flex-col gap-6 px-4 py-5 md:px-6 md:py-8">
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-cyan-400/30 bg-cyan-500/10 text-sm font-semibold text-cyan-300">
@@ -29,7 +29,7 @@ export function Sidebar() {
           </div>
         </div>
 
-        <nav className="grid grid-cols-2 gap-2 md:grid-cols-1">
+        <nav aria-label="Primary navigation" className="grid grid-cols-2 gap-2 md:grid-cols-1">
           {items.map((item) => {
             const active = item.href === "/" ? pathname === item.href : pathname.startsWith(item.href);
 
@@ -37,6 +37,7 @@ export function Sidebar() {
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={active ? "page" : undefined}
                 className={cn(
                   "rounded-2xl border px-4 py-3 transition",
                   active

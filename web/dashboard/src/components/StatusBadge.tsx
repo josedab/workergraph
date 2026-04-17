@@ -35,6 +35,8 @@ export function StatusBadge({ value, variant = "status", className }: StatusBadg
 
   return (
     <span
+      role="status"
+      aria-label={`Status: ${label}`}
       className={cn(
         "inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold capitalize tracking-wide",
         palette[normalized] ?? "border-slate-700 bg-slate-800 text-slate-300",

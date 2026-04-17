@@ -82,9 +82,9 @@ export function DataTable<T extends object>({
   }, [columns, data, sortState]);
 
   return (
-    <div className="panel overflow-hidden">
+    <div className="panel overflow-hidden" role="region" aria-label="Data table">
       <div className="overflow-x-auto">
-        <table className="min-w-full divide-y divide-slate-800">
+        <table className="min-w-full divide-y divide-slate-800" role="table">
           <thead className="bg-slate-900/80">
             <tr>
               {columns.map((column) => {
@@ -100,6 +100,7 @@ export function DataTable<T extends object>({
                     {sortable ? (
                       <button
                         type="button"
+                        aria-label={`Sort by ${column.header}`}
                         onClick={() =>
                           setSortState((current) => {
                             if (current?.key === column.key) {
