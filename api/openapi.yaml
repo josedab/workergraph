@@ -396,6 +396,34 @@ paths:
                   data:
                     type: object
 
+  /metrics:
+    get:
+      operationId: metrics
+      summary: Prometheus-compatible metrics
+      description: Returns key operational metrics in Prometheus text exposition format, including queue, incident, and worker counts plus dropped event totals.
+      security: []
+      tags: [System]
+      responses:
+        "200":
+          description: Prometheus text format metrics
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: |
+                # HELP workergraph_queues_total Total number of tracked queues.
+                # TYPE workergraph_queues_total gauge
+                workergraph_queues_total 5
+                # HELP workergraph_incidents_total Total number of tracked incidents.
+                # TYPE workergraph_incidents_total gauge
+                workergraph_incidents_total 2
+                # HELP workergraph_workers_total Total number of tracked workers.
+                # TYPE workergraph_workers_total gauge
+                workergraph_workers_total 10
+                # HELP workergraph_events_dropped_total Total number of dropped events on the event bus.
+                # TYPE workergraph_events_dropped_total counter
+                workergraph_events_dropped_total 0
+
 components:
   securitySchemes:
     ApiKeyAuth:
