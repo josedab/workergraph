@@ -55,3 +55,15 @@ No. Tool calling is currently implemented through stdio JSON-RPC. `/mcp` returns
 ### Can I register adapters dynamically?
 
 Not yet. `POST /v1/adapters/register` currently returns a pending placeholder response.
+
+## Limits and quotas
+
+The following hard limits apply across the system:
+
+| Limit | Value | Source | Description |
+| --- | --- | --- | --- |
+| GraphQL query depth | 10 | `internal/api/graphql/graphql.go` | Maximum nesting depth of GraphQL selection sets |
+| GraphQL list cap | 500 | `internal/api/graphql/graphql.go` | Maximum items returned by any GraphQL list resolver |
+| GraphQL request body | 1 MB | `internal/api/graphql/graphql.go` | Maximum request body size for GraphQL queries |
+| Audit log entries | 10,000 | `internal/store/memory/audit_store.go` | Maximum entries in the in-memory audit log (oldest discarded first) |
+| Rate limit cleanup | 5 min | `internal/middleware/middleware.go` | Interval for purging stale per-IP rate-limit buckets |
