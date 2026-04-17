@@ -22,7 +22,7 @@ import (
 	"github.com/workergraph/workergraph/internal/store/memory"
 )
 
-const version = "1.0.0"
+const version = "0.1.0"
 
 var build = "development"
 

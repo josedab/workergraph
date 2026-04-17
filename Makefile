@@ -1,6 +1,6 @@
 .PHONY: build test test-integration lint run clean docker docker-up docker-down fmt vet dashboard-dev test-dashboard run-dashboard run-all seed check test-coverage dev install-hooks doctor help
 
-VERSION ?= 1.0.0
+VERSION ?= 0.1.0
 BIN_DIR ?= bin
 DASHBOARD_DIR ?= web/dashboard
 COMPOSE ?= docker compose

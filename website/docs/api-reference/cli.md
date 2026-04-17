@@ -106,7 +106,7 @@ Starts the MCP server in stdio mode.
 Example output:
 
 ```text
-WorkerGraph v1.0.0
+WorkerGraph v0.1.0
 Build: development
 Go: go1.22.0
 ```
