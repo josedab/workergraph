@@ -15,6 +15,8 @@ type RetryStormDetector struct {
 	threshold float64
 }
 
+// NewRetryStormDetector creates a detector that fires when a queue's retry
+// rate exceeds the threshold fraction. Default threshold is 0.3 (30%).
 func NewRetryStormDetector(threshold float64) *RetryStormDetector {
 	if threshold <= 0 {
 		threshold = 0.3

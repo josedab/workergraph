@@ -18,6 +18,9 @@ type DeadLetterSurgeDetector struct {
 	threshold int
 }
 
+// NewDeadLetterSurgeDetector creates a detector that fires when a queue has
+// more than threshold dead-lettered jobs. It queries the JobStore if available,
+// otherwise falls back to source_metadata keys. Default threshold is 25.
 func NewDeadLetterSurgeDetector(jobs store.JobStore, threshold int) *DeadLetterSurgeDetector {
 	if threshold <= 0 {
 		threshold = 25

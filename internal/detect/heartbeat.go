@@ -16,6 +16,8 @@ type HeartbeatGapDetector struct {
 	threshold time.Duration
 }
 
+// NewHeartbeatGapDetector creates a detector that fires when a worker's last
+// heartbeat exceeds the threshold duration. Default threshold is 5 minutes.
 func NewHeartbeatGapDetector(threshold time.Duration) *HeartbeatGapDetector {
 	if threshold <= 0 {
 		threshold = 5 * time.Minute

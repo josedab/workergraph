@@ -16,6 +16,8 @@ type BacklogGrowthDetector struct {
 	threshold int
 }
 
+// NewBacklogGrowthDetector creates a detector that fires when a queue's backlog
+// exceeds threshold and its risk score is above 70. Default threshold is 10000.
 func NewBacklogGrowthDetector(threshold int) *BacklogGrowthDetector {
 	if threshold <= 0 {
 		threshold = 10000

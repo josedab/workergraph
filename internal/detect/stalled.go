@@ -16,6 +16,9 @@ type StalledQueueDetector struct {
 	drainThreshold   int
 }
 
+// NewStalledQueueDetector creates a detector that fires when a queue has an
+// explicit "stalled" status, or when its backlog exceeds backlogThreshold and
+// drain ETA exceeds drainThreshold seconds. Defaults: 1000 backlog, 3600s drain.
 func NewStalledQueueDetector(backlogThreshold, drainThreshold int) *StalledQueueDetector {
 	if backlogThreshold <= 0 {
 		backlogThreshold = 1000

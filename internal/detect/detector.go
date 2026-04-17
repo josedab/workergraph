@@ -36,6 +36,8 @@ type Engine struct {
 	interval  time.Duration
 }
 
+// NewEngine creates a detection engine that polls stores at the given interval.
+// If interval is zero or negative, it defaults to one minute.
 func NewEngine(queues store.QueueStore, workers store.WorkerStore, incidents store.IncidentStore, interval time.Duration) *Engine {
 	if interval <= 0 {
 		interval = time.Minute
@@ -44,12 +46,15 @@ func NewEngine(queues store.QueueStore, workers store.WorkerStore, incidents sto
 	return &Engine{queues: queues, workers: workers, incidents: incidents, interval: interval}
 }
 
+// Register adds a Detector to the engine's detection pipeline.
 func (e *Engine) Register(detector Detector) {
 	if detector != nil {
 		e.detectors = append(e.detectors, detector)
 	}
 }
 
+// Run starts the detection loop, executing all detectors at the configured
+// interval and persisting new incidents. It blocks until the context is cancelled.
 func (e *Engine) Run(ctx context.Context) error {
 	if e.incidents == nil {
 		return errors.New("detect: incident store is nil")
@@ -74,6 +79,8 @@ func (e *Engine) Run(ctx context.Context) error {
 	}
 }
 
+// RunOnce builds a snapshot from the current store state and runs all
+// registered detectors against it, returning the collected incidents.
 func (e *Engine) RunOnce(ctx context.Context) ([]domain.Incident, error) {
 	if e.queues == nil {
 		return nil, errors.New("detect: queue store is nil")
