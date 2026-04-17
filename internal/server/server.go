@@ -32,6 +32,14 @@ type registeredAdapter struct {
 	interval time.Duration
 }
 
+// Run is the main entry point for the WorkerGraph server. It orchestrates the
+// full application lifecycle: config validation → logger setup → store
+// initialization → adapter registration and polling → event bus wiring →
+// normalizer goroutine → anomaly detection engine → HTTP server startup.
+//
+// Run blocks until a SIGINT/SIGTERM signal is received, then performs graceful
+// shutdown: the event bus is closed, in-flight HTTP requests are drained (up to
+// 10 s), and all background goroutines are cancelled via context.
 func Run(cfg *config.Config) error {
 	if cfg == nil {
 		cfg = config.Default()
