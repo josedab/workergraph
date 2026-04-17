@@ -11,7 +11,7 @@ Thanks for contributing to WorkerGraph.
 ## Local setup
 
 ```bash
-cd /Users/josedab/Code/yc-26-startup-ideas/workergraph
+cd workergraph
 make build
 make test
 ```

@@ -22,7 +22,7 @@ The fastest path is Docker Compose. If you want a local development workflow, us
 From the repository root, run:
 
 ```bash
-cd /Users/josedab/Code/yc-26-startup-ideas/workergraph
+cd workergraph
 docker compose up -d
 ```
 
@@ -75,7 +75,7 @@ http://localhost:3000
 Build and start the Go server:
 
 ```bash
-cd /Users/josedab/Code/yc-26-startup-ideas/workergraph
+cd workergraph
 go build -o bin/workergraph-server ./cmd/server
 ./bin/workergraph-server -config workergraph.yaml
 ```
@@ -83,7 +83,7 @@ go build -o bin/workergraph-server ./cmd/server
 In another shell, start the dashboard:
 
 ```bash
-cd /Users/josedab/Code/yc-26-startup-ideas/workergraph/web/dashboard
+cd workergraph/web/dashboard
 npm install
 NEXT_PUBLIC_API_URL=http://localhost:8080 npm run dev
 ```

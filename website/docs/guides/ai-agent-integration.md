@@ -20,7 +20,7 @@ The stdio MCP server currently supports these tools:
 ## Start the MCP server
 
 ```bash
-cd /Users/josedab/Code/yc-26-startup-ideas/workergraph
+cd workergraph
 go run ./cmd/cli mcp
 ```
 
@@ -95,7 +95,7 @@ Use stdio for tool calls and `/mcp` when you want a simple snapshot over HTTP.
       "command": "go",
       "args": [
         "run",
-        "/Users/josedab/Code/yc-26-startup-ideas/workergraph/cmd/cli",
+        "./cmd/cli",
         "mcp"
       ]
     }

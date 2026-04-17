@@ -10,7 +10,7 @@ WorkerGraph ships with a Cobra-based CLI in `cmd/cli`.
 ## Build it
 
 ```bash
-cd /Users/josedab/Code/yc-26-startup-ideas/workergraph
+cd workergraph
 go build -o bin/workergraph ./cmd/cli
 ```
 

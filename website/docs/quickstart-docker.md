@@ -18,7 +18,7 @@ This is the recommended way to evaluate WorkerGraph.
 From the repository root:
 
 ```bash
-cd /Users/josedab/Code/yc-26-startup-ideas/workergraph
+cd workergraph
 docker compose up -d
 ```
 
@@ -128,7 +128,7 @@ curl http://localhost:8080/v1/graph/query \
 ## Use the CLI against the running server
 
 ```bash
-cd /Users/josedab/Code/yc-26-startup-ideas/workergraph
+cd workergraph
 go run ./cmd/cli query queues --server http://localhost:8080
 go run ./cmd/cli query incidents --server http://localhost:8080 --status active
 go run ./cmd/cli adapter list --server http://localhost:8080
@@ -137,7 +137,7 @@ go run ./cmd/cli adapter list --server http://localhost:8080
 ## Shut it down
 
 ```bash
-cd /Users/josedab/Code/yc-26-startup-ideas/workergraph
+cd workergraph
 docker compose down --remove-orphans
 ```
 
@@ -146,7 +146,7 @@ docker compose down --remove-orphans
 The repository includes a `postgres` profile for local testing of an external dependency:
 
 ```bash
-cd /Users/josedab/Code/yc-26-startup-ideas/workergraph
+cd workergraph
 docker compose --profile postgres up -d
 ```
 

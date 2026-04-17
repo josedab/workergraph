@@ -10,7 +10,7 @@ The WorkerGraph dashboard lives in `web/dashboard` and is built with Next.js 14,
 ## Start it locally
 
 ```bash
-cd /Users/josedab/Code/yc-26-startup-ideas/workergraph/web/dashboard
+cd workergraph/web/dashboard
 npm install
 NEXT_PUBLIC_API_URL=http://localhost:8080 npm run dev
 ```

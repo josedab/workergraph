@@ -10,7 +10,7 @@ WorkerGraph includes a Helm chart at `deploy/helm/workergraph`.
 ## Install
 
 ```bash
-cd /Users/josedab/Code/yc-26-startup-ideas/workergraph
+cd workergraph
 helm upgrade --install workergraph ./deploy/helm/workergraph
 ```
 

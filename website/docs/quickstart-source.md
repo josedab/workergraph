@@ -17,21 +17,21 @@ Use this path when you want to hack on WorkerGraph itself.
 ## Build the Go server
 
 ```bash
-cd /Users/josedab/Code/yc-26-startup-ideas/workergraph
+cd workergraph
 go build -o bin/workergraph-server ./cmd/server
 ```
 
 Run it with the repository config:
 
 ```bash
-cd /Users/josedab/Code/yc-26-startup-ideas/workergraph
+cd workergraph
 ./bin/workergraph-server -config workergraph.yaml
 ```
 
 Or skip the build step during development:
 
 ```bash
-cd /Users/josedab/Code/yc-26-startup-ideas/workergraph
+cd workergraph
 go run ./cmd/server -config workergraph.yaml
 ```
 
@@ -40,7 +40,7 @@ go run ./cmd/server -config workergraph.yaml
 In a second terminal:
 
 ```bash
-cd /Users/josedab/Code/yc-26-startup-ideas/workergraph/web/dashboard
+cd workergraph/web/dashboard
 npm install
 NEXT_PUBLIC_API_URL=http://localhost:8080 npm run dev
 ```
@@ -76,7 +76,7 @@ http://localhost:3000
 ## Build the CLI
 
 ```bash
-cd /Users/josedab/Code/yc-26-startup-ideas/workergraph
+cd workergraph
 go build -o bin/workergraph ./cmd/cli
 ./bin/workergraph version
 ```
@@ -84,7 +84,7 @@ go build -o bin/workergraph ./cmd/cli
 ## Common development commands
 
 ```bash
-cd /Users/josedab/Code/yc-26-startup-ideas/workergraph
+cd workergraph
 make build
 make test
 make lint
