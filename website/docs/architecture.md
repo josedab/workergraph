@@ -6,11 +6,12 @@ sidebar_position: 7
 
 # Architecture
 
-WorkerGraph is organized into six layers.
+WorkerGraph is organized into seven layers.
 
 ```mermaid
 flowchart TD
-  A[1. Adapter Layer] --> B[2. Normalization Layer]
+  A[1. Adapter Layer] --> AB[1.5 EventBus]
+  AB --> B[2. Normalization Layer]
   B --> C[3. Operational Graph Layer]
   C --> D[4. Query and Policy Layer]
   D --> E[5. Remediation Layer]
@@ -20,6 +21,10 @@ flowchart TD
 ## 1. Adapter layer
 
 Packages under `internal/adapter/` talk to source systems and emit normalized envelopes.
+
+## 1.5 EventBus
+
+`internal/bus/bus.go` is an in-process publish/subscribe hub that connects adapters (publishers) to normalizers (subscribers). Each adapter publishes `domain.Envelope` events to the bus, and the normalization layer subscribes to receive them. The bus fans out each envelope to every subscriber channel. If a subscriber's buffer is full the event is dropped and counted. All methods are safe for concurrent use.
 
 ## 2. Normalization layer
 
