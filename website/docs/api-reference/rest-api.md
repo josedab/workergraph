@@ -301,6 +301,29 @@ Returns:
 curl http://localhost:8080/v1/adapters/health
 ```
 
+## GET /metrics
+
+Returns Prometheus-compatible metrics in text exposition format. Useful for scraping with Prometheus or compatible monitoring systems.
+
+```bash
+curl http://localhost:8080/metrics
+```
+
+```text
+# HELP workergraph_queues_total Total number of tracked queues.
+# TYPE workergraph_queues_total gauge
+workergraph_queues_total 5
+# HELP workergraph_incidents_total Total number of tracked incidents.
+# TYPE workergraph_incidents_total gauge
+workergraph_incidents_total 2
+# HELP workergraph_workers_total Total number of tracked workers.
+# TYPE workergraph_workers_total gauge
+workergraph_workers_total 10
+# HELP workergraph_events_dropped_total Total number of dropped events on the event bus.
+# TYPE workergraph_events_dropped_total counter
+workergraph_events_dropped_total 0
+```
+
 ## POST /v1/graph/query
 
 Request body maps to `domain.GraphQuery`:
