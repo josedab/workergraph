@@ -25,6 +25,15 @@ Today, the repository provides the core control-plane building blocks: demo adap
 - **Policy Engine** — Basic policy and remediation-plan types exist today, with richer governance workflows on the roadmap.
 - **Audit Trail** — Audit entry storage is part of the data model and REST workflows.
 
+## Dashboard Preview
+
+<p align="center">
+  <img src="docs/assets/dashboard-screenshot.png" alt="WorkerGraph Dashboard" width="800" />
+</p>
+
+> The dashboard provides a real-time view of queues, workers, incidents, and policies.
+> To capture a fresh screenshot, run `make run` and `cd web/dashboard && npm run dev`, then visit `http://localhost:3000`.
+
 ## Architecture
 
 WorkerGraph is composed of six primary layers:
