@@ -10,8 +10,8 @@ Use this path when you want to hack on WorkerGraph itself.
 
 ## Prerequisites
 
-- Go 1.22+
-- Node.js 18+
+- Go 1.26+
+- Node.js 20+
 - npm
 
 ## Build the Go server
