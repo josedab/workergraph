@@ -132,6 +132,98 @@ curl http://localhost:8080/graphql \
 }
 ```
 
+## Operational limits
+
+The GraphQL endpoint enforces the following limits to prevent resource exhaustion:
+
+| Limit | Value | Description |
+| --- | --- | --- |
+| Max query depth | 10 | Maximum nesting depth of selection sets. Queries exceeding this return a `400` error. |
+| Default list limit | 500 | Maximum items returned by any list resolver (`queues`, `jobs`, `workers`, `incidents`, `policies`). |
+| Request body size | 1 MB | Maximum request body size. Requests exceeding this return a `413` error. |
+
+## Type reference
+
+### Owner
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | String | Unique owner identifier |
+| `teamName` | String | Name of the owning team |
+| `slackChannel` | String | Slack channel for notifications |
+
+### Worker
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | String | Unique worker identifier |
+| `poolID` | String | ID of the worker pool this worker belongs to |
+| `technology` | String | Worker technology (sidekiq, celery, bullmq) |
+| `host` | String | Hostname where the worker runs |
+| `region` | String | Deployment region of the worker |
+| `status` | String | Current status (idle, busy, offline) |
+| `occupancy` | Float | Current occupancy ratio (0.0–1.0) |
+
+### Attempt
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | String | Unique attempt identifier |
+| `jobID` | String | ID of the parent job |
+| `workerID` | String | ID of the worker that executed this attempt |
+| `number` | Int | Attempt number (1-based) |
+| `status` | String | Attempt status (running, completed, failed) |
+| `failureReason` | String | Reason for failure, if applicable |
+
+### Queue
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | String | Unique queue identifier |
+| `name` | String | Human-readable queue name |
+| `technology` | String | Worker technology (sidekiq, celery, bullmq) |
+| `environment` | String | Deployment environment (e.g. prod, staging) |
+| `status` | String | Current queue status (healthy, degraded, stalled) |
+| `riskScore` | Int | Computed risk score (0–100) |
+| `backlogDepth` | Int | Number of jobs waiting to be processed |
+| `retryRate` | Float | Ratio of retried jobs (0.0–1.0) |
+| `drainETASeconds` | Int | Estimated seconds to drain the backlog |
+| `ownerID` | String | ID of the owning team |
+| `owner` | Owner | Resolved owner for this queue |
+| `workers` | [Worker] | Workers processing this queue |
+
+### Job
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | String | Unique job identifier |
+| `queueID` | String | ID of the queue this job belongs to |
+| `jobType` | String | Application-defined job type |
+| `status` | String | Current job status (pending, running, completed, failed) |
+| `correlationID` | String | Correlation ID for tracing across systems |
+| `payloadClassification` | String | Classification of the job payload |
+| `attempts` | [Attempt] | Execution attempts for this job |
+
+### Incident
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | String | Unique incident identifier |
+| `type` | String | Incident type (e.g. backlog_growth, retry_storm) |
+| `severity` | String | Severity level (sev1–sev5) |
+| `status` | String | Current status (active, resolved) |
+| `queueIDs` | [String] | IDs of affected queues |
+| `firstSeenAt` | String | Timestamp when the incident was first detected (RFC 3339) |
+
+### Policy
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | String | Unique policy identifier |
+| `actionType` | String | Type of action this policy controls |
+| `scope` | String | Scope of the policy (e.g. queue, global) |
+| `approvalMode` | String | Approval mode (auto, manual, approval_required) |
+
 ## Field naming
 
 The GraphQL API uses camelCase field names, even though the REST API uses snake_case JSON keys.
