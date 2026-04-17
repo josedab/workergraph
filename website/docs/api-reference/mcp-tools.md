@@ -58,9 +58,40 @@ The WorkerGraph MCP server is read-only and currently exposes five tools.
 
 **Description:** List workers with optional pool, status, region, technology, limit, and offset filters.
 
+**Input schema:**
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "pool_id": {"type": "string"},
+    "status": {"type": "string", "enum": ["idle", "busy", "draining", "offline", "unknown"]},
+    "region": {"type": "string"},
+    "technology": {"type": "string", "enum": ["sidekiq", "celery", "bullmq", "temporal", "sqs", "kafka", "kubernetes_job", "generic"]},
+    "limit": {"type": "integer"},
+    "offset": {"type": "integer"}
+  }
+}
+```
+
 ### `list_incidents`
 
 **Description:** List incidents with optional status, severity, queue_id, limit, and offset filters.
+
+**Input schema:**
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "status": {"type": "string", "enum": ["active", "investigating", "mitigating", "resolved"]},
+    "severity": {"type": "string", "enum": ["sev1", "sev2", "sev3", "sev4", "sev5"]},
+    "queue_id": {"type": "string"},
+    "limit": {"type": "integer"},
+    "offset": {"type": "integer"}
+  }
+}
+```
 
 ## Example tool call
 
