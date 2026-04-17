@@ -75,7 +75,7 @@ WorkerGraph is composed of six primary layers:
                           |            |             |             |
                 +---------+--+ +-------+---+ +-------+---+ +------+-------+
                 | Sidekiq    | | Celery    | | BullMQ    | | Temporal /   |
-                | Adapter    | | Adapter   | | Adapter   | | Generic SDK  |
+                | Adapter    | | Adapter   | | Adapter   | | Generic      |
                 +------------+ +-----------+ +-----------+ +--------------+
 ```
 
@@ -119,15 +119,28 @@ make run
 ```bash
 # Query queues
 ./bin/workergraph query queues --status degraded
+# Example output:
+#   ID         NAME       STATUS    RISK   BACKLOG  TECHNOLOGY
+#   queue-1    payments   degraded  90.0   12000    sidekiq
+#   queue-3    emails     degraded  75.0   8500     celery
 
 # Query incidents
 ./bin/workergraph query incidents --severity sev1
+# Example output:
+#   ID              TYPE            SEVERITY  STATUS  QUEUES
+#   inc_retry_001   retry_storm     sev1      active  queue-1
+#   inc_backlog_02  backlog_growth  sev1      active  queue-3
 
 # Query workers
 ./bin/workergraph query workers --status busy
+# Example output:
+#   ID         POOL      HOST                STATUS  OCCUPANCY  TECHNOLOGY
+#   worker-1   pool-1    worker-1.internal   busy    0.82       sidekiq
+#   worker-4   pool-2    worker-4.internal   busy    0.95       celery
 
 # Start MCP server (stdio mode)
 ./bin/workergraph mcp
+# Starts a JSON-RPC stdio server for AI agent integration
 ```
 
 ## API Reference
@@ -145,6 +158,7 @@ make run
 | `/v1/incidents/{incident_id}` | GET | Fetch incident detail, remediation plans, and audit entries |
 | `/v1/policies` | GET | List configured policies |
 | `/v1/adapters/health` | GET | Inspect registered adapter health |
+| `/metrics` | GET | Prometheus-compatible operational metrics |
 | `/v1/graph/query` | POST | Execute graph queries against the operational graph |
 | `/v1/remediations/plan` | POST | Create a remediation plan |
 | `/v1/remediations/{id}/approve` | POST | Approve a remediation plan |
