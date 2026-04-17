@@ -2,6 +2,9 @@ package domain
 
 import "time"
 
+// Queue represents a background job queue tracked by WorkerGraph. It contains
+// metadata, health signals (risk score, retry rate, backlog depth), ownership,
+// and source-system metadata ingested through adapters.
 type Queue struct {
 	ID              string                 `json:"id"`
 	WorkspaceID     string                 `json:"workspace_id"`
@@ -20,6 +23,8 @@ type Queue struct {
 	UpdatedAt       time.Time              `json:"updated_at"`
 }
 
+// Job represents a unit of work submitted to a queue. It tracks lifecycle
+// status, correlation context, and payload classification for audit purposes.
 type Job struct {
 	ID                    string    `json:"id"`
 	WorkspaceID           string    `json:"workspace_id"`
@@ -32,6 +37,8 @@ type Job struct {
 	UpdatedAt             time.Time `json:"updated_at"`
 }
 
+// Attempt represents a single execution attempt of a Job by a Worker. Each job
+// may have multiple attempts due to retries or transient failures.
 type Attempt struct {
 	ID            string        `json:"id"`
 	WorkspaceID   string        `json:"workspace_id"`
@@ -45,6 +52,8 @@ type Attempt struct {
 	Dependency    string        `json:"dependency"`
 }
 
+// Worker represents an individual worker process that executes jobs. It
+// belongs to a WorkerPool and reports occupancy and heartbeat signals.
 type Worker struct {
 	ID              string       `json:"id"`
 	WorkspaceID     string       `json:"workspace_id"`
@@ -57,6 +66,8 @@ type Worker struct {
 	LastHeartbeatAt time.Time    `json:"last_heartbeat_at"`
 }
 
+// WorkerPool represents a logical group of workers that share the same
+// technology, service identity, and scaling configuration.
 type WorkerPool struct {
 	ID              string           `json:"id"`
 	WorkspaceID     string           `json:"workspace_id"`
@@ -69,6 +80,8 @@ type WorkerPool struct {
 	Status          WorkerPoolStatus `json:"status"`
 }
 
+// Dependency represents an external service or resource that queues and workers
+// depend on, such as a database or third-party API. It tracks health and latency.
 type Dependency struct {
 	ID           string  `json:"id"`
 	WorkspaceID  string  `json:"workspace_id"`
@@ -80,6 +93,8 @@ type Dependency struct {
 	P95LatencyMs float64 `json:"p95_latency_ms"`
 }
 
+// Incident represents a detected operational issue such as a retry storm,
+// backlog growth, or stalled queue. It aggregates findings and tracks severity.
 type Incident struct {
 	ID          string           `json:"id"`
 	WorkspaceID string           `json:"workspace_id"`
@@ -92,12 +107,16 @@ type Incident struct {
 	Findings    []Finding        `json:"findings"`
 }
 
+// Finding represents a single piece of evidence within an Incident, including
+// a human-readable summary, a confidence score, and references to raw evidence.
 type Finding struct {
 	Summary      string   `json:"summary"`
 	Confidence   float64  `json:"confidence"`
 	EvidenceRefs []string `json:"evidence_refs"`
 }
 
+// Policy defines a governance rule that controls how remediation actions are
+// approved and executed for a given scope (e.g., queue-level pause policies).
 type Policy struct {
 	ID           string                 `json:"id"`
 	WorkspaceID  string                 `json:"workspace_id"`
@@ -108,6 +127,8 @@ type Policy struct {
 	MaxBatchSize int                    `json:"max_batch_size"`
 }
 
+// RemediationPlan represents a structured plan of corrective actions for an
+// incident, including ordered steps, rollback instructions, and approval gates.
 type RemediationPlan struct {
 	ID                string            `json:"id"`
 	WorkspaceID       string            `json:"workspace_id"`
@@ -123,6 +144,8 @@ type RemediationPlan struct {
 	CreatedAt         time.Time         `json:"created_at"`
 }
 
+// RemediationStep represents a single ordered action within a RemediationPlan,
+// including the action type, target entity, and expected outcome.
 type RemediationStep struct {
 	Step           int                    `json:"step"`
 	Action         string                 `json:"action"`
@@ -131,6 +154,8 @@ type RemediationStep struct {
 	Parameters     map[string]interface{} `json:"parameters"`
 }
 
+// Deployment represents a recorded service deployment, used for correlating
+// incidents with recent deploys and tracking deployment confidence.
 type Deployment struct {
 	ID          string    `json:"id"`
 	WorkspaceID string    `json:"workspace_id"`
@@ -141,6 +166,8 @@ type Deployment struct {
 	Confidence  float64   `json:"confidence"`
 }
 
+// Owner represents a team or individual responsible for a set of queues.
+// It provides contact information and links to runbooks and service catalogs.
 type Owner struct {
 	ID                string `json:"id"`
 	WorkspaceID       string `json:"workspace_id"`
@@ -150,6 +177,8 @@ type Owner struct {
 	RunbookURL        string `json:"runbook_url"`
 }
 
+// AuditEntry records an action taken within WorkerGraph, such as creating or
+// approving a remediation plan, for compliance and operational traceability.
 type AuditEntry struct {
 	ID          string                 `json:"id"`
 	WorkspaceID string                 `json:"workspace_id"`
