@@ -9,6 +9,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// Config is the top-level configuration for a WorkerGraph server instance.
+// It is loaded from workergraph.yaml and then overridden by WG_* environment
+// variables via applyEnvOverrides.
 type Config struct {
 	Server   ServerConfig   `yaml:"server"`
 	Database DatabaseConfig `yaml:"database"`
@@ -16,6 +19,8 @@ type Config struct {
 	Log      LogConfig      `yaml:"log"`
 }
 
+// ServerConfig holds HTTP server settings including listen addresses, CORS
+// policy, authentication, and rate limiting.
 type ServerConfig struct {
 	HTTPAddr    string   `yaml:"http_addr"`
 	MCPAddr     string   `yaml:"mcp_addr"`
@@ -25,22 +30,26 @@ type ServerConfig struct {
 	RateLimit   int      `yaml:"rate_limit"` // requests per minute per IP, 0 = disabled
 }
 
+// DatabaseConfig selects the persistence backend and its connection string.
 type DatabaseConfig struct {
 	Driver string `yaml:"driver"`
 	DSN    string `yaml:"dsn"`
 }
 
+// AdaptersConfig groups the configuration for all supported job-system adapters.
 type AdaptersConfig struct {
 	Sidekiq SidekiqAdapterConfig `yaml:"sidekiq"`
 	Celery  CeleryAdapterConfig  `yaml:"celery"`
 	BullMQ  BullMQAdapterConfig  `yaml:"bullmq"`
 }
 
+// LogConfig controls structured logging output level and format.
 type LogConfig struct {
 	Level  string `yaml:"level"`
 	Format string `yaml:"format"`
 }
 
+// SidekiqAdapterConfig configures the Sidekiq Redis-based job queue adapter.
 type SidekiqAdapterConfig struct {
 	Enabled      bool   `yaml:"enabled"`
 	RedisAddr    string `yaml:"redis_addr"`
@@ -49,6 +58,7 @@ type SidekiqAdapterConfig struct {
 	WorkspaceID  string `yaml:"workspace_id"`
 }
 
+// CeleryAdapterConfig configures the Celery distributed task queue adapter.
 type CeleryAdapterConfig struct {
 	Enabled       bool   `yaml:"enabled"`
 	BrokerURL     string `yaml:"broker_url"`
@@ -57,6 +67,7 @@ type CeleryAdapterConfig struct {
 	WorkspaceID   string `yaml:"workspace_id"`
 }
 
+// BullMQAdapterConfig configures the BullMQ (Node.js) job queue adapter.
 type BullMQAdapterConfig struct {
 	Enabled      bool   `yaml:"enabled"`
 	RedisAddr    string `yaml:"redis_addr"`
