@@ -40,6 +40,10 @@ func Run(cfg *config.Config) error {
 	logger := newLogger(cfg.Log)
 	slog.SetDefault(logger)
 
+	if strings.EqualFold(cfg.Database.Driver, "postgres") {
+		logger.Warn("database.driver is set to 'postgres' but the PostgreSQL store is not yet implemented; falling back to in-memory store. Data will not be persisted across restarts.")
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
