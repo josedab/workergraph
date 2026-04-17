@@ -45,3 +45,20 @@ postgres:
     repository: postgres
     tag: "16-alpine"
   storage: 10Gi
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+    # kubernetes.io/ingress.class: nginx
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+  hosts:
+    - host: workergraph.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+          service: server
+  tls: []
+    # - secretName: workergraph-tls
+    #   hosts:
+    #     - workergraph.example.com
