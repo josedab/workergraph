@@ -1,5 +1,6 @@
 package domain
 
+// QueueStatus represents the operational health state of a queue.
 type QueueStatus string
 
 const (
@@ -17,6 +18,7 @@ func (s QueueStatus) Valid() bool {
 	return false
 }
 
+// JobStatus represents the lifecycle state of a job within a queue.
 type JobStatus string
 
 const (
@@ -42,6 +44,7 @@ func (s JobStatus) Valid() bool {
 	return false
 }
 
+// AttemptStatus represents the execution outcome of a single job attempt.
 type AttemptStatus string
 
 const (
@@ -59,6 +62,7 @@ func (s AttemptStatus) Valid() bool {
 	return false
 }
 
+// WorkerStatus represents the current operational state of an individual worker process.
 type WorkerStatus string
 
 const (
@@ -77,6 +81,7 @@ func (s WorkerStatus) Valid() bool {
 	return false
 }
 
+// WorkerPoolStatus represents the aggregate health of a pool of workers.
 type WorkerPoolStatus string
 
 const (
@@ -94,6 +99,7 @@ func (s WorkerPoolStatus) Valid() bool {
 	return false
 }
 
+// IncidentType classifies the category of a detected operational issue.
 type IncidentType string
 
 const (
@@ -116,6 +122,7 @@ func (t IncidentType) Valid() bool {
 	return false
 }
 
+// IncidentSeverity indicates the impact level of an incident, from sev1 (critical) to sev5 (informational).
 type IncidentSeverity string
 
 const (
@@ -135,6 +142,7 @@ func (s IncidentSeverity) Valid() bool {
 	return false
 }
 
+// IncidentStatus tracks the investigation and resolution lifecycle of an incident.
 type IncidentStatus string
 
 const (
@@ -153,6 +161,7 @@ func (s IncidentStatus) Valid() bool {
 	return false
 }
 
+// RiskLevel categorizes the overall risk associated with a queue or remediation action.
 type RiskLevel string
 
 const (
@@ -170,6 +179,7 @@ func (r RiskLevel) Valid() bool {
 	return false
 }
 
+// ApprovalMode defines who must approve a remediation action before execution.
 type ApprovalMode string
 
 const (
@@ -188,6 +198,7 @@ func (a ApprovalMode) Valid() bool {
 	return false
 }
 
+// Role defines the access level of a user within WorkerGraph.
 type Role string
 
 const (
@@ -206,6 +217,7 @@ func (r Role) Valid() bool {
 	return false
 }
 
+// Technology identifies the worker framework or queue technology being monitored.
 type Technology string
 
 const (
