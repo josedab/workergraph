@@ -14,6 +14,12 @@ cd workergraph
 go build -o bin/workergraph ./cmd/cli
 ```
 
+## Global flags
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `--debug` | `false` | Enable debug logging for verbose output |
+
 ## Commands
 
 ### `workergraph serve`
@@ -41,6 +47,7 @@ Flags:
 - `--environment`
 - `--status`
 - `--risk-level`
+- `--format` output format: `text` (default) or `json`
 
 ### `workergraph query incidents`
 
@@ -48,10 +55,30 @@ Flags:
 ./bin/workergraph query incidents --server http://localhost:8080 --status active --severity sev2
 ```
 
+Flags:
+
+- `--server`
+- `--status`
+- `--severity`
+- `--format` output format: `text` (default) or `json`
+
 ### `workergraph query workers`
 
 ```bash
 ./bin/workergraph query workers --server http://localhost:8080 --status busy --pool-id pool-1
+```
+
+Flags:
+
+- `--server`
+- `--status`
+- `--pool-id`
+- `--format` output format: `text` (default) or `json`
+
+Use `--format json` for scripting and CI integration:
+
+```bash
+./bin/workergraph query queues --server http://localhost:8080 --format json | jq '.[] | .id'
 ```
 
 ### `workergraph adapter list`
