@@ -9,6 +9,10 @@ import (
 	"github.com/workergraph/workergraph/internal/store"
 )
 
+// DeadLetterSurgeDetector identifies queues with a high number of dead-lettered
+// jobs, which typically indicates persistent processing failures. It first
+// attempts to count via the JobStore; if unavailable, it falls back to
+// source_metadata keys on the queue snapshot.
 type DeadLetterSurgeDetector struct {
 	jobs      store.JobStore
 	threshold int

@@ -9,6 +9,9 @@ import (
 	domain "github.com/workergraph/workergraph/internal/domain"
 )
 
+// HeartbeatGapDetector identifies workers that have not sent a heartbeat within
+// the configured threshold. Missing heartbeats may indicate crashed or stuck
+// worker processes.
 type HeartbeatGapDetector struct {
 	threshold time.Duration
 }
@@ -45,6 +48,9 @@ func (d *HeartbeatGapDetector) Detect(_ context.Context, snapshot *Snapshot) ([]
 			severity = domain.IncidentSeveritySEV2
 		}
 
+		// Confidence starts at 0.75 and increases proportionally to how far the
+		// gap exceeds the threshold, scaling by 1/(10×threshold). Long gaps
+		// converge toward 0.99 without reaching certainty.
 		confidence := math.Min(0.99, 0.75+float64(gap)/(float64(d.threshold)*10))
 		findings := []domain.Finding{{
 			Summary:      fmt.Sprintf("Worker %s heartbeat gap is %s", worker.ID, gap.Truncate(time.Second)),

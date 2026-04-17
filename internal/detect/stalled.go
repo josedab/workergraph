@@ -8,6 +8,9 @@ import (
 	domain "github.com/workergraph/workergraph/internal/domain"
 )
 
+// StalledQueueDetector identifies queues that have stopped processing. A queue
+// is considered stalled if it has an explicit "stalled" status or if its backlog
+// exceeds the threshold while the drain ETA is unacceptably long.
 type StalledQueueDetector struct {
 	backlogThreshold int
 	drainThreshold   int

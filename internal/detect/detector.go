@@ -12,17 +12,22 @@ import (
 	"github.com/workergraph/workergraph/internal/store"
 )
 
+// Detector is the interface that all detection algorithms must implement.
+// Each detector inspects a system Snapshot and returns any incidents found.
 type Detector interface {
 	Name() string
 	Detect(ctx context.Context, snapshot *Snapshot) ([]domain.Incident, error)
 }
 
+// Snapshot holds a point-in-time view of the system state used by detectors.
 type Snapshot struct {
 	Queues  []domain.Queue
 	Workers []domain.Worker
 	Pools   []domain.WorkerPool
 }
 
+// Engine orchestrates periodic detection by running all registered Detectors
+// against the current system snapshot and persisting new incidents.
 type Engine struct {
 	detectors []Detector
 	queues    store.QueueStore
