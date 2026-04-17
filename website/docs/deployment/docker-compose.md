@@ -27,6 +27,12 @@ services:
       - WG_ADAPTERS_BULLMQ_ENABLED=true
     volumes:
       - ./workergraph.yaml:/etc/workergraph/workergraph.yaml:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     restart: unless-stopped
 
   dashboard:
@@ -38,7 +44,14 @@ services:
     environment:
       - NEXT_PUBLIC_API_URL=http://localhost:8080
     depends_on:
-      - server
+      server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
     restart: unless-stopped
 
   postgres:
@@ -46,9 +59,9 @@ services:
     ports:
       - "5432:5432"
     environment:
-      - POSTGRES_USER=workergraph
-      - POSTGRES_PASSWORD=workergraph
-      - POSTGRES_DB=workergraph
+      - POSTGRES_USER=${POSTGRES_USER:-workergraph}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-workergraph}
+      - POSTGRES_DB=${POSTGRES_DB:-workergraph}
     volumes:
       - pgdata:/var/lib/postgresql/data
     profiles:
@@ -61,7 +74,7 @@ volumes:
 ## Start the default stack
 
 ```bash
-cd /Users/josedab/Code/yc-26-startup-ideas/workergraph
+cd workergraph
 docker compose up -d
 ```
 
