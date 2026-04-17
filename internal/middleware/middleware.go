@@ -147,9 +147,14 @@ func extractAPIKey(r *http.Request) string {
 	return ""
 }
 
-// RateLimiter implements a simple per-IP sliding window rate limiter.
+// RateLimiter implements a simple per-IP token-bucket rate limiter.
 // It uses r.RemoteAddr by default. To trust X-Forwarded-For behind a
 // known reverse proxy, pass the proxy IPs/CIDRs via trustedProxies.
+//
+// A background goroutine is started to clean up stale visitor entries every
+// 5 minutes. By default it uses context.Background and runs until process
+// exit. Pass WithContext(ctx) to tie the goroutine's lifetime to a
+// cancellable context so it terminates cleanly on shutdown.
 func RateLimiter(requestsPerMinute int, opts ...RateLimiterOption) func(http.Handler) http.Handler {
 	cfg := rateLimiterConfig{}
 	for _, opt := range opts {
