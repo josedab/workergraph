@@ -49,6 +49,9 @@ type AdaptersConfig struct {
 	Celery     CeleryAdapterConfig     `yaml:"celery"`
 	BullMQ     BullMQAdapterConfig     `yaml:"bullmq"`
 	Kubernetes KubernetesAdapterConfig `yaml:"kubernetes"`
+	Temporal   TemporalAdapterConfig   `yaml:"temporal"`
+	SQS        SQSAdapterConfig        `yaml:"sqs"`
+	Kafka      KafkaAdapterConfig      `yaml:"kafka"`
 }
 
 // LogConfig controls structured logging output level and format.
@@ -132,6 +135,37 @@ type KubernetesAdapterConfig struct {
 	PollInterval string `yaml:"poll_interval"`
 	WorkspaceID  string `yaml:"workspace_id"`
 	Insecure     bool   `yaml:"insecure"`
+}
+
+// TemporalAdapterConfig configures the Temporal workflow adapter.
+type TemporalAdapterConfig struct {
+	Enabled      bool   `yaml:"enabled"`
+	HostPort     string `yaml:"host_port"`
+	Namespace    string `yaml:"namespace"`
+	PollInterval string `yaml:"poll_interval"`
+	WorkspaceID  string `yaml:"workspace_id"`
+	DemoMode     bool   `yaml:"demo_mode"`
+}
+
+// SQSAdapterConfig configures the AWS SQS adapter.
+type SQSAdapterConfig struct {
+	Enabled      bool     `yaml:"enabled"`
+	Region       string   `yaml:"region"`
+	QueueURLs    []string `yaml:"queue_urls"`
+	PollInterval string   `yaml:"poll_interval"`
+	WorkspaceID  string   `yaml:"workspace_id"`
+	DemoMode     bool     `yaml:"demo_mode"`
+}
+
+// KafkaAdapterConfig configures the Kafka consumer group adapter.
+type KafkaAdapterConfig struct {
+	Enabled      bool     `yaml:"enabled"`
+	Brokers      []string `yaml:"brokers"`
+	GroupID      string   `yaml:"group_id"`
+	Topics       []string `yaml:"topics"`
+	PollInterval string   `yaml:"poll_interval"`
+	WorkspaceID  string   `yaml:"workspace_id"`
+	DemoMode     bool     `yaml:"demo_mode"`
 }
 
 func Default() *Config {
