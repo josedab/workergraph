@@ -23,6 +23,8 @@ func (w *statusWriter) WriteHeader(status int) {
 	w.ResponseWriter.WriteHeader(status)
 }
 
+// Logger is HTTP middleware that logs each request's method, path, status code,
+// and duration using the default slog logger.
 func Logger(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		started := time.Now()
@@ -32,6 +34,8 @@ func Logger(next http.Handler) http.Handler {
 	})
 }
 
+// CORS returns middleware that handles Cross-Origin Resource Sharing for the
+// given list of allowed origins. Pass "*" to allow all origins.
 func CORS(origins []string) func(http.Handler) http.Handler {
 	allowed := make(map[string]struct{}, len(origins))
 	allowAll := false
@@ -72,6 +76,8 @@ func CORS(origins []string) func(http.Handler) http.Handler {
 	}
 }
 
+// Recovery is HTTP middleware that catches panics in downstream handlers,
+// logs the error, and returns a 500 Internal Server Error response.
 func Recovery(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
@@ -84,6 +90,8 @@ func Recovery(next http.Handler) http.Handler {
 	})
 }
 
+// RequestID is HTTP middleware that assigns a unique request ID to each request
+// and sets it in the X-Request-ID response header.
 func RequestID(next http.Handler) http.Handler {
 	return chimiddleware.RequestID(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if requestID := chimiddleware.GetReqID(r.Context()); requestID != "" {
