@@ -1,0 +1,66 @@
+package middleware
+
+import (
+	"context"
+	"net/http"
+	"strings"
+
+	"github.com/workergraph/workergraph/internal/auth"
+)
+
+type contextKey string
+
+const (
+	roleContextKey      contextKey = "auth_role"
+	apiKeyContextKey    contextKey = "auth_api_key"
+)
+
+// RBACAuth validates API keys against the key store and enforces role-based
+// access control. Requests to exempt paths skip auth entirely.
+func RBACAuth(keyStore *auth.KeyStore, exemptPaths ...string) func(http.Handler) http.Handler {
+	exempt := make(map[string]struct{}, len(exemptPaths))
+	for _, p := range exemptPaths {
+		exempt[p] = struct{}{}
+	}
+
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// Check exempt paths
+			for path := range exempt {
+				if strings.HasPrefix(r.URL.Path, path) {
+					next.ServeHTTP(w, r)
+					return
+				}
+			}
+
+			rawKey := extractAPIKey(r)
+			if rawKey == "" {
+				http.Error(w, `{"code":401,"message":"missing API key"}`, http.StatusUnauthorized)
+				return
+			}
+
+			apiKey, err := keyStore.ValidateKey(r.Context(), rawKey)
+			if err != nil {
+				http.Error(w, `{"code":401,"message":"`+err.Error()+`"}`, http.StatusUnauthorized)
+				return
+			}
+
+			if !auth.CheckPermission(apiKey.Role, r.Method, r.URL.Path) {
+				http.Error(w, `{"code":403,"message":"insufficient permissions"}`, http.StatusForbidden)
+				return
+			}
+
+			ctx := context.WithValue(r.Context(), roleContextKey, apiKey.Role)
+			ctx = context.WithValue(ctx, apiKeyContextKey, apiKey)
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
+// GetRole returns the authenticated role from the request context.
+func GetRole(ctx context.Context) string {
+	if role, ok := ctx.Value(roleContextKey).(string); ok {
+		return role
+	}
+	return ""
+}
