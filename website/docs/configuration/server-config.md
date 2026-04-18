@@ -66,6 +66,10 @@ log:
 | `driver` | string | `memory` | store backend selector |
 | `dsn` | string | `""` | backend connection string placeholder |
 
+:::warning PostgreSQL driver is a placeholder
+The `postgres` driver (`internal/store/postgres`) is a **stub implementation** — every method returns `errNotImplemented`. Setting `WG_DATABASE_DRIVER=postgres` will compile and connect to the database, but all store operations will fail at runtime. Use `memory` (the default) for all current deployments. PostgreSQL support is planned for a future release.
+:::
+
 ### `adapters`
 
 See [Adapter Configuration](./adapter-config.md).
