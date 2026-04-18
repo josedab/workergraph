@@ -15,6 +15,9 @@ type RouterConfig struct {
 	RateLimit   int // requests per minute per IP, 0 = disabled
 }
 
+// NewRouter constructs a chi router with the standard middleware stack
+// (logging, recovery, security headers, CORS, request IDs) and optional
+// API key authentication and rate limiting based on RouterConfig.
 func NewRouter(h *Handler, cfg RouterConfig) http.Handler {
 	r := chi.NewRouter()
 	r.Use(apimiddleware.Logger)
