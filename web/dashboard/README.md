@@ -1,36 +1,111 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# WorkerGraph Dashboard
 
-## Getting Started
+The operator dashboard for [WorkerGraph](../../README.md) — a real-time UI for monitoring distributed worker pools, queues, incidents, and policies.
 
-First, run the development server:
+Built with **Next.js 14** (App Router), **React Query**, and **Tailwind CSS**.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Features
+
+- **Queue overview** — Live list of all queues with status, risk score, backlog depth, and technology.
+- **Incident tracker** — View active and resolved incidents with severity, affected queues, and findings.
+- **Worker inspector** — Monitor workers by status, pool, host, and occupancy.
+- **Policy browser** — Review configured operational policies and approval modes.
+- **Responsive sidebar** — Navigation across all views with active-state highlighting.
+
+## Architecture
+
+```
+src/
+├── app/               # Next.js App Router pages
+│   ├── page.tsx        # Dashboard home (queue list)
+│   ├── queues/         # Queue detail views
+│   ├── incidents/      # Incident list and detail views
+│   ├── workers/        # Worker list view
+│   └── policies/       # Policy list view
+├── components/         # Shared UI components
+│   ├── DataTable.tsx    # Generic sortable data table
+│   ├── EmptyState.tsx   # Empty-state placeholder
+│   ├── ErrorState.tsx   # Error boundary fallback
+│   ├── LoadingSkeleton.tsx  # Loading skeleton
+│   ├── Sidebar.tsx      # App sidebar navigation
+│   ├── StatsCard.tsx    # Metric summary card
+│   └── StatusBadge.tsx  # Colored status pill
+└── lib/
+    ├── api.ts          # Typed API client for the WorkerGraph REST API
+    ├── format.ts       # Display formatting utilities
+    └── providers.tsx   # React Query provider setup
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## API contract
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The dashboard communicates with the WorkerGraph server via its REST API. All requests go to the base URL configured via `NEXT_PUBLIC_API_URL`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Endpoint | Method | Dashboard usage |
+| --- | --- | --- |
+| `/v1/queues` | GET | Queue list page |
+| `/v1/queues/{id}` | GET | Queue detail page |
+| `/v1/workers` | GET | Workers page |
+| `/v1/incidents` | GET | Incidents list page |
+| `/v1/incidents/{id}` | GET | Incident detail page |
+| `/v1/jobs/{id}` | GET | Job detail (from queue drill-down) |
+| `/v1/policies` | GET | Policies page |
+| `/v1/adapters/health` | GET | Adapter health display |
+| `/health` | GET | Server health check |
 
-## Learn More
+See `src/lib/api.ts` for the full typed client and response interfaces.
 
-To learn more about Next.js, take a look at the following resources:
+## Environment variables
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Variable | Default | Description |
+| --- | --- | --- |
+| `NEXT_PUBLIC_API_URL` | `http://localhost:8080` | WorkerGraph server base URL |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Copy `.env.example` to `.env.local` and adjust as needed.
 
-## Deploy on Vercel
+## Development setup
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+**Prerequisites**: Node.js (see `.nvmrc` for version).
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+# Install dependencies
+npm install
+
+# Start the dev server (http://localhost:3000)
+npm run dev
+
+# Run tests
+npm test
+
+# Lint
+npm run lint
+
+# Production build
+npm run build
+npm start
+```
+
+### Running with the WorkerGraph server
+
+Start the backend first, then the dashboard:
+
+```bash
+# Terminal 1 — Start the server
+make run
+
+# Terminal 2 — Start the dashboard
+cd web/dashboard
+npm run dev
+```
+
+The dashboard will connect to the server at `NEXT_PUBLIC_API_URL` (default: `http://localhost:8080`).
+
+### Running with Docker Compose
+
+From the repository root:
+
+```bash
+docker compose up
+```
+
+This starts both the server and the dashboard. The dashboard is available at `http://localhost:3000`.
+
