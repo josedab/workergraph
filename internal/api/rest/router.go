@@ -42,10 +42,12 @@ func NewRouter(h *Handler, cfg RouterConfig) http.Handler {
 	r.Get("/v1/queues", h.ListQueues)
 	r.Get("/v1/queues/{queue_id}", h.GetQueue)
 	r.Get("/v1/queues/{queue_id}/metrics", h.QueueMetrics)
+	r.Get("/v1/queues/{queue_id}/forecast", h.QueueForecast)
 	r.Get("/v1/jobs/{job_id}", h.GetJob)
 	r.Get("/v1/workers", h.ListWorkers)
 	r.Get("/v1/incidents", h.ListIncidents)
 	r.Get("/v1/incidents/{incident_id}", h.GetIncident)
+	r.Get("/v1/incidents/{incident_id}/root-cause", h.GetIncidentRootCause)
 	r.Post("/v1/graph/query", h.GraphQuery)
 	r.Post("/v1/remediations/plan", h.PlanRemediation)
 	r.Post("/v1/remediations/{id}/approve", h.ApproveRemediation)
@@ -54,6 +56,15 @@ func NewRouter(h *Handler, cfg RouterConfig) http.Handler {
 	r.Get("/health", h.HealthCheck)
 	r.Get("/metrics", h.Metrics)
 	r.Get("/v1/adapters/health", h.GetAdaptersHealth)
+
+	// Workspace management routes
+	r.Post("/v1/workspaces", h.CreateWorkspace)
+	r.Get("/v1/workspaces", h.ListWorkspaces)
+	r.Post("/v1/workspaces/{workspace_id}/invitations", h.InviteToWorkspace)
+
+	// Playbook routes
+	r.Post("/v1/playbooks/validate", h.ValidatePlaybook)
+	r.Get("/v1/playbooks/executions", h.ListPlaybookExecutions)
 
 	// API key management routes
 	if cfg.KeyStore != nil {

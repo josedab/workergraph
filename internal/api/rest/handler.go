@@ -19,8 +19,12 @@ import (
 	"github.com/workergraph/workergraph/internal/adapter"
 	"github.com/workergraph/workergraph/internal/bus"
 	"github.com/workergraph/workergraph/internal/domain"
+	"github.com/workergraph/workergraph/internal/forecast"
+	"github.com/workergraph/workergraph/internal/graph"
 	"github.com/workergraph/workergraph/internal/metrics"
+	"github.com/workergraph/workergraph/internal/playbook"
 	"github.com/workergraph/workergraph/internal/store"
+	"github.com/workergraph/workergraph/internal/tenant"
 )
 
 // Handler serves the WorkerGraph REST API, providing endpoints for querying
@@ -41,6 +45,9 @@ type Handler struct {
 	adapters     *adapter.Registry
 	bus          *bus.EventBus
 	metrics      *metrics.MetricsStore
+	correlator   *graph.Correlator
+	workspaces   *tenant.WorkspaceStore
+	playbookEngine *playbook.Engine
 }
 
 type remediationActionRequest struct {
@@ -67,12 +74,126 @@ func NewHandler(
 	deployments store.DeploymentStore,
 	owners store.OwnerStore,
 	audit store.AuditStore,
-	graph store.GraphStore,
+	graphStore store.GraphStore,
 	adapters *adapter.Registry,
 	bus *bus.EventBus,
 	metricsStore *metrics.MetricsStore,
 ) *Handler {
-	return &Handler{queues: queues, jobs: jobs, attempts: attempts, workers: workers, pools: pools, incidents: incidents, policies: policies, remediations: remediations, deployments: deployments, owners: owners, audit: audit, graph: graph, adapters: adapters, bus: bus, metrics: metricsStore}
+	depGraph := graph.NewDependencyGraph()
+	correlator := graph.NewCorrelator(depGraph, queues, incidents, 5*time.Minute)
+	return &Handler{queues: queues, jobs: jobs, attempts: attempts, workers: workers, pools: pools, incidents: incidents, policies: policies, remediations: remediations, deployments: deployments, owners: owners, audit: audit, graph: graphStore, adapters: adapters, bus: bus, metrics: metricsStore, correlator: correlator, workspaces: tenant.NewWorkspaceStore(), playbookEngine: playbook.NewEngine(nil)}
+}
+
+// CreateWorkspace handles POST /v1/workspaces.
+func (h *Handler) CreateWorkspace(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	var req struct {
+		Name       string `json:"name"`
+		OwnerEmail string `json:"owner_email"`
+		Plan       string `json:"plan"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if req.Name == "" {
+		writeError(w, http.StatusBadRequest, "name is required")
+		return
+	}
+	ws := tenant.Workspace{Name: req.Name, OwnerEmail: req.OwnerEmail, Plan: req.Plan}
+	if ws.Plan == "" {
+		ws.Plan = "free"
+	}
+	if err := h.workspaces.Create(ws); err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, ws)
+}
+
+// ListWorkspaces handles GET /v1/workspaces.
+func (h *Handler) ListWorkspaces(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"data": h.workspaces.List()})
+}
+
+// InviteToWorkspace handles POST /v1/workspaces/{workspace_id}/invitations.
+func (h *Handler) InviteToWorkspace(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	wsID := chi.URLParam(r, "workspace_id")
+	if wsID == "" {
+		writeError(w, http.StatusBadRequest, "workspace_id is required")
+		return
+	}
+	var req struct {
+		Email string `json:"email"`
+		Role  string `json:"role"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if req.Email == "" {
+		writeError(w, http.StatusBadRequest, "email is required")
+		return
+	}
+	if req.Role == "" {
+		req.Role = "viewer"
+	}
+	inv := tenant.Invitation{WorkspaceID: wsID, Email: req.Email, Role: req.Role}
+	if err := h.workspaces.CreateInvitation(inv); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, inv)
+}
+
+// ValidatePlaybook handles POST /v1/playbooks/validate. It validates a YAML playbook.
+func (h *Handler) ValidatePlaybook(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "failed to read request body")
+		return
+	}
+	pb, err := playbook.Parse(body)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"valid": false, "error": err.Error()})
+		return
+	}
+	if err := pb.Validate(); err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"valid": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"valid": true, "playbook": pb})
+}
+
+// ListPlaybookExecutions handles GET /v1/playbooks/executions.
+func (h *Handler) ListPlaybookExecutions(w http.ResponseWriter, r *http.Request) {
+	if h.playbookEngine == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"data": []interface{}{}})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": h.playbookEngine.ListExecutions()})
+}
+
+// GetIncidentRootCause handles GET /v1/incidents/{incident_id}/root-cause.
+// It performs root cause analysis using the correlation engine.
+func (h *Handler) GetIncidentRootCause(w http.ResponseWriter, r *http.Request) {
+	incidentID := chi.URLParam(r, "incident_id")
+	if incidentID == "" {
+		writeError(w, http.StatusBadRequest, "incident_id is required")
+		return
+	}
+	if h.correlator == nil {
+		writeError(w, http.StatusServiceUnavailable, "root cause analysis not available")
+		return
+	}
+	rc, err := h.correlator.AnalyzeRootCause(r.Context(), incidentID)
+	if err != nil {
+		h.writeStoreError(w, err, "failed to analyze root cause")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": rc})
 }
 
 // ListQueues handles GET /v1/queues. It returns queues filtered by environment,
@@ -398,6 +519,58 @@ func (h *Handler) ListPolicies(w http.ResponseWriter, r *http.Request) {
 // and the count of dropped events on the event bus.
 func (h *Handler) HealthCheck(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "generated_at": time.Now().UTC(), "adapters": h.adapterHealth(r), "events_dropped": h.droppedEvents()})
+}
+
+// QueueForecast handles GET /v1/queues/{queue_id}/forecast. It returns queue
+// depth predictions using Holt-Winters exponential smoothing.
+func (h *Handler) QueueForecast(w http.ResponseWriter, r *http.Request) {
+	queueID := chi.URLParam(r, "queue_id")
+	if queueID == "" {
+		writeError(w, http.StatusBadRequest, "queue_id is required")
+		return
+	}
+
+	horizon := 4 * time.Hour
+	if hs := r.URL.Query().Get("horizon"); hs != "" {
+		if d, err := time.ParseDuration(hs); err == nil && d > 0 {
+			horizon = d
+		}
+	}
+	threshold := 0.0
+	if ts := r.URL.Query().Get("threshold"); ts != "" {
+		if v, err := strconv.ParseFloat(ts, 64); err == nil && v > 0 {
+			threshold = v
+		}
+	}
+
+	if h.metrics == nil {
+		writeError(w, http.StatusServiceUnavailable, "metrics store not available")
+		return
+	}
+
+	end := time.Now().UTC()
+	start := end.Add(-24 * time.Hour)
+	dataPoints := h.metrics.Query(queueID, start, end, 5*time.Minute)
+
+	if len(dataPoints) < 3 {
+		writeError(w, http.StatusUnprocessableEntity, "insufficient historical data for forecasting")
+		return
+	}
+
+	depths := make([]float64, len(dataPoints))
+	timestamps := make([]time.Time, len(dataPoints))
+	for i, dp := range dataPoints {
+		depths[i] = dp.BacklogDepthAvg
+		timestamps[i] = dp.Timestamp
+	}
+
+	result, err := forecast.ForecastQueue(queueID, depths, timestamps, horizon, threshold)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, fmt.Sprintf("forecast failed: %v", err))
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{"data": result})
 }
 
 // Metrics handles GET /metrics. It returns Prometheus-compatible metrics
