@@ -16,7 +16,10 @@ import (
 	bullmqadapter "github.com/workergraph/workergraph/internal/adapter/bullmq"
 	celeryadapter "github.com/workergraph/workergraph/internal/adapter/celery"
 	k8sadapter "github.com/workergraph/workergraph/internal/adapter/kubernetes"
+	kafkaadapter "github.com/workergraph/workergraph/internal/adapter/kafka"
 	sidekiqadapter "github.com/workergraph/workergraph/internal/adapter/sidekiq"
+	sqsadapter "github.com/workergraph/workergraph/internal/adapter/sqs"
+	temporaladapter "github.com/workergraph/workergraph/internal/adapter/temporal"
 	graphqlapi "github.com/workergraph/workergraph/internal/api/graphql"
 	mcp "github.com/workergraph/workergraph/internal/api/mcp"
 	rest "github.com/workergraph/workergraph/internal/api/rest"
@@ -261,6 +264,58 @@ func buildAdapters(cfg *config.Config, registry *adapter.Registry) ([]registered
 			PollInterval: interval,
 			WorkspaceID:  cfg.Adapters.Kubernetes.WorkspaceID,
 			Insecure:     cfg.Adapters.Kubernetes.Insecure,
+		})
+		if err := registry.Register(candidate); err != nil {
+			return nil, err
+		}
+		registered = append(registered, registeredAdapter{adapter: candidate, interval: interval})
+	}
+	if cfg.Adapters.Temporal.Enabled {
+		interval, err := parseInterval(cfg.Adapters.Temporal.PollInterval)
+		if err != nil {
+			return nil, fmt.Errorf("temporal poll interval: %w", err)
+		}
+		candidate := temporaladapter.New(temporaladapter.Config{
+			HostPort:     cfg.Adapters.Temporal.HostPort,
+			Namespace:    cfg.Adapters.Temporal.Namespace,
+			PollInterval: interval,
+			WorkspaceID:  cfg.Adapters.Temporal.WorkspaceID,
+			DemoMode:     cfg.Adapters.Temporal.DemoMode,
+		})
+		if err := registry.Register(candidate); err != nil {
+			return nil, err
+		}
+		registered = append(registered, registeredAdapter{adapter: candidate, interval: interval})
+	}
+	if cfg.Adapters.SQS.Enabled {
+		interval, err := parseInterval(cfg.Adapters.SQS.PollInterval)
+		if err != nil {
+			return nil, fmt.Errorf("sqs poll interval: %w", err)
+		}
+		candidate := sqsadapter.New(sqsadapter.Config{
+			Region:       cfg.Adapters.SQS.Region,
+			QueueURLs:    cfg.Adapters.SQS.QueueURLs,
+			PollInterval: interval,
+			WorkspaceID:  cfg.Adapters.SQS.WorkspaceID,
+			DemoMode:     cfg.Adapters.SQS.DemoMode,
+		})
+		if err := registry.Register(candidate); err != nil {
+			return nil, err
+		}
+		registered = append(registered, registeredAdapter{adapter: candidate, interval: interval})
+	}
+	if cfg.Adapters.Kafka.Enabled {
+		interval, err := parseInterval(cfg.Adapters.Kafka.PollInterval)
+		if err != nil {
+			return nil, fmt.Errorf("kafka poll interval: %w", err)
+		}
+		candidate := kafkaadapter.New(kafkaadapter.Config{
+			Brokers:      cfg.Adapters.Kafka.Brokers,
+			GroupID:      cfg.Adapters.Kafka.GroupID,
+			Topics:       cfg.Adapters.Kafka.Topics,
+			PollInterval: interval,
+			WorkspaceID:  cfg.Adapters.Kafka.WorkspaceID,
+			DemoMode:     cfg.Adapters.Kafka.DemoMode,
 		})
 		if err := registry.Register(candidate); err != nil {
 			return nil, err
