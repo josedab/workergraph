@@ -14,6 +14,7 @@ func TestSidekiqAdapterPollHealthAndIdentity(t *testing.T) {
 		RedisAddr:   "localhost:6379",
 		Namespace:   "payments",
 		WorkspaceID: "ws-sidekiq",
+		DemoMode:    true,
 	})
 
 	if got := adapter.Name(); got != "sidekiq" {

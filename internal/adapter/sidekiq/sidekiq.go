@@ -2,24 +2,34 @@ package sidekiqadapter
 
 import (
 	"context"
+	"crypto/tls"
+	"encoding/json"
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/redis/go-redis/v9"
 
 	"github.com/workergraph/workergraph/internal/adapter"
 	"github.com/workergraph/workergraph/internal/domain"
 )
 
 type Config struct {
-	RedisAddr    string
-	Namespace    string
-	PollInterval time.Duration
-	WorkspaceID  string
+	RedisAddr     string
+	RedisPassword string
+	RedisDB       int
+	RedisTLS      bool
+	Namespace     string
+	PollInterval  time.Duration
+	WorkspaceID   string
+	DemoMode      bool
 }
 
 type SidekiqAdapter struct {
-	cfg Config
-	seq uint64
+	cfg    Config
+	seq    uint64
+	client *redis.Client
 }
 
 func New(cfg Config) *SidekiqAdapter {
@@ -32,13 +42,186 @@ func New(cfg Config) *SidekiqAdapter {
 	if cfg.PollInterval <= 0 {
 		cfg.PollInterval = 15 * time.Second
 	}
-	return &SidekiqAdapter{cfg: cfg}
+
+	a := &SidekiqAdapter{cfg: cfg}
+	if !cfg.DemoMode {
+		opts := &redis.Options{
+			Addr:     cfg.RedisAddr,
+			Password: cfg.RedisPassword,
+			DB:       cfg.RedisDB,
+		}
+		if cfg.RedisTLS {
+			opts.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+		}
+		a.client = redis.NewClient(opts)
+	}
+	return a
 }
 
 func (a *SidekiqAdapter) Name() string { return "sidekiq" }
 func (a *SidekiqAdapter) Kind() string { return string(domain.TechnologySidekiq) }
 
-func (a *SidekiqAdapter) Poll(_ context.Context, _ time.Time) ([]domain.Envelope, error) {
+func (a *SidekiqAdapter) Poll(ctx context.Context, since time.Time) ([]domain.Envelope, error) {
+	if a.cfg.DemoMode || a.client == nil {
+		return a.demoPoll(ctx, since)
+	}
+	return a.redisPoll(ctx, since)
+}
+
+func (a *SidekiqAdapter) redisPoll(ctx context.Context, _ time.Time) ([]domain.Envelope, error) {
+	now := time.Now().UTC()
+	var envelopes []domain.Envelope
+
+	ns := a.cfg.Namespace
+	prefix := ""
+	if ns != "" && ns != "default" {
+		prefix = ns + ":"
+	}
+
+	// Discover queues from the Sidekiq "queues" set
+	queueNames, err := a.client.SMembers(ctx, prefix+"queues").Result()
+	if err != nil {
+		return nil, fmt.Errorf("sidekiq: read queues set: %w", err)
+	}
+
+	for _, qName := range queueNames {
+		queueKey := prefix + "queue:" + qName
+		backlog, err := a.client.LLen(ctx, queueKey).Result()
+		if err != nil {
+			continue
+		}
+		queueID := fmt.Sprintf("%s:%s:%s", a.cfg.WorkspaceID, ns, qName)
+		status := string(domain.QueueStatusHealthy)
+		if backlog > 20 {
+			status = string(domain.QueueStatusDegraded)
+		}
+
+		envelopes = append(envelopes, domain.Envelope{
+			EventID:     fmt.Sprintf("sidekiq-queue-%s-%d", qName, now.UnixNano()),
+			WorkspaceID: a.cfg.WorkspaceID,
+			Source:      domain.SourceInfo{Technology: domain.TechnologySidekiq, AdapterVersion: "redis", Cluster: a.cfg.RedisAddr},
+			EntityType:  "queue",
+			EntityID:    queueID,
+			EventType:   "queue.snapshot",
+			OccurredAt:  now,
+			Normalized:  domain.NormalizedData{QueueID: queueID, Status: status},
+			SourceMetadata: map[string]interface{}{
+				"name":          qName,
+				"environment":   "production",
+				"status":        status,
+				"backlog_depth": int(backlog),
+			},
+		})
+	}
+
+	// Read retry set size
+	retrySize, _ := a.client.ZCard(ctx, prefix+"retry").Result()
+	if retrySize > 0 {
+		queueID := fmt.Sprintf("%s:%s:_retry", a.cfg.WorkspaceID, ns)
+		envelopes = append(envelopes, domain.Envelope{
+			EventID:     fmt.Sprintf("sidekiq-retry-%d", now.UnixNano()),
+			WorkspaceID: a.cfg.WorkspaceID,
+			Source:      domain.SourceInfo{Technology: domain.TechnologySidekiq, AdapterVersion: "redis", Cluster: a.cfg.RedisAddr},
+			EntityType:  "queue",
+			EntityID:    queueID,
+			EventType:   "queue.snapshot",
+			OccurredAt:  now,
+			Normalized:  domain.NormalizedData{QueueID: queueID, Status: string(domain.QueueStatusDegraded)},
+			SourceMetadata: map[string]interface{}{
+				"name":          "_retry",
+				"environment":   "production",
+				"status":        string(domain.QueueStatusDegraded),
+				"backlog_depth": int(retrySize),
+			},
+		})
+	}
+
+	// Read dead set size
+	deadSize, _ := a.client.ZCard(ctx, prefix+"dead").Result()
+	if deadSize > 0 {
+		queueID := fmt.Sprintf("%s:%s:_dead", a.cfg.WorkspaceID, ns)
+		envelopes = append(envelopes, domain.Envelope{
+			EventID:     fmt.Sprintf("sidekiq-dead-%d", now.UnixNano()),
+			WorkspaceID: a.cfg.WorkspaceID,
+			Source:      domain.SourceInfo{Technology: domain.TechnologySidekiq, AdapterVersion: "redis", Cluster: a.cfg.RedisAddr},
+			EntityType:  "queue",
+			EntityID:    queueID,
+			EventType:   "queue.snapshot",
+			OccurredAt:  now,
+			Normalized:  domain.NormalizedData{QueueID: queueID, Status: string(domain.QueueStatusStalled)},
+			SourceMetadata: map[string]interface{}{
+				"name":                "_dead",
+				"environment":         "production",
+				"status":              string(domain.QueueStatusStalled),
+				"dead_lettered_count": int(deadSize),
+			},
+		})
+	}
+
+	// Read worker heartbeats from the "processes" set
+	processes, _ := a.client.SMembers(ctx, prefix+"processes").Result()
+	for _, processKey := range processes {
+		infoRaw, err := a.client.HGetAll(ctx, prefix+processKey).Result()
+		if err != nil {
+			continue
+		}
+		workerID := fmt.Sprintf("%s:%s:%s", a.cfg.WorkspaceID, ns, processKey)
+		workerStatus := string(domain.WorkerStatusBusy)
+		occupancy := 0.0
+
+		if busy, ok := infoRaw["busy"]; ok {
+			var b int
+			fmt.Sscanf(busy, "%d", &b)
+			if concurrency, ok2 := infoRaw["concurrency"]; ok2 {
+				var c int
+				fmt.Sscanf(concurrency, "%d", &c)
+				if c > 0 {
+					occupancy = float64(b) / float64(c)
+				}
+			}
+			if b == 0 {
+				workerStatus = string(domain.WorkerStatusIdle)
+			}
+		}
+
+		hostname := processKey
+		if h, ok := infoRaw["hostname"]; ok {
+			hostname = h
+		}
+
+		poolID := "sidekiq-workers"
+		if tag, ok := infoRaw["tag"]; ok && tag != "" {
+			poolID = tag
+		}
+
+		var queuesHandled []string
+		if qRaw, ok := infoRaw["queues"]; ok {
+			json.Unmarshal([]byte(qRaw), &queuesHandled)
+		}
+
+		envelopes = append(envelopes, domain.Envelope{
+			EventID:     fmt.Sprintf("sidekiq-worker-%s-%d", processKey, now.UnixNano()),
+			WorkspaceID: a.cfg.WorkspaceID,
+			Source:      domain.SourceInfo{Technology: domain.TechnologySidekiq, AdapterVersion: "redis", Cluster: a.cfg.RedisAddr},
+			EntityType:  "worker",
+			EntityID:    workerID,
+			EventType:   "worker.heartbeat",
+			OccurredAt:  now,
+			Normalized:  domain.NormalizedData{WorkerID: workerID, Status: workerStatus},
+			SourceMetadata: map[string]interface{}{
+				"pool_id":   poolID,
+				"host":      hostname,
+				"region":    "default",
+				"occupancy": occupancy,
+				"queues":    strings.Join(queuesHandled, ","),
+			},
+		})
+	}
+
+	return envelopes, nil
+}
+
+func (a *SidekiqAdapter) demoPoll(_ context.Context, _ time.Time) ([]domain.Envelope, error) {
 	seq := atomic.AddUint64(&a.seq, 1)
 	now := time.Now().UTC()
 	queueID := fmt.Sprintf("%s:%s:default", a.cfg.WorkspaceID, a.cfg.Namespace)
@@ -145,6 +328,13 @@ func (a *SidekiqAdapter) Health(ctx context.Context) (adapter.HealthStatus, erro
 	case <-ctx.Done():
 		return adapter.HealthStatus{}, ctx.Err()
 	default:
+	}
+
+	if a.client != nil {
+		if err := a.client.Ping(ctx).Err(); err != nil {
+			return adapter.HealthStatus{Healthy: false, Message: fmt.Sprintf("redis ping failed: %v", err), LastCheckAt: time.Now().UTC()}, nil
+		}
+		return adapter.HealthStatus{Healthy: true, Message: fmt.Sprintf("connected to redis at %s", a.cfg.RedisAddr), LastCheckAt: time.Now().UTC()}, nil
 	}
 	return adapter.HealthStatus{Healthy: true, Message: fmt.Sprintf("sidekiq demo adapter connected to %s", a.cfg.RedisAddr), LastCheckAt: time.Now().UTC()}, nil
 }
