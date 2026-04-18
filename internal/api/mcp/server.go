@@ -16,17 +16,29 @@ import (
 )
 
 type Server struct {
-	queues    store.QueueStore
-	jobs      store.JobStore
-	attempts  store.AttemptStore
-	workers   store.WorkerStore
-	incidents store.IncidentStore
-	policies  store.PolicyStore
-	owners    store.OwnerStore
+	queues      store.QueueStore
+	jobs        store.JobStore
+	attempts    store.AttemptStore
+	workers     store.WorkerStore
+	incidents   store.IncidentStore
+	policies    store.PolicyStore
+	owners      store.OwnerStore
+	remEngine   RemediationEngine
+}
+
+// RemediationEngine is an interface for the remediation engine used by MCP.
+type RemediationEngine interface {
+	ExecutePlan(ctx context.Context, plan domain.RemediationPlan, dryRun bool) error
+	ApprovePlan(ctx context.Context, planID, approver string) error
 }
 
 func NewServer(queues store.QueueStore, jobs store.JobStore, attempts store.AttemptStore, workers store.WorkerStore, incidents store.IncidentStore, policies store.PolicyStore, owners store.OwnerStore) *Server {
 	return &Server{queues: queues, jobs: jobs, attempts: attempts, workers: workers, incidents: incidents, policies: policies, owners: owners}
+}
+
+// SetRemediationEngine sets the remediation engine for MCP tool calls.
+func (s *Server) SetRemediationEngine(engine RemediationEngine) {
+	s.remEngine = engine
 }
 
 // maxRequestBodySize limits the size of incoming MCP HTTP request bodies.
@@ -156,6 +168,16 @@ func (s *Server) toolsList() []map[string]any {
 			"description": "List incidents with optional status, severity, queue_id, limit, and offset filters.",
 			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{"status": map[string]any{"type": "string"}, "severity": map[string]any{"type": "string"}, "queue_id": map[string]any{"type": "string"}, "limit": map[string]any{"type": "integer"}, "offset": map[string]any{"type": "integer"}}},
 		},
+		{
+			"name":        "execute_remediation",
+			"description": "Execute a remediation plan by ID with optional dry-run mode.",
+			"inputSchema": map[string]any{"type": "object", "required": []string{"plan_id"}, "properties": map[string]any{"plan_id": map[string]any{"type": "string"}, "dry_run": map[string]any{"type": "boolean"}}},
+		},
+		{
+			"name":        "approve_plan",
+			"description": "Approve a pending remediation plan for execution.",
+			"inputSchema": map[string]any{"type": "object", "required": []string{"plan_id"}, "properties": map[string]any{"plan_id": map[string]any{"type": "string"}, "approver": map[string]any{"type": "string"}}},
+		},
 	}
 }
 
@@ -248,6 +270,39 @@ func (s *Server) handleToolCall(ctx context.Context, id any, request map[string]
 			return nil, err
 		}
 		return rpcResult(id, toolResult(fmt.Sprintf("Listed %d incident(s).", len(incidents)), map[string]any{"data": incidents, "count": len(incidents)})), nil
+	case "execute_remediation":
+		planID := stringArg(arguments, "plan_id")
+		if planID == "" {
+			return rpcError(id, -32602, "missing required argument: plan_id"), nil
+		}
+		if s.remEngine == nil {
+			return rpcError(id, -32603, "remediation engine not configured"), nil
+		}
+		dryRun := false
+		if v, ok := arguments["dry_run"].(bool); ok {
+			dryRun = v
+		}
+		plan := domain.RemediationPlan{ID: planID}
+		if err := s.remEngine.ExecutePlan(ctx, plan, dryRun); err != nil {
+			return rpcResult(id, toolResult(fmt.Sprintf("Remediation failed: %v", err), map[string]any{"status": "failed", "error": err.Error()})), nil
+		}
+		return rpcResult(id, toolResult("Remediation plan executed successfully.", map[string]any{"status": "executed", "plan_id": planID, "dry_run": dryRun})), nil
+	case "approve_plan":
+		planID := stringArg(arguments, "plan_id")
+		if planID == "" {
+			return rpcError(id, -32602, "missing required argument: plan_id"), nil
+		}
+		if s.remEngine == nil {
+			return rpcError(id, -32603, "remediation engine not configured"), nil
+		}
+		approver := stringArg(arguments, "approver")
+		if approver == "" {
+			approver = "mcp-user"
+		}
+		if err := s.remEngine.ApprovePlan(ctx, planID, approver); err != nil {
+			return rpcResult(id, toolResult(fmt.Sprintf("Approval failed: %v", err), map[string]any{"status": "failed", "error": err.Error()})), nil
+		}
+		return rpcResult(id, toolResult("Plan approved.", map[string]any{"status": "approved", "plan_id": planID, "approved_by": approver})), nil
 	default:
 		return rpcError(id, -32601, fmt.Sprintf("unknown tool %q", name)), nil
 	}
