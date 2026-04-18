@@ -1,0 +1,188 @@
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/workergraph/workergraph/internal/domain"
+)
+
+// APIKey represents a managed API key with role-based access.
+type APIKey struct {
+	ID          string      `json:"id"`
+	Name        string      `json:"name"`
+	KeyHash     string      `json:"-"`
+	KeyPrefix   string      `json:"key_prefix"`
+	Role        domain.Role `json:"role"`
+	WorkspaceID string      `json:"workspace_id"`
+	CreatedBy   string      `json:"created_by"`
+	CreatedAt   time.Time   `json:"created_at"`
+	ExpiresAt   time.Time   `json:"expires_at,omitempty"`
+	LastUsedAt  time.Time   `json:"last_used_at,omitempty"`
+	Revoked     bool        `json:"revoked"`
+}
+
+// RolePermissions maps roles to allowed HTTP method+path patterns.
+var RolePermissions = map[domain.Role][]Permission{
+	domain.RoleViewer: {
+		{Method: "GET", PathPrefix: "/v1/"},
+		{Method: "GET", PathPrefix: "/health"},
+		{Method: "GET", PathPrefix: "/metrics"},
+		{Method: "GET", PathPrefix: "/graphql"},
+	},
+	domain.RoleOperator: {
+		{Method: "GET", PathPrefix: "/v1/"},
+		{Method: "GET", PathPrefix: "/health"},
+		{Method: "GET", PathPrefix: "/metrics"},
+		{Method: "GET", PathPrefix: "/graphql"},
+		{Method: "POST", PathPrefix: "/v1/remediations/"},
+		{Method: "POST", PathPrefix: "/v1/graph/"},
+		{Method: "POST", PathPrefix: "/graphql"},
+	},
+	domain.RoleAdmin: {
+		{Method: "*", PathPrefix: "/"},
+	},
+}
+
+// Permission defines an allowed method+path combination.
+type Permission struct {
+	Method     string
+	PathPrefix string
+}
+
+// KeyStore provides in-memory API key storage. In production, this should
+// be backed by the PostgreSQL store.
+type KeyStore struct {
+	mu   sync.RWMutex
+	keys map[string]*APIKey // keyed by hash
+}
+
+// NewKeyStore creates a new in-memory key store.
+func NewKeyStore() *KeyStore {
+	return &KeyStore{keys: make(map[string]*APIKey)}
+}
+
+// CreateKey generates a new API key with the given name and role.
+// Returns the raw key (shown only once) and the stored key metadata.
+func (s *KeyStore) CreateKey(_ context.Context, name string, role domain.Role, workspaceID, createdBy string, expiresAt time.Time) (string, *APIKey, error) {
+	if name == "" {
+		return "", nil, fmt.Errorf("auth: key name is required")
+	}
+	if !role.Valid() || role == "" {
+		return "", nil, fmt.Errorf("auth: invalid role %q", role)
+	}
+
+	rawKey, err := generateKey()
+	if err != nil {
+		return "", nil, fmt.Errorf("auth: generate key: %w", err)
+	}
+
+	hash := hashKey(rawKey)
+	now := time.Now().UTC()
+
+	key := &APIKey{
+		ID:          fmt.Sprintf("key_%s", hash[:16]),
+		Name:        name,
+		KeyHash:     hash,
+		KeyPrefix:   rawKey[:8] + "...",
+		Role:        role,
+		WorkspaceID: workspaceID,
+		CreatedBy:   createdBy,
+		CreatedAt:   now,
+		ExpiresAt:   expiresAt,
+	}
+
+	s.mu.Lock()
+	s.keys[hash] = key
+	s.mu.Unlock()
+
+	return rawKey, key, nil
+}
+
+// ValidateKey checks a raw API key and returns the associated key metadata.
+func (s *KeyStore) ValidateKey(_ context.Context, rawKey string) (*APIKey, error) {
+	hash := hashKey(rawKey)
+
+	s.mu.RLock()
+	key, ok := s.keys[hash]
+	s.mu.RUnlock()
+
+	if !ok {
+		return nil, fmt.Errorf("auth: invalid API key")
+	}
+	if key.Revoked {
+		return nil, fmt.Errorf("auth: API key has been revoked")
+	}
+	if !key.ExpiresAt.IsZero() && time.Now().After(key.ExpiresAt) {
+		return nil, fmt.Errorf("auth: API key has expired")
+	}
+
+	// Update last used (best-effort, no lock contention)
+	s.mu.Lock()
+	key.LastUsedAt = time.Now().UTC()
+	s.mu.Unlock()
+
+	return key, nil
+}
+
+// RevokeKey marks an API key as revoked.
+func (s *KeyStore) RevokeKey(_ context.Context, keyID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for _, key := range s.keys {
+		if key.ID == keyID {
+			key.Revoked = true
+			return nil
+		}
+	}
+	return fmt.Errorf("auth: key not found")
+}
+
+// ListKeys returns all API keys (without hashes).
+func (s *KeyStore) ListKeys(_ context.Context) []*APIKey {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	keys := make([]*APIKey, 0, len(s.keys))
+	for _, key := range s.keys {
+		keys = append(keys, key)
+	}
+	return keys
+}
+
+// CheckPermission verifies if a role has permission for the given method and path.
+func CheckPermission(role domain.Role, method, path string) bool {
+	perms, ok := RolePermissions[role]
+	if !ok {
+		return false
+	}
+	for _, perm := range perms {
+		if (perm.Method == "*" || perm.Method == method) && hasPrefix(path, perm.PathPrefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasPrefix(s, prefix string) bool {
+	return len(s) >= len(prefix) && s[:len(prefix)] == prefix
+}
+
+func generateKey() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return "wg_" + hex.EncodeToString(b), nil
+}
+
+func hashKey(rawKey string) string {
+	h := sha256.Sum256([]byte(rawKey))
+	return hex.EncodeToString(h[:])
+}
