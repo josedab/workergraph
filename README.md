@@ -117,6 +117,9 @@ make run
 ### CLI
 
 ```bash
+# Start the server
+./bin/workergraph serve --config workergraph.yaml --addr :8080
+
 # Query queues
 ./bin/workergraph query queues --status degraded
 # Example output:
@@ -137,6 +140,9 @@ make run
 #   ID         POOL      HOST                STATUS  OCCUPANCY  TECHNOLOGY
 #   worker-1   pool-1    worker-1.internal   busy    0.82       sidekiq
 #   worker-4   pool-2    worker-4.internal   busy    0.95       celery
+
+# List registered adapters
+./bin/workergraph adapter list --server http://localhost:8080
 
 # Start MCP server (stdio mode)
 ./bin/workergraph mcp
@@ -215,6 +221,8 @@ server:
 database:
   driver: memory               # Current OSS default store
   dsn: ""                      # Placeholder for persistent backends
+  # NOTE: The "postgres" driver is a stub — all operations return "not implemented".
+  # Use "memory" for all current deployments.
 
 adapters:
   sidekiq:
