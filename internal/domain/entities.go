@@ -105,6 +105,31 @@ type Incident struct {
 	FirstSeenAt time.Time        `json:"first_seen_at"`
 	ResolvedAt  time.Time        `json:"resolved_at"`
 	Findings    []Finding        `json:"findings"`
+	Fingerprint string           `json:"fingerprint,omitempty"`
+	ClusterID   string           `json:"cluster_id,omitempty"`
+}
+
+// IncidentCluster groups related incidents by fingerprint within a time window.
+type IncidentCluster struct {
+	ID          string           `json:"id"`
+	Fingerprint string           `json:"fingerprint"`
+	RootCause   string           `json:"root_cause"`
+	Severity    IncidentSeverity `json:"severity"`
+	Status      IncidentStatus   `json:"status"`
+	IncidentIDs []string         `json:"incident_ids"`
+	Count       int              `json:"count"`
+	FirstSeenAt time.Time        `json:"first_seen_at"`
+	LastSeenAt  time.Time        `json:"last_seen_at"`
+}
+
+// SuppressionRule tracks operator feedback for fingerprint-based suppression.
+type SuppressionRule struct {
+	ID          string    `json:"id"`
+	Fingerprint string    `json:"fingerprint"`
+	Action      string    `json:"action"`
+	CreatedBy   string    `json:"created_by"`
+	ExpiresAt   time.Time `json:"expires_at,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 // Finding represents a single piece of evidence within an Incident, including
@@ -164,6 +189,10 @@ type Deployment struct {
 	Environment string    `json:"environment"`
 	DeployedAt  time.Time `json:"deployed_at"`
 	Confidence  float64   `json:"confidence"`
+	Source      string    `json:"source,omitempty"`
+	Status      string    `json:"status,omitempty"`
+	Actor       string    `json:"actor,omitempty"`
+	Description string    `json:"description,omitempty"`
 }
 
 // Owner represents a team or individual responsible for a set of queues.
