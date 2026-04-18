@@ -12,6 +12,8 @@ import (
 	storepkg "github.com/workergraph/workergraph/internal/store"
 )
 
+// Normalizer transforms raw adapter Envelopes into canonical domain entities
+// (Queue, Job, Attempt, Worker) and upserts them into the corresponding stores.
 type Normalizer struct {
 	queues   storepkg.QueueStore
 	jobs     storepkg.JobStore
@@ -19,10 +21,13 @@ type Normalizer struct {
 	workers  storepkg.WorkerStore
 }
 
+// New creates a Normalizer backed by the given entity stores.
 func New(queues storepkg.QueueStore, jobs storepkg.JobStore, attempts storepkg.AttemptStore, workers storepkg.WorkerStore) *Normalizer {
 	return &Normalizer{queues: queues, jobs: jobs, attempts: attempts, workers: workers}
 }
 
+// Process routes an envelope to the correct entity processor based on
+// EntityType and upserts the resulting domain object into its store.
 func (n *Normalizer) Process(ctx context.Context, envelope domain.Envelope) error {
 	switch envelope.EntityType {
 	case "queue":
