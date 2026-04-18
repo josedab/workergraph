@@ -91,3 +91,11 @@ type AuditStore interface {
 type GraphStore interface {
 	QueryGraph(context.Context, domain.GraphQuery) (domain.GraphResponse, error)
 }
+
+// SLOStore provides persistence operations for SLO entities.
+type SLOStore interface {
+	UpsertSLO(context.Context, domain.SLO) error
+	GetSLO(context.Context, string) (domain.SLO, error)
+	ListSLOs(context.Context) ([]domain.SLO, error)
+	DeleteSLO(context.Context, string) error
+}
