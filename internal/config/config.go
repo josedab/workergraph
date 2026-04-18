@@ -13,10 +13,11 @@ import (
 // It is loaded from workergraph.yaml and then overridden by WG_* environment
 // variables via applyEnvOverrides.
 type Config struct {
-	Server   ServerConfig   `yaml:"server"`
-	Database DatabaseConfig `yaml:"database"`
-	Adapters AdaptersConfig `yaml:"adapters"`
-	Log      LogConfig      `yaml:"log"`
+	Server        ServerConfig        `yaml:"server"`
+	Database      DatabaseConfig      `yaml:"database"`
+	Adapters      AdaptersConfig      `yaml:"adapters"`
+	Notifications NotificationsConfig `yaml:"notifications"`
+	Log           LogConfig           `yaml:"log"`
 }
 
 // ServerConfig holds HTTP server settings including listen addresses, CORS
@@ -27,7 +28,13 @@ type ServerConfig struct {
 	CORSOrigins []string `yaml:"cors_origins"`
 	DevMode     bool     `yaml:"dev_mode"`
 	APIKey      string   `yaml:"api_key"`
-	RateLimit   int      `yaml:"rate_limit"` // requests per minute per IP, 0 = disabled
+	RateLimit   int      `yaml:"rate_limit"`
+	Auth        AuthConfig `yaml:"auth"`
+}
+
+// AuthConfig configures authentication and authorization.
+type AuthConfig struct {
+	Enabled bool `yaml:"enabled"`
 }
 
 // DatabaseConfig selects the persistence backend and its connection string.
@@ -38,9 +45,10 @@ type DatabaseConfig struct {
 
 // AdaptersConfig groups the configuration for all supported job-system adapters.
 type AdaptersConfig struct {
-	Sidekiq SidekiqAdapterConfig `yaml:"sidekiq"`
-	Celery  CeleryAdapterConfig  `yaml:"celery"`
-	BullMQ  BullMQAdapterConfig  `yaml:"bullmq"`
+	Sidekiq    SidekiqAdapterConfig    `yaml:"sidekiq"`
+	Celery     CeleryAdapterConfig     `yaml:"celery"`
+	BullMQ     BullMQAdapterConfig     `yaml:"bullmq"`
+	Kubernetes KubernetesAdapterConfig `yaml:"kubernetes"`
 }
 
 // LogConfig controls structured logging output level and format.
@@ -49,13 +57,52 @@ type LogConfig struct {
 	Format string `yaml:"format"`
 }
 
+// NotificationsConfig groups notification channel configurations.
+type NotificationsConfig struct {
+	Slack     SlackNotifyConfig     `yaml:"slack"`
+	PagerDuty PagerDutyNotifyConfig `yaml:"pagerduty"`
+	Webhook   WebhookNotifyConfig   `yaml:"webhook"`
+	Routing   []NotifyRoutingRule   `yaml:"routing"`
+}
+
+// SlackNotifyConfig configures Slack notifications.
+type SlackNotifyConfig struct {
+	Enabled    bool   `yaml:"enabled"`
+	WebhookURL string `yaml:"webhook_url"`
+	Channel    string `yaml:"channel"`
+	BotToken   string `yaml:"bot_token"`
+}
+
+// PagerDutyNotifyConfig configures PagerDuty notifications.
+type PagerDutyNotifyConfig struct {
+	Enabled    bool   `yaml:"enabled"`
+	RoutingKey string `yaml:"routing_key"`
+}
+
+// WebhookNotifyConfig configures generic webhook notifications.
+type WebhookNotifyConfig struct {
+	Enabled bool              `yaml:"enabled"`
+	URL     string            `yaml:"url"`
+	Headers map[string]string `yaml:"headers"`
+}
+
+// NotifyRoutingRule maps incident severity to notification channels.
+type NotifyRoutingRule struct {
+	Severity string   `yaml:"severity"`
+	Channels []string `yaml:"channels"`
+}
+
 // SidekiqAdapterConfig configures the Sidekiq Redis-based job queue adapter.
 type SidekiqAdapterConfig struct {
 	Enabled      bool   `yaml:"enabled"`
 	RedisAddr    string `yaml:"redis_addr"`
+	RedisPassword string `yaml:"redis_password"`
+	RedisDB      int    `yaml:"redis_db"`
+	RedisTLS     bool   `yaml:"redis_tls"`
 	Namespace    string `yaml:"namespace"`
 	PollInterval string `yaml:"poll_interval"`
 	WorkspaceID  string `yaml:"workspace_id"`
+	DemoMode     bool   `yaml:"demo_mode"`
 }
 
 // CeleryAdapterConfig configures the Celery distributed task queue adapter.
@@ -76,6 +123,17 @@ type BullMQAdapterConfig struct {
 	WorkspaceID  string `yaml:"workspace_id"`
 }
 
+// KubernetesAdapterConfig configures the Kubernetes Job adapter.
+type KubernetesAdapterConfig struct {
+	Enabled      bool   `yaml:"enabled"`
+	APIServer    string `yaml:"api_server"`
+	BearerToken  string `yaml:"bearer_token"`
+	Namespace    string `yaml:"namespace"`
+	PollInterval string `yaml:"poll_interval"`
+	WorkspaceID  string `yaml:"workspace_id"`
+	Insecure     bool   `yaml:"insecure"`
+}
+
 func Default() *Config {
 	return &Config{
 		Server: ServerConfig{
@@ -94,6 +152,7 @@ func Default() *Config {
 				Namespace:    "default",
 				PollInterval: "15s",
 				WorkspaceID:  "demo-sidekiq",
+				DemoMode:     true,
 			},
 			Celery: CeleryAdapterConfig{
 				Enabled:       true,
