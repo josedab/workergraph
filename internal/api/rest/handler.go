@@ -19,6 +19,7 @@ import (
 	"github.com/workergraph/workergraph/internal/adapter"
 	"github.com/workergraph/workergraph/internal/bus"
 	"github.com/workergraph/workergraph/internal/domain"
+	"github.com/workergraph/workergraph/internal/metrics"
 	"github.com/workergraph/workergraph/internal/store"
 )
 
@@ -39,6 +40,7 @@ type Handler struct {
 	graph        store.GraphStore
 	adapters     *adapter.Registry
 	bus          *bus.EventBus
+	metrics      *metrics.MetricsStore
 }
 
 type remediationActionRequest struct {
@@ -68,8 +70,9 @@ func NewHandler(
 	graph store.GraphStore,
 	adapters *adapter.Registry,
 	bus *bus.EventBus,
+	metricsStore *metrics.MetricsStore,
 ) *Handler {
-	return &Handler{queues: queues, jobs: jobs, attempts: attempts, workers: workers, pools: pools, incidents: incidents, policies: policies, remediations: remediations, deployments: deployments, owners: owners, audit: audit, graph: graph, adapters: adapters, bus: bus}
+	return &Handler{queues: queues, jobs: jobs, attempts: attempts, workers: workers, pools: pools, incidents: incidents, policies: policies, remediations: remediations, deployments: deployments, owners: owners, audit: audit, graph: graph, adapters: adapters, bus: bus, metrics: metricsStore}
 }
 
 // ListQueues handles GET /v1/queues. It returns queues filtered by environment,
@@ -447,6 +450,43 @@ func (h *Handler) droppedEvents() int64 {
 // status of all registered adapters.
 func (h *Handler) GetAdaptersHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"data": h.adapterHealth(r)})
+}
+
+// QueueMetrics handles GET /v1/queues/{queue_id}/metrics. It returns
+// historical time-series data for the queue with configurable range and resolution.
+func (h *Handler) QueueMetrics(w http.ResponseWriter, r *http.Request) {
+	queueID := chi.URLParam(r, "queue_id")
+	if queueID == "" {
+		writeError(w, http.StatusBadRequest, "queue_id is required")
+		return
+	}
+	if h.metrics == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"data": []interface{}{}})
+		return
+	}
+
+	rangeStr := r.URL.Query().Get("range")
+	resolutionStr := r.URL.Query().Get("resolution")
+
+	duration := 24 * time.Hour
+	if rangeStr != "" {
+		if d, err := time.ParseDuration(rangeStr); err == nil && d > 0 {
+			duration = d
+		}
+	}
+
+	resolution := 5 * time.Minute
+	if resolutionStr != "" {
+		if d, err := time.ParseDuration(resolutionStr); err == nil && d > 0 {
+			resolution = d
+		}
+	}
+
+	end := time.Now().UTC()
+	start := end.Add(-duration)
+
+	data := h.metrics.Query(queueID, start, end, resolution)
+	writeJSON(w, http.StatusOK, map[string]any{"data": data})
 }
 
 func writeJSON(w http.ResponseWriter, status int, data any) {

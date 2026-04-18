@@ -15,16 +15,21 @@ import (
 	"github.com/workergraph/workergraph/internal/adapter"
 	bullmqadapter "github.com/workergraph/workergraph/internal/adapter/bullmq"
 	celeryadapter "github.com/workergraph/workergraph/internal/adapter/celery"
+	k8sadapter "github.com/workergraph/workergraph/internal/adapter/kubernetes"
 	sidekiqadapter "github.com/workergraph/workergraph/internal/adapter/sidekiq"
 	graphqlapi "github.com/workergraph/workergraph/internal/api/graphql"
 	mcp "github.com/workergraph/workergraph/internal/api/mcp"
 	rest "github.com/workergraph/workergraph/internal/api/rest"
+	"github.com/workergraph/workergraph/internal/auth"
 	"github.com/workergraph/workergraph/internal/bus"
 	"github.com/workergraph/workergraph/internal/config"
 	"github.com/workergraph/workergraph/internal/detect"
 	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
+	"github.com/workergraph/workergraph/internal/metrics"
 	"github.com/workergraph/workergraph/internal/normalize"
+	"github.com/workergraph/workergraph/internal/store"
 	"github.com/workergraph/workergraph/internal/store/memory"
+	pgstore "github.com/workergraph/workergraph/internal/store/postgres"
 )
 
 type registeredAdapter struct {
@@ -48,26 +53,65 @@ func Run(cfg *config.Config) error {
 	logger := newLogger(cfg.Log)
 	slog.SetDefault(logger)
 
-	if strings.EqualFold(cfg.Database.Driver, "postgres") {
-		logger.Warn("database.driver is set to 'postgres' but the PostgreSQL store is not yet implemented; falling back to in-memory store. Data will not be persisted across restarts.")
+	if strings.EqualFold(cfg.Database.Driver, "postgres") && cfg.Database.DSN == "" {
+		logger.Warn("database.driver is set to 'postgres' but no DSN provided; falling back to in-memory store")
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	store := memory.NewStore()
-	queues := store.Queues()
-	jobs := store.Jobs()
-	attempts := store.Attempts()
-	workers := store.Workers()
-	pools := store.WorkerPools()
-	incidents := store.Incidents()
-	policies := store.Policies()
-	remediations := store.Remediations()
-	deployments := store.Deployments()
-	owners := store.Owners()
-	audit := store.Audit()
-	graph := store.Graph()
+	var (
+		queues       store.QueueStore
+		jobs         store.JobStore
+		attempts     store.AttemptStore
+		workers      store.WorkerStore
+		pools        store.WorkerPoolStore
+		incidents    store.IncidentStore
+		policies     store.PolicyStore
+		remediations store.RemediationStore
+		deployments  store.DeploymentStore
+		owners       store.OwnerStore
+		audit        store.AuditStore
+		graph        store.GraphStore
+	)
+
+	if strings.EqualFold(cfg.Database.Driver, "postgres") && cfg.Database.DSN != "" {
+		pgStore, err := pgstore.NewStore(cfg.Database.DSN)
+		if err != nil {
+			return fmt.Errorf("postgres: connect: %w", err)
+		}
+		defer pgStore.Close()
+		if err := pgStore.Migrate(ctx); err != nil {
+			return fmt.Errorf("postgres: migrate: %w", err)
+		}
+		logger.Info("using PostgreSQL store", "dsn", maskDSN(cfg.Database.DSN))
+		queues = pgStore.Queues()
+		jobs = pgStore.Jobs()
+		attempts = pgStore.Attempts()
+		workers = pgStore.Workers()
+		pools = pgStore.WorkerPools()
+		incidents = pgStore.Incidents()
+		policies = pgStore.Policies()
+		remediations = pgStore.Remediations()
+		deployments = pgStore.Deployments()
+		owners = pgStore.Owners()
+		audit = pgStore.Audit()
+		graph = pgStore.Graph()
+	} else {
+		memStore := memory.NewStore()
+		queues = memStore.Queues()
+		jobs = memStore.Jobs()
+		attempts = memStore.Attempts()
+		workers = memStore.Workers()
+		pools = memStore.WorkerPools()
+		incidents = memStore.Incidents()
+		policies = memStore.Policies()
+		remediations = memStore.Remediations()
+		deployments = memStore.Deployments()
+		owners = memStore.Owners()
+		audit = memStore.Audit()
+		graph = memStore.Graph()
+	}
 
 	registry := adapter.NewRegistry()
 	eventBus := bus.New(256)
@@ -109,13 +153,26 @@ func Run(cfg *config.Config) error {
 		}
 	}()
 
-	restHandler := rest.NewHandler(queues, jobs, attempts, workers, pools, incidents, policies, remediations, deployments, owners, audit, graph, registry, eventBus)
+	metricsStore := metrics.NewMetricsStore(30 * 24 * time.Hour)
+	metricsRecorder := metrics.NewRecorder(queues, workers, metricsStore)
+	go func() {
+		if err := metricsRecorder.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+			logger.Error("metrics recorder stopped", "error", err)
+		}
+	}()
+
+	keyStore := auth.NewKeyStore()
+
+	restHandler := rest.NewHandler(queues, jobs, attempts, workers, pools, incidents, policies, remediations, deployments, owners, audit, graph, registry, eventBus, metricsStore)
 	restRouter := rest.NewRouter(restHandler, rest.RouterConfig{
 		CORSOrigins: cfg.Server.CORSOrigins,
 		APIKey:      cfg.Server.APIKey,
 		RateLimit:   cfg.Server.RateLimit,
+		KeyStore:    keyStore,
+		AuthEnabled: cfg.Server.Auth.Enabled,
 	})
 	graphqlServer := graphqlapi.NewServer(queues, jobs, attempts, workers, pools, incidents, policies, owners, graphqlapi.WithDevMode(cfg.Server.DevMode))
+	graphqlSubs := graphqlapi.NewSubscriptionHandler(eventBus)
 	mcpServer := mcp.NewServer(queues, jobs, attempts, workers, incidents, policies, owners)
 
 	// Wrap GraphQL and MCP handlers with the same security middleware
@@ -126,6 +183,7 @@ func Run(cfg *config.Config) error {
 
 	mux := http.NewServeMux()
 	mux.Handle("/graphql", wrappedGraphQL)
+	mux.Handle("/graphql/stream", applyMiddleware(graphqlSubs, sharedMiddleware))
 	mux.Handle("/mcp", wrappedMCP)
 	mux.Handle("/", restRouter)
 
@@ -163,7 +221,7 @@ func buildAdapters(cfg *config.Config, registry *adapter.Registry) ([]registered
 		if err != nil {
 			return nil, fmt.Errorf("sidekiq poll interval: %w", err)
 		}
-		candidate := sidekiqadapter.New(sidekiqadapter.Config{RedisAddr: cfg.Adapters.Sidekiq.RedisAddr, Namespace: cfg.Adapters.Sidekiq.Namespace, PollInterval: interval, WorkspaceID: cfg.Adapters.Sidekiq.WorkspaceID})
+		candidate := sidekiqadapter.New(sidekiqadapter.Config{RedisAddr: cfg.Adapters.Sidekiq.RedisAddr, RedisPassword: cfg.Adapters.Sidekiq.RedisPassword, RedisDB: cfg.Adapters.Sidekiq.RedisDB, RedisTLS: cfg.Adapters.Sidekiq.RedisTLS, Namespace: cfg.Adapters.Sidekiq.Namespace, PollInterval: interval, WorkspaceID: cfg.Adapters.Sidekiq.WorkspaceID, DemoMode: cfg.Adapters.Sidekiq.DemoMode})
 		if err := registry.Register(candidate); err != nil {
 			return nil, err
 		}
@@ -186,6 +244,24 @@ func buildAdapters(cfg *config.Config, registry *adapter.Registry) ([]registered
 			return nil, fmt.Errorf("bullmq poll interval: %w", err)
 		}
 		candidate := bullmqadapter.New(bullmqadapter.Config{RedisAddr: cfg.Adapters.BullMQ.RedisAddr, QueuePrefix: cfg.Adapters.BullMQ.QueuePrefix, PollInterval: interval, WorkspaceID: cfg.Adapters.BullMQ.WorkspaceID})
+		if err := registry.Register(candidate); err != nil {
+			return nil, err
+		}
+		registered = append(registered, registeredAdapter{adapter: candidate, interval: interval})
+	}
+	if cfg.Adapters.Kubernetes.Enabled {
+		interval, err := parseInterval(cfg.Adapters.Kubernetes.PollInterval)
+		if err != nil {
+			return nil, fmt.Errorf("kubernetes poll interval: %w", err)
+		}
+		candidate := k8sadapter.New(k8sadapter.Config{
+			APIServer:    cfg.Adapters.Kubernetes.APIServer,
+			BearerToken:  cfg.Adapters.Kubernetes.BearerToken,
+			Namespace:    cfg.Adapters.Kubernetes.Namespace,
+			PollInterval: interval,
+			WorkspaceID:  cfg.Adapters.Kubernetes.WorkspaceID,
+			Insecure:     cfg.Adapters.Kubernetes.Insecure,
+		})
 		if err := registry.Register(candidate); err != nil {
 			return nil, err
 		}
@@ -283,4 +359,11 @@ func parseLevel(raw string) slog.Level {
 	default:
 		return slog.LevelInfo
 	}
+}
+
+func maskDSN(dsn string) string {
+	if idx := strings.Index(dsn, "@"); idx > 0 {
+		return "***@" + dsn[idx+1:]
+	}
+	return "***"
 }

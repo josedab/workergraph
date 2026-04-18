@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/workergraph/workergraph/internal/auth"
 	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
 )
 
@@ -12,7 +13,9 @@ import (
 type RouterConfig struct {
 	CORSOrigins []string
 	APIKey      string
-	RateLimit   int // requests per minute per IP, 0 = disabled
+	RateLimit   int
+	KeyStore    *auth.KeyStore
+	AuthEnabled bool
 }
 
 // NewRouter constructs a chi router with the standard middleware stack
@@ -29,12 +32,16 @@ func NewRouter(h *Handler, cfg RouterConfig) http.Handler {
 	if cfg.APIKey != "" {
 		r.Use(apimiddleware.APIKeyAuth(cfg.APIKey, "/health"))
 	}
+	if cfg.AuthEnabled && cfg.KeyStore != nil {
+		r.Use(apimiddleware.RBACAuth(cfg.KeyStore, "/health", "/metrics"))
+	}
 	if cfg.RateLimit > 0 {
 		r.Use(apimiddleware.RateLimiter(cfg.RateLimit))
 	}
 
 	r.Get("/v1/queues", h.ListQueues)
 	r.Get("/v1/queues/{queue_id}", h.GetQueue)
+	r.Get("/v1/queues/{queue_id}/metrics", h.QueueMetrics)
 	r.Get("/v1/jobs/{job_id}", h.GetJob)
 	r.Get("/v1/workers", h.ListWorkers)
 	r.Get("/v1/incidents", h.ListIncidents)
@@ -47,6 +54,18 @@ func NewRouter(h *Handler, cfg RouterConfig) http.Handler {
 	r.Get("/health", h.HealthCheck)
 	r.Get("/metrics", h.Metrics)
 	r.Get("/v1/adapters/health", h.GetAdaptersHealth)
+
+	// API key management routes
+	if cfg.KeyStore != nil {
+		keyHandler := NewAPIKeyHandler(cfg.KeyStore)
+		r.Post("/v1/api-keys", keyHandler.CreateKey)
+		r.Get("/v1/api-keys", keyHandler.ListKeys)
+		r.Delete("/v1/api-keys/{key_id}", keyHandler.RevokeKey)
+	}
+
+	// SSE streaming endpoint
+	sseHandler := NewSSEHandler(h.bus)
+	r.Get("/v1/stream", sseHandler.ServeHTTP)
 
 	return r
 }

@@ -20,7 +20,7 @@ func TestServerHealthEndpoint(t *testing.T) {
 		store.Queues(), store.Jobs(), store.Attempts(), store.Workers(),
 		store.WorkerPools(), store.Incidents(), store.Policies(),
 		store.Remediations(), store.Deployments(), store.Owners(),
-		store.Audit(), store.Graph(), adapter.NewRegistry(), eventBus,
+		store.Audit(), store.Graph(), adapter.NewRegistry(), eventBus, nil,
 	)
 	router := rest.NewRouter(handler, rest.RouterConfig{CORSOrigins: []string{"*"}})
 
@@ -49,7 +49,7 @@ func TestServerMetricsEndpoint(t *testing.T) {
 		store.Queues(), store.Jobs(), store.Attempts(), store.Workers(),
 		store.WorkerPools(), store.Incidents(), store.Policies(),
 		store.Remediations(), store.Deployments(), store.Owners(),
-		store.Audit(), store.Graph(), adapter.NewRegistry(), eventBus,
+		store.Audit(), store.Graph(), adapter.NewRegistry(), eventBus, nil,
 	)
 	router := rest.NewRouter(handler, rest.RouterConfig{CORSOrigins: []string{"*"}})
 
