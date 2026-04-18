@@ -1,5 +1,10 @@
 replicaCount: 1
 
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
 server:
   image:
     repository: workergraph/workergraph-server
@@ -18,9 +23,24 @@ server:
   config:
     httpAddr: ":8080"
     databaseDriver: memory
+    databaseDSN: ""
     logLevel: info
+    logFormat: text
+    apiKey: ""
+    rateLimit: 0
     corsOrigins:
       - "http://localhost:3000"
+    auth:
+      enabled: false
+    adapters:
+      sidekiq:
+        enabled: false
+      celery:
+        enabled: false
+      bullmq:
+        enabled: false
+      kubernetes:
+        enabled: false
 
 dashboard:
   enabled: true
@@ -45,6 +65,17 @@ postgres:
     repository: postgres
     tag: "16-alpine"
   storage: 10Gi
+  storageClass: ""
+  user: workergraph
+  password: ""
+  database: workergraph
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 256Mi
 
 ingress:
   enabled: false

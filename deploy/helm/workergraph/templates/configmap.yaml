@@ -13,12 +13,29 @@ data:
     server:
       http_addr: {{ .Values.server.config.httpAddr | quote }}
       cors_origins: {{ toJson .Values.server.config.corsOrigins }}
+      {{- if .Values.server.config.apiKey }}
+      api_key: {{ .Values.server.config.apiKey | quote }}
+      {{- end }}
+      {{- if gt (int .Values.server.config.rateLimit) 0 }}
+      rate_limit: {{ .Values.server.config.rateLimit }}
+      {{- end }}
+      auth:
+        enabled: {{ .Values.server.config.auth.enabled }}
 
     database:
+      {{- if .Values.postgres.enabled }}
+      driver: "postgres"
+      dsn: "postgres://{{ .Values.postgres.user }}:{{ .Values.postgres.password | default "workergraph" }}@{{ .Release.Name }}-workergraph-postgres:5432/{{ .Values.postgres.database }}?sslmode=disable"
+      {{- else }}
       driver: {{ .Values.server.config.databaseDriver | quote }}
+      {{- if .Values.server.config.databaseDSN }}
+      dsn: {{ .Values.server.config.databaseDSN | quote }}
+      {{- end }}
+      {{- end }}
 
-    adapters: {}
+    adapters:
+      {{- toYaml .Values.server.config.adapters | nindent 6 }}
 
     log:
       level: {{ .Values.server.config.logLevel | quote }}
-      format: "text"
+      format: {{ .Values.server.config.logFormat | default "text" | quote }}
