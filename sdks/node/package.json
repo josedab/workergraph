@@ -1,0 +1,21 @@
+{
+  "name": "@workergraph/sdk",
+  "version": "1.0.0",
+  "description": "WorkerGraph Node.js SDK - Observability for distributed worker pools",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist/"],
+  "scripts": {
+    "build": "tsc",
+    "test": "node --test src/**/*.test.ts"
+  },
+  "keywords": ["workergraph", "observability", "worker-pools", "monitoring"],
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/workergraph/workergraph"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0"
+  }
+}
