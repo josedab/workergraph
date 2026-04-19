@@ -23,6 +23,7 @@ type Store struct {
 	owners       map[string]domain.Owner
 	audit        []domain.AuditEntry
 	slos         map[string]domain.SLO
+	maintenanceWindows map[string]domain.MaintenanceWindow
 }
 
 var (
@@ -54,6 +55,7 @@ func NewStore() *Store {
 		owners:       make(map[string]domain.Owner),
 		audit:        make([]domain.AuditEntry, 0),
 		slos:         make(map[string]domain.SLO),
+		maintenanceWindows: make(map[string]domain.MaintenanceWindow),
 	}
 }
 

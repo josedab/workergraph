@@ -206,6 +206,49 @@ type Owner struct {
 	RunbookURL        string `json:"runbook_url"`
 }
 
+// MaintenanceWindow defines a scheduled maintenance period during which
+// alerts and incident creation are suppressed for specified queues.
+type MaintenanceWindow struct {
+	ID             string    `json:"id"`
+	WorkspaceID    string    `json:"workspace_id"`
+	Title          string    `json:"title"`
+	Description    string    `json:"description"`
+	StartTime      time.Time `json:"start_time"`
+	EndTime        time.Time `json:"end_time"`
+	QueueIDs       []string  `json:"queue_ids"`
+	Environments   []string  `json:"environments"`
+	Recurrence     string    `json:"recurrence"`
+	SuppressAlerts bool      `json:"suppress_alerts"`
+	ScaleDownPct   int       `json:"scale_down_pct"`
+	CreatedBy      string    `json:"created_by"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+// IsActive returns true if the maintenance window is currently active.
+func (mw MaintenanceWindow) IsActive(now time.Time) bool {
+	return !now.Before(mw.StartTime) && now.Before(mw.EndTime)
+}
+
+// CoversQueue returns true if the window applies to the given queue and environment.
+func (mw MaintenanceWindow) CoversQueue(queueID, environment string) bool {
+	queueMatch := len(mw.QueueIDs) == 0
+	for _, id := range mw.QueueIDs {
+		if id == queueID {
+			queueMatch = true
+			break
+		}
+	}
+	envMatch := len(mw.Environments) == 0
+	for _, env := range mw.Environments {
+		if env == environment {
+			envMatch = true
+			break
+		}
+	}
+	return queueMatch && envMatch
+}
+
 // AuditEntry records an action taken within WorkerGraph, such as creating or
 // approving a remediation plan, for compliance and operational traceability.
 type AuditEntry struct {

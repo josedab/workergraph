@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/workergraph/workergraph/internal/domain"
 )
@@ -85,6 +86,15 @@ type OwnerStore interface {
 type AuditStore interface {
 	AppendAuditEntry(context.Context, domain.AuditEntry) error
 	ListAuditEntries(context.Context) ([]domain.AuditEntry, error)
+}
+
+// MaintenanceWindowStore provides persistence for MaintenanceWindow entities.
+type MaintenanceWindowStore interface {
+	UpsertMaintenanceWindow(context.Context, domain.MaintenanceWindow) error
+	GetMaintenanceWindow(context.Context, string) (domain.MaintenanceWindow, error)
+	ListMaintenanceWindows(context.Context) ([]domain.MaintenanceWindow, error)
+	DeleteMaintenanceWindow(context.Context, string) error
+	ListActiveWindows(ctx context.Context, now time.Time) ([]domain.MaintenanceWindow, error)
 }
 
 // GraphStore provides graph-oriented query capabilities across the entity model.
