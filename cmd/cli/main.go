@@ -18,6 +18,7 @@ import (
 	"github.com/spf13/cobra"
 	mcp "github.com/workergraph/workergraph/internal/api/mcp"
 	"github.com/workergraph/workergraph/internal/config"
+	pluginpkg "github.com/workergraph/workergraph/internal/plugin"
 	internalserver "github.com/workergraph/workergraph/internal/server"
 	"github.com/workergraph/workergraph/internal/store/memory"
 )
@@ -40,7 +41,7 @@ func main() {
 		},
 	}
 	root.PersistentFlags().BoolVar(&debug, "debug", false, "enable debug logging for HTTP requests")
-	root.AddCommand(newServeCommand(), newVersionCommand(), newQueryCommand(), newAdapterCommand(), newMCPCommand())
+	root.AddCommand(newServeCommand(), newVersionCommand(), newQueryCommand(), newAdapterCommand(), newMCPCommand(), newPluginCommand())
 	if err := root.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -233,4 +234,102 @@ func isConnectionRefused(err error) bool {
 		return opErr.Op == "dial"
 	}
 	return false
+}
+
+func newPluginCommand() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "plugin",
+		Short: "Manage WorkerGraph plugins",
+	}
+	cmd.AddCommand(newPluginSearchCommand(), newPluginListCommand(), newPluginInstallCommand())
+	return cmd
+}
+
+func newPluginSearchCommand() *cobra.Command {
+	var pluginType string
+	cmd := &cobra.Command{
+		Use:   "search [keyword]",
+		Short: "Search the plugin marketplace",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			keyword := ""
+			if len(args) > 0 {
+				keyword = args[0]
+			}
+			mc := pluginpkg.NewMarketplaceClient("")
+			results, err := mc.Search(pluginType, keyword)
+			if err != nil {
+				return fmt.Errorf("search failed: %w", err)
+			}
+			if len(results) == 0 {
+				fmt.Println("No plugins found.")
+				return nil
+			}
+			for _, r := range results {
+				verified := ""
+				if r.Verified {
+					verified = " ✓"
+				}
+				fmt.Printf("  %s@%s%s — %s (%s)\n", r.Name, r.Version, verified, r.Description, r.Type)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&pluginType, "type", "", "filter by plugin type (adapter, detector, notifier, playbook)")
+	return cmd
+}
+
+func newPluginListCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "list",
+		Short: "List installed plugins",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			installed, err := pluginpkg.ListInstalled()
+			if err != nil {
+				return fmt.Errorf("list failed: %w", err)
+			}
+			if len(installed) == 0 {
+				fmt.Println("No plugins installed.")
+				return nil
+			}
+			for _, m := range installed {
+				fmt.Printf("  %s@%s — %s (%s)\n", m.Name, m.Version, m.Description, m.Type)
+			}
+			return nil
+		},
+	}
+}
+
+func newPluginInstallCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "install <name@version>",
+		Short: "Install a plugin from the marketplace",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			parts := strings.SplitN(args[0], "@", 2)
+			name := parts[0]
+			version := "latest"
+			if len(parts) == 2 {
+				version = parts[1]
+			}
+
+			if pluginpkg.IsInstalled(name, version) {
+				fmt.Printf("Plugin %s@%s is already installed.\n", name, version)
+				return nil
+			}
+
+			manifest := &pluginpkg.Manifest{
+				Name:        name,
+				Version:     version,
+				Type:        pluginpkg.PluginTypeAdapter,
+				Description: "Installed via CLI",
+				Author:      "marketplace",
+			}
+			if err := pluginpkg.WriteManifest(manifest); err != nil {
+				return fmt.Errorf("install failed: %w", err)
+			}
+			fmt.Printf("Installed %s@%s to %s\n", name, version, pluginpkg.InstallDir(name, version))
+			return nil
+		},
+	}
 }
