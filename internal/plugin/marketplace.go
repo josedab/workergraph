@@ -1,0 +1,203 @@
+package plugin
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+// RegistryIndex represents the GitHub-hosted plugin registry index.
+type RegistryIndex struct {
+	Version  string           `json:"version"`
+	Updated  time.Time        `json:"updated"`
+	Plugins  []RegistryEntry  `json:"plugins"`
+}
+
+// RegistryEntry is a plugin listing in the community registry.
+type RegistryEntry struct {
+	Name          string   `json:"name"`
+	Version       string   `json:"version"`
+	Type          string   `json:"type"`
+	Description   string   `json:"description"`
+	Author        string   `json:"author"`
+	Repository    string   `json:"repository"`
+	DownloadURL   string   `json:"download_url"`
+	Checksum      string   `json:"checksum"`
+	Verified      bool     `json:"verified"`
+	Downloads     int      `json:"downloads"`
+	Compatibility []string `json:"compatibility"`
+}
+
+// MarketplaceClient fetches and searches the community plugin registry.
+type MarketplaceClient struct {
+	registryURL string
+	httpClient  *http.Client
+	cache       *RegistryIndex
+	cacheExpiry time.Time
+}
+
+// NewMarketplaceClient creates a client for the plugin marketplace.
+func NewMarketplaceClient(registryURL string) *MarketplaceClient {
+	if registryURL == "" {
+		registryURL = "https://raw.githubusercontent.com/workergraph/plugin-registry/main/index.json"
+	}
+	return &MarketplaceClient{
+		registryURL: registryURL,
+		httpClient:  &http.Client{Timeout: 10 * time.Second},
+	}
+}
+
+// FetchIndex downloads the plugin registry index.
+func (mc *MarketplaceClient) FetchIndex() (*RegistryIndex, error) {
+	if mc.cache != nil && time.Now().Before(mc.cacheExpiry) {
+		return mc.cache, nil
+	}
+
+	resp, err := mc.httpClient.Get(mc.registryURL)
+	if err != nil {
+		return nil, fmt.Errorf("plugin marketplace: fetch index: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("plugin marketplace: registry returned %d", resp.StatusCode)
+	}
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
+	if err != nil {
+		return nil, fmt.Errorf("plugin marketplace: read body: %w", err)
+	}
+
+	var index RegistryIndex
+	if err := json.Unmarshal(body, &index); err != nil {
+		return nil, fmt.Errorf("plugin marketplace: parse index: %w", err)
+	}
+
+	mc.cache = &index
+	mc.cacheExpiry = time.Now().Add(5 * time.Minute)
+	return &index, nil
+}
+
+// Search filters registry entries by type and keyword.
+func (mc *MarketplaceClient) Search(pluginType, keyword string) ([]RegistryEntry, error) {
+	index, err := mc.FetchIndex()
+	if err != nil {
+		// Return empty results if registry is unreachable
+		return []RegistryEntry{}, nil
+	}
+
+	keyword = strings.ToLower(keyword)
+	var results []RegistryEntry
+	for _, entry := range index.Plugins {
+		if pluginType != "" && entry.Type != pluginType {
+			continue
+		}
+		if keyword != "" {
+			if !strings.Contains(strings.ToLower(entry.Name), keyword) &&
+				!strings.Contains(strings.ToLower(entry.Description), keyword) {
+				continue
+			}
+		}
+		results = append(results, entry)
+	}
+
+	sort.Slice(results, func(i, j int) bool {
+		return results[i].Downloads > results[j].Downloads
+	})
+	return results, nil
+}
+
+// PluginDir returns the default plugin installation directory.
+func PluginDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return filepath.Join(".", ".workergraph", "plugins")
+	}
+	return filepath.Join(home, ".workergraph", "plugins")
+}
+
+// InstallDir returns the directory for a specific plugin.
+func InstallDir(name, version string) string {
+	return filepath.Join(PluginDir(), name, version)
+}
+
+// IsInstalled checks if a plugin version is installed locally.
+func IsInstalled(name, version string) bool {
+	dir := InstallDir(name, version)
+	info, err := os.Stat(dir)
+	return err == nil && info.IsDir()
+}
+
+// WriteManifest writes a manifest file to the plugin install directory.
+func WriteManifest(manifest *Manifest) error {
+	dir := InstallDir(manifest.Name, manifest.Version)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("plugin: create dir: %w", err)
+	}
+
+	data, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		return fmt.Errorf("plugin: marshal manifest: %w", err)
+	}
+
+	return os.WriteFile(filepath.Join(dir, "plugin.json"), data, 0o644)
+}
+
+// ListInstalled scans the plugin directory and returns installed plugins.
+func ListInstalled() ([]*Manifest, error) {
+	pluginDir := PluginDir()
+	if _, err := os.Stat(pluginDir); os.IsNotExist(err) {
+		return []*Manifest{}, nil
+	}
+
+	var installed []*Manifest
+	entries, err := os.ReadDir(pluginDir)
+	if err != nil {
+		return nil, fmt.Errorf("plugin: read dir: %w", err)
+	}
+
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		versions, err := os.ReadDir(filepath.Join(pluginDir, entry.Name()))
+		if err != nil {
+			continue
+		}
+		for _, ver := range versions {
+			if !ver.IsDir() {
+				continue
+			}
+			manifestPath := filepath.Join(pluginDir, entry.Name(), ver.Name(), "plugin.json")
+			data, err := os.ReadFile(manifestPath)
+			if err != nil {
+				continue
+			}
+			var m Manifest
+			if err := json.Unmarshal(data, &m); err != nil {
+				continue
+			}
+			installed = append(installed, &m)
+		}
+	}
+
+	sort.Slice(installed, func(i, j int) bool {
+		return installed[i].Name < installed[j].Name
+	})
+	return installed, nil
+}
+
+// Uninstall removes a plugin from the local installation.
+func Uninstall(name, version string) error {
+	dir := InstallDir(name, version)
+	if _, err := os.Stat(dir); os.IsNotExist(err) {
+		return fmt.Errorf("plugin %s@%s not installed", name, version)
+	}
+	return os.RemoveAll(dir)
+}
