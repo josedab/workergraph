@@ -30,8 +30,10 @@ import (
 	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
 	"github.com/workergraph/workergraph/internal/metrics"
 	"github.com/workergraph/workergraph/internal/normalize"
+	"github.com/workergraph/workergraph/internal/slo"
 	"github.com/workergraph/workergraph/internal/store"
 	"github.com/workergraph/workergraph/internal/store/memory"
+	"github.com/workergraph/workergraph/internal/store/replay"
 	pgstore "github.com/workergraph/workergraph/internal/store/postgres"
 )
 
@@ -76,6 +78,7 @@ func Run(cfg *config.Config) error {
 		owners       store.OwnerStore
 		audit        store.AuditStore
 		graph        store.GraphStore
+		slos         store.SLOStore
 	)
 
 	if strings.EqualFold(cfg.Database.Driver, "postgres") && cfg.Database.DSN != "" {
@@ -100,6 +103,7 @@ func Run(cfg *config.Config) error {
 		owners = pgStore.Owners()
 		audit = pgStore.Audit()
 		graph = pgStore.Graph()
+		slos = nil // PostgreSQL SLO store not yet implemented
 	} else {
 		memStore := memory.NewStore()
 		queues = memStore.Queues()
@@ -114,10 +118,12 @@ func Run(cfg *config.Config) error {
 		owners = memStore.Owners()
 		audit = memStore.Audit()
 		graph = memStore.Graph()
+		slos = memStore.SLOs()
 	}
 
 	registry := adapter.NewRegistry()
 	eventBus := bus.New(256)
+	eventLog := replay.NewEventLog(7 * 24 * time.Hour)
 	normalizer := normalize.New(queues, jobs, attempts, workers)
 	subscription := eventBus.Subscribe()
 	go func() {
@@ -129,6 +135,7 @@ func Run(cfg *config.Config) error {
 				if !ok {
 					return
 				}
+				_ = eventLog.Append(envelope)
 				if err := normalizer.Process(ctx, envelope); err != nil && !errors.Is(err, context.Canceled) {
 					logger.Error("failed to normalize envelope", "event_id", envelope.EventID, "event_type", envelope.EventType, "error", err)
 				}
@@ -164,9 +171,18 @@ func Run(cfg *config.Config) error {
 		}
 	}()
 
+	if slos != nil {
+		sloComputer := slo.NewComputer(slos, queues)
+		go func() {
+			if err := sloComputer.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+				logger.Error("SLO computer stopped", "error", err)
+			}
+		}()
+	}
+
 	keyStore := auth.NewKeyStore()
 
-	restHandler := rest.NewHandler(queues, jobs, attempts, workers, pools, incidents, policies, remediations, deployments, owners, audit, graph, registry, eventBus, metricsStore)
+	restHandler := rest.NewHandler(queues, jobs, attempts, workers, pools, incidents, policies, remediations, deployments, owners, audit, graph, registry, eventBus, metricsStore, slos, eventLog)
 	restRouter := rest.NewRouter(restHandler, rest.RouterConfig{
 		CORSOrigins: cfg.Server.CORSOrigins,
 		APIKey:      cfg.Server.APIKey,

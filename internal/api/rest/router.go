@@ -48,6 +48,38 @@ func NewRouter(h *Handler, cfg RouterConfig) http.Handler {
 	r.Get("/v1/incidents", h.ListIncidents)
 	r.Get("/v1/incidents/{incident_id}", h.GetIncident)
 	r.Get("/v1/incidents/{incident_id}/root-cause", h.GetIncidentRootCause)
+	r.Get("/v1/incidents/clusters", h.ListIncidentClusters)
+	r.Post("/v1/incidents/{incident_id}/action", h.IncidentAction)
+	r.Get("/v1/incidents/{incident_id}/correlations", h.GetIncidentCorrelations)
+	r.Post("/v1/deployments", h.CreateDeployment)
+	r.Get("/v1/deployments", h.ListDeployments)
+
+	// SLO management routes
+	r.Get("/v1/slos", h.ListSLOs)
+	r.Post("/v1/slos", h.CreateSLO)
+	r.Get("/v1/slos/{slo_id}", h.GetSLO)
+	r.Delete("/v1/slos/{slo_id}", h.DeleteSLO)
+
+	// Event replay routes
+	r.Get("/v1/snapshot", h.GetSnapshot)
+	r.Get("/v1/snapshot/diff", h.GetSnapshotDiff)
+
+	// FinOps cost routes
+	r.Get("/v1/cost/queues", h.GetCostQueues)
+	r.Get("/v1/cost/owners", h.GetCostOwners)
+	r.Get("/v1/cost/anomalies", h.GetCostAnomalies)
+
+	// Federation routes
+	r.Get("/v1/federation/clusters", h.ListFederationClusters)
+	r.Post("/v1/federation/clusters", h.RegisterFederationCluster)
+	r.Post("/v1/federation/snapshots", h.PushFederationSnapshot)
+	r.Post("/v1/federation/heartbeat", h.FederationHeartbeat)
+	r.Get("/v1/federation/health", h.GetFederationGlobalHealth)
+	r.Get("/v1/federation/incidents", h.GetFederationIncidents)
+
+	// ChatOps / NLQ routes
+	r.Post("/v1/query", h.QueryNLQ)
+	r.Get("/v1/query/suggestions", h.QuerySuggestions)
 	r.Post("/v1/graph/query", h.GraphQuery)
 	r.Post("/v1/remediations/plan", h.PlanRemediation)
 	r.Post("/v1/remediations/{id}/approve", h.ApproveRemediation)
