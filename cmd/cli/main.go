@@ -18,6 +18,8 @@ import (
 	"github.com/spf13/cobra"
 	mcp "github.com/workergraph/workergraph/internal/api/mcp"
 	"github.com/workergraph/workergraph/internal/config"
+	"github.com/workergraph/workergraph/internal/detect"
+	"github.com/workergraph/workergraph/internal/gitops"
 	pluginpkg "github.com/workergraph/workergraph/internal/plugin"
 	internalserver "github.com/workergraph/workergraph/internal/server"
 	"github.com/workergraph/workergraph/internal/store/memory"
@@ -41,7 +43,7 @@ func main() {
 		},
 	}
 	root.PersistentFlags().BoolVar(&debug, "debug", false, "enable debug logging for HTTP requests")
-	root.AddCommand(newServeCommand(), newVersionCommand(), newQueryCommand(), newAdapterCommand(), newMCPCommand(), newPluginCommand())
+	root.AddCommand(newServeCommand(), newVersionCommand(), newQueryCommand(), newAdapterCommand(), newMCPCommand(), newPluginCommand(), newApplyCommand(), newDriftCommand())
 	if err := root.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -332,4 +334,113 @@ func newPluginInstallCommand() *cobra.Command {
 			return nil
 		},
 	}
+}
+
+func newApplyCommand() *cobra.Command {
+	var filePath string
+	var dryRun bool
+	cmd := &cobra.Command{
+		Use:   "apply",
+		Short: "Apply policy resources from YAML files",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if filePath == "" {
+				return fmt.Errorf("--file or -f flag is required")
+			}
+			engine := gitops.NewEngine()
+
+			info, err := os.Stat(filePath)
+			if err != nil {
+				return fmt.Errorf("cannot access %s: %w", filePath, err)
+			}
+
+			var resources []gitops.PolicyResource
+			if info.IsDir() {
+				resources, err = engine.LoadDirectory(filePath)
+			} else {
+				resources, err = engine.LoadFile(filePath)
+			}
+			if err != nil {
+				return err
+			}
+
+			if len(resources) == 0 {
+				fmt.Println("No policy resources found.")
+				return nil
+			}
+
+			result := engine.Apply(resources, dryRun)
+			if dryRun {
+				fmt.Println("DRY RUN — no changes applied")
+				for _, d := range result.Diffs {
+					switch d.Action {
+					case "create":
+						fmt.Printf("  + %s/%s (new)\n", d.ResourceKind, d.ResourceName)
+					case "update":
+						fmt.Printf("  ~ %s/%s field=%s: %s → %s\n", d.ResourceKind, d.ResourceName, d.Field, d.CurrentValue, d.DesiredValue)
+					}
+				}
+			} else {
+				fmt.Printf("Applied %d resources (created=%d, updated=%d)\n", result.Applied, result.Created, result.Updated)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVarP(&filePath, "file", "f", "", "path to policy file or directory")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "preview changes without applying")
+	return cmd
+}
+
+func newDriftCommand() *cobra.Command {
+	cmd := &cobra.Command{Use: "drift", Short: "Configuration drift detection"}
+	cmd.AddCommand(newDriftCheckCommand())
+	return cmd
+}
+
+func newDriftCheckCommand() *cobra.Command {
+	var serverURL string
+	var baselineFile string
+	cmd := &cobra.Command{
+		Use:   "check",
+		Short: "Check for configuration drift against baseline",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if baselineFile == "" {
+				return fmt.Errorf("--baseline flag is required")
+			}
+
+			data, err := os.ReadFile(baselineFile)
+			if err != nil {
+				return fmt.Errorf("read baseline: %w", err)
+			}
+
+			var baseline detect.BaselineConfig
+			if err := json.Unmarshal(data, &baseline); err != nil {
+				return fmt.Errorf("parse baseline: %w", err)
+			}
+
+			// When running against local store (no server), use in-memory
+			store := memory.NewStore()
+			engine := detect.NewDriftEngine(store.Queues(), store.Workers(), &baseline)
+
+			report, err := engine.Check(cmd.Context())
+			if err != nil {
+				return err
+			}
+
+			if report.DriftCount == 0 {
+				fmt.Printf("✓ No drift detected (%d queues checked)\n", report.TotalQueues)
+				return nil
+			}
+
+			fmt.Printf("⚠ %d drift(s) detected:\n", report.DriftCount)
+			for _, r := range report.Results {
+				fmt.Printf("  [%s] %s — %s: expected=%s actual=%s\n", r.Severity, r.QueueName, r.DriftType, r.Expected, r.Actual)
+			}
+
+			_ = serverURL // reserved for future remote drift checking
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&serverURL, "server", "http://localhost:8080", "WorkerGraph server URL")
+	cmd.Flags().StringVar(&baselineFile, "baseline", "", "path to baseline configuration file")
+	return cmd
 }
