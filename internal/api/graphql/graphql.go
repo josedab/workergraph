@@ -16,6 +16,7 @@ import (
 	"github.com/workergraph/workergraph/internal/store"
 )
 
+// Server exposes WorkerGraph data through a GraphQL API.
 type Server struct {
 	queues    store.QueueStore
 	jobs      store.JobStore
@@ -28,6 +29,7 @@ type Server struct {
 	devMode   bool
 }
 
+// NewServer creates a new GraphQL Server with the provided stores and options.
 func NewServer(
 	queues store.QueueStore,
 	jobs store.JobStore,
@@ -457,103 +459,33 @@ func fieldResolver[T any](extract func(any) (T, bool), value func(T) any) gql.Fi
 	}
 }
 
-func queueValue(source any) (domain.Queue, bool) {
-	switch value := source.(type) {
-	case domain.Queue:
-		return value, true
-	case *domain.Queue:
-		if value == nil {
-			return domain.Queue{}, false
+// extractValue is a generic type extractor that replaces 7 identical
+// per-type functions. It handles both value and pointer sources.
+func extractValue[T any](source any) (T, bool) {
+	switch v := source.(type) {
+	case T:
+		return v, true
+	case *T:
+		if v == nil {
+			var zero T
+			return zero, false
 		}
-		return *value, true
+		return *v, true
 	default:
-		return domain.Queue{}, false
+		var zero T
+		return zero, false
 	}
 }
 
-func jobValue(source any) (domain.Job, bool) {
-	switch value := source.(type) {
-	case domain.Job:
-		return value, true
-	case *domain.Job:
-		if value == nil {
-			return domain.Job{}, false
-		}
-		return *value, true
-	default:
-		return domain.Job{}, false
-	}
-}
-
-func attemptValue(source any) (domain.Attempt, bool) {
-	switch value := source.(type) {
-	case domain.Attempt:
-		return value, true
-	case *domain.Attempt:
-		if value == nil {
-			return domain.Attempt{}, false
-		}
-		return *value, true
-	default:
-		return domain.Attempt{}, false
-	}
-}
-
-func workerValue(source any) (domain.Worker, bool) {
-	switch value := source.(type) {
-	case domain.Worker:
-		return value, true
-	case *domain.Worker:
-		if value == nil {
-			return domain.Worker{}, false
-		}
-		return *value, true
-	default:
-		return domain.Worker{}, false
-	}
-}
-
-func incidentValue(source any) (domain.Incident, bool) {
-	switch value := source.(type) {
-	case domain.Incident:
-		return value, true
-	case *domain.Incident:
-		if value == nil {
-			return domain.Incident{}, false
-		}
-		return *value, true
-	default:
-		return domain.Incident{}, false
-	}
-}
-
-func ownerValue(source any) (domain.Owner, bool) {
-	switch value := source.(type) {
-	case domain.Owner:
-		return value, true
-	case *domain.Owner:
-		if value == nil {
-			return domain.Owner{}, false
-		}
-		return *value, true
-	default:
-		return domain.Owner{}, false
-	}
-}
-
-func policyValue(source any) (domain.Policy, bool) {
-	switch value := source.(type) {
-	case domain.Policy:
-		return value, true
-	case *domain.Policy:
-		if value == nil {
-			return domain.Policy{}, false
-		}
-		return *value, true
-	default:
-		return domain.Policy{}, false
-	}
-}
+var (
+	queueValue    = extractValue[domain.Queue]
+	jobValue      = extractValue[domain.Job]
+	attemptValue  = extractValue[domain.Attempt]
+	workerValue   = extractValue[domain.Worker]
+	incidentValue = extractValue[domain.Incident]
+	ownerValue    = extractValue[domain.Owner]
+	policyValue   = extractValue[domain.Policy]
+)
 
 // queryExceedsDepth extracts the GraphQL query string from the JSON request
 // body and checks whether its brace-nesting depth exceeds max.
