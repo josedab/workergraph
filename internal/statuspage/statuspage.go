@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"sort"
 	"sync"
@@ -299,7 +300,9 @@ func (g *Generator) WidgetHandler(pageID string) http.HandlerFunc {
 			UpdatedAt:  page.UpdatedAt,
 		}
 
-		_ = json.NewEncoder(w).Encode(widget)
+		if err := json.NewEncoder(w).Encode(widget); err != nil {
+			slog.Error("statuspage: failed to encode widget", "error", err)
+		}
 	}
 }
 

@@ -135,7 +135,9 @@ func Run(cfg *config.Config) error {
 				if !ok {
 					return
 				}
-				_ = eventLog.Append(envelope)
+				if err := eventLog.Append(envelope); err != nil {
+					slog.Error("failed to append event to log", "error", err)
+				}
 				if err := normalizer.Process(ctx, envelope); err != nil && !errors.Is(err, context.Canceled) {
 					logger.Error("failed to normalize envelope", "event_id", envelope.EventID, "event_type", envelope.EventType, "error", err)
 				}

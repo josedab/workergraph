@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"sort"
 	"sync"
 	"time"
@@ -159,7 +160,9 @@ func (re *ReplayEngine) SnapshotAt(ctx context.Context, at time.Time) (*PointInT
 		if err := json.Unmarshal(record.EnvelopeJSON, &envelope); err != nil {
 			continue
 		}
-		_ = norm.Process(ctx, envelope)
+		if err := norm.Process(ctx, envelope); err != nil {
+			slog.Error("replay: failed to process envelope", "error", err)
+		}
 	}
 
 	queues, _ := tempStore.ListQueues(ctx, domain.QueueFilters{})

@@ -102,7 +102,9 @@ func (e *OTLPExporter) Run(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			// Final flush on shutdown
-			_ = e.Flush(context.Background())
+			if err := e.Flush(context.Background()); err != nil {
+				slog.Error("otel: final flush failed", "error", err)
+			}
 			return ctx.Err()
 		case <-ticker.C:
 			if err := e.Flush(ctx); err != nil {
@@ -236,7 +238,9 @@ func (r *OTLPReceiver) HTTPHandler() http.HandlerFunc {
 		}
 		r.IngestBatch(spans)
 		w.WriteHeader(http.StatusAccepted)
-		_, _ = w.Write([]byte(fmt.Sprintf(`{"accepted":%d}`, len(spans))))
+		if _, err := w.Write([]byte(fmt.Sprintf(`{"accepted":%d}`, len(spans)))); err != nil {
+			slog.Error("otel: failed to write response", "error", err)
+		}
 	}
 }
 
