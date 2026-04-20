@@ -2,6 +2,7 @@ package rest
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -62,7 +63,8 @@ func (h *APIKeyHandler) CreateKey(w http.ResponseWriter, r *http.Request) {
 
 	rawKey, keyInfo, err := h.keyStore.CreateKey(r.Context(), req.Name, req.Role, req.WorkspaceID, "api", expiresAt)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		slog.Error("api key creation failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "failed to create API key")
 		return
 	}
 
@@ -83,7 +85,7 @@ func (h *APIKeyHandler) RevokeKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.keyStore.RevokeKey(r.Context(), keyID); err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		writeError(w, http.StatusNotFound, "key not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "revoked"})

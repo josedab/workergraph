@@ -11,7 +11,9 @@ func (h *Handler) GetCostQueues(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"data": []interface{}{}})
 		return
 	}
-	if err := h.costEngine.ComputeAll(r.Context()); err != nil {
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	if err := h.costEngine.ComputeAll(ctx); err != nil {
 		slog.Error("failed to compute cost data", "error", err)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": h.costEngine.ListQueueCosts()})

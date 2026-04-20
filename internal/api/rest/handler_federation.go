@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"log/slog"
 	"net/http"
 
 	"github.com/workergraph/workergraph/internal/federation"
@@ -31,7 +32,8 @@ func (h *Handler) RegisterFederationCluster(w http.ResponseWriter, r *http.Reque
 		req.ID = newID("cluster")
 	}
 	if err := h.federationHub.RegisterCluster(req); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		slog.Error("federation cluster registration failed", "error", err)
+		writeError(w, http.StatusBadRequest, "cluster registration failed")
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"data": req})
@@ -54,7 +56,8 @@ func (h *Handler) PushFederationSnapshot(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if err := h.federationHub.PushSnapshot(snap); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		slog.Error("federation snapshot push failed", "error", err)
+		writeError(w, http.StatusBadRequest, "snapshot push failed")
 		return
 	}
 	writeJSON(w, http.StatusAccepted, map[string]any{"status": "accepted"})
@@ -75,7 +78,7 @@ func (h *Handler) FederationHeartbeat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.federationHub.Heartbeat(req.ClusterID); err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		writeError(w, http.StatusNotFound, "cluster not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})

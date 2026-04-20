@@ -15,7 +15,9 @@ func (h *Handler) ListSLOs(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"data": []interface{}{}})
 		return
 	}
-	slos, err := h.sloStore.ListSLOs(r.Context())
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	slos, err := h.sloStore.ListSLOs(ctx)
 	if err != nil {
 		h.writeStoreError(w, err, "failed to list SLOs")
 		return
@@ -68,7 +70,9 @@ func (h *Handler) CreateSLO(w http.ResponseWriter, r *http.Request) {
 		req.Window = "7d"
 	}
 
-	if err := h.sloStore.UpsertSLO(r.Context(), req); err != nil {
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	if err := h.sloStore.UpsertSLO(ctx, req); err != nil {
 		h.writeStoreError(w, err, "failed to create SLO")
 		return
 	}
@@ -86,7 +90,9 @@ func (h *Handler) GetSLO(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "SLO store not configured")
 		return
 	}
-	s, err := h.sloStore.GetSLO(r.Context(), sloID)
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	s, err := h.sloStore.GetSLO(ctx, sloID)
 	if err != nil {
 		h.writeStoreError(w, err, "SLO not found")
 		return
@@ -114,7 +120,9 @@ func (h *Handler) DeleteSLO(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "SLO store not configured")
 		return
 	}
-	if err := h.sloStore.DeleteSLO(r.Context(), sloID); err != nil {
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	if err := h.sloStore.DeleteSLO(ctx, sloID); err != nil {
 		h.writeStoreError(w, err, "failed to delete SLO")
 		return
 	}

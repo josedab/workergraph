@@ -1,7 +1,7 @@
 package rest
 
 import (
-	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -35,7 +35,9 @@ func (h *Handler) ListQueues(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid technology value")
 		return
 	}
-	queues, err := h.queues.ListQueues(r.Context(), domain.QueueFilters{Environment: r.URL.Query().Get("environment"), RiskLevel: riskLevel, Status: status, OwnerID: r.URL.Query().Get("owner_id"), Technology: technology, Limit: limit, Offset: offset})
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	queues, err := h.queues.ListQueues(ctx, domain.QueueFilters{Environment: r.URL.Query().Get("environment"), RiskLevel: riskLevel, Status: status, OwnerID: r.URL.Query().Get("owner_id"), Technology: technology, Limit: limit, Offset: offset})
 	if err != nil {
 		h.writeStoreError(w, err, "failed to list queues")
 		return
@@ -51,19 +53,21 @@ func (h *Handler) GetQueue(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "queue_id is required")
 		return
 	}
-	queue, err := h.queues.GetQueue(r.Context(), queueID)
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	queue, err := h.queues.GetQueue(ctx, queueID)
 	if err != nil {
 		h.writeStoreError(w, err, "queue not found")
 		return
 	}
 	response := map[string]any{"data": queue}
 	if h.owners != nil && queue.OwnerID != "" {
-		if owner, ok, err := h.findOwner(r.Context(), queue.OwnerID); err == nil && ok {
+		if owner, ok, err := h.findOwner(ctx, queue.OwnerID); err == nil && ok {
 			response["owner"] = owner
 		}
 	}
 	if h.policies != nil && len(queue.PolicyIDs) > 0 {
-		if policies, err := h.policies.ListPolicies(r.Context()); err == nil {
+		if policies, err := h.policies.ListPolicies(ctx); err == nil {
 			selected := make([]domain.Policy, 0, len(queue.PolicyIDs))
 			for _, policy := range policies {
 				for _, id := range queue.PolicyIDs {
@@ -87,20 +91,22 @@ func (h *Handler) GetJob(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "job_id is required")
 		return
 	}
-	job, err := h.jobs.GetJob(r.Context(), jobID)
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	job, err := h.jobs.GetJob(ctx, jobID)
 	if err != nil {
 		h.writeStoreError(w, err, "job not found")
 		return
 	}
-	attempts, err := h.findAttemptsByJob(r.Context(), job.ID)
+	attempts, err := h.findAttemptsByJob(ctx, job.ID)
 	if err != nil {
 		h.writeStoreError(w, err, "failed to load job attempts")
 		return
 	}
 	response := map[string]any{"job": job, "attempts": attempts}
-	if queue, err := h.queues.GetQueue(r.Context(), job.QueueID); err == nil {
+	if queue, err := h.queues.GetQueue(ctx, job.QueueID); err == nil {
 		response["queue"] = queue
-		if owner, ok, err := h.findOwner(r.Context(), queue.OwnerID); err == nil && ok {
+		if owner, ok, err := h.findOwner(ctx, queue.OwnerID); err == nil && ok {
 			response["owner"] = owner
 		}
 	}
@@ -126,14 +132,16 @@ func (h *Handler) ListWorkers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	filters := domain.WorkerFilters{PoolID: r.URL.Query().Get("pool_id"), Status: workerStatus, Region: r.URL.Query().Get("region"), Technology: workerTech, Limit: limit, Offset: offset}
-	workers, err := h.workers.ListWorkers(r.Context(), filters)
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	workers, err := h.workers.ListWorkers(ctx, filters)
 	if err != nil {
 		h.writeStoreError(w, err, "failed to list workers")
 		return
 	}
 	pools := []domain.WorkerPool{}
 	if h.pools != nil {
-		if items, err := h.pools.ListWorkerPools(r.Context()); err == nil {
+		if items, err := h.pools.ListWorkerPools(ctx); err == nil {
 			for _, pool := range items {
 				if filters.PoolID != "" && pool.ID != filters.PoolID {
 					continue
@@ -190,7 +198,8 @@ func (h *Handler) QueueForecast(w http.ResponseWriter, r *http.Request) {
 
 	result, err := forecast.ForecastQueue(queueID, depths, timestamps, horizon, threshold)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, fmt.Sprintf("forecast failed: %v", err))
+		slog.Error("forecast failed", "error", err, "queue_id", queueID)
+		writeError(w, http.StatusInternalServerError, "forecast failed")
 		return
 	}
 

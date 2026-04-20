@@ -24,6 +24,7 @@ import (
 	"github.com/workergraph/workergraph/internal/finops"
 	"github.com/workergraph/workergraph/internal/graph"
 	"github.com/workergraph/workergraph/internal/metrics"
+	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
 	"github.com/workergraph/workergraph/internal/playbook"
 	"github.com/workergraph/workergraph/internal/slo"
 	"github.com/workergraph/workergraph/internal/store"
@@ -135,7 +136,8 @@ func (h *Handler) CreateWorkspace(w http.ResponseWriter, r *http.Request) {
 		ws.Plan = "free"
 	}
 	if err := h.workspaces.Create(ws); err != nil {
-		writeError(w, http.StatusConflict, err.Error())
+		slog.Error("workspace creation failed", "error", err, "name", req.Name)
+		writeError(w, http.StatusConflict, "workspace creation failed")
 		return
 	}
 	writeJSON(w, http.StatusCreated, ws)
@@ -154,6 +156,14 @@ func (h *Handler) InviteToWorkspace(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "workspace_id is required")
 		return
 	}
+
+	// Validate workspace ownership when RBAC is active
+	if apiKey := apimiddleware.GetAPIKey(r.Context()); apiKey != nil {
+		if apiKey.WorkspaceID != "" && apiKey.WorkspaceID != wsID {
+			writeError(w, http.StatusForbidden, "access denied: workspace mismatch")
+			return
+		}
+	}
 	var req struct {
 		Email string `json:"email"`
 		Role  string `json:"role"`
@@ -171,7 +181,8 @@ func (h *Handler) InviteToWorkspace(w http.ResponseWriter, r *http.Request) {
 	}
 	inv := tenant.Invitation{WorkspaceID: wsID, Email: req.Email, Role: req.Role}
 	if err := h.workspaces.CreateInvitation(inv); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		slog.Error("invitation creation failed", "error", err, "workspace_id", wsID)
+		writeError(w, http.StatusInternalServerError, "failed to create invitation")
 		return
 	}
 	writeJSON(w, http.StatusCreated, inv)
@@ -197,7 +208,9 @@ func (h *Handler) GraphQuery(w http.ResponseWriter, r *http.Request) {
 		}
 		query = wrapped.Query
 	}
-	resp, err := h.graph.QueryGraph(r.Context(), query)
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	resp, err := h.graph.QueryGraph(ctx, query)
 	if err != nil {
 		h.writeStoreError(w, err, "failed to execute graph query")
 		return
@@ -214,7 +227,9 @@ func (h *Handler) RegisterAdapter(w http.ResponseWriter, r *http.Request) {
 
 // ListPolicies handles GET /v1/policies. It returns all configured policies.
 func (h *Handler) ListPolicies(w http.ResponseWriter, r *http.Request) {
-	policies, err := h.policies.ListPolicies(r.Context())
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	policies, err := h.policies.ListPolicies(ctx)
 	if err != nil {
 		h.writeStoreError(w, err, "failed to list policies")
 		return
@@ -231,7 +246,8 @@ func (h *Handler) HealthCheck(w http.ResponseWriter, r *http.Request) {
 // Metrics handles GET /metrics. It returns Prometheus-compatible metrics
 // including queue, incident, worker counts, and dropped event totals.
 func (h *Handler) Metrics(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
+	ctx, cancel := storeCtx(r)
+	defer cancel()
 	var queueCount, incidentCount, workerCount int
 	var eventsDropped int64
 
@@ -318,6 +334,14 @@ func (h *Handler) CreateDeployment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Validate workspace ownership when RBAC is active
+	if apiKey := apimiddleware.GetAPIKey(r.Context()); apiKey != nil && req.WorkspaceID != "" {
+		if apiKey.WorkspaceID != "" && apiKey.WorkspaceID != req.WorkspaceID {
+			writeError(w, http.StatusForbidden, "access denied: workspace mismatch")
+			return
+		}
+	}
+
 	deploy := domain.Deployment{
 		ID:          newID("deploy"),
 		WorkspaceID: req.WorkspaceID,
@@ -331,7 +355,9 @@ func (h *Handler) CreateDeployment(w http.ResponseWriter, r *http.Request) {
 		Description: req.Description,
 	}
 
-	if err := h.deployments.UpsertDeployment(r.Context(), deploy); err != nil {
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	if err := h.deployments.UpsertDeployment(ctx, deploy); err != nil {
 		h.writeStoreError(w, err, "failed to store deployment")
 		return
 	}
@@ -341,7 +367,9 @@ func (h *Handler) CreateDeployment(w http.ResponseWriter, r *http.Request) {
 
 // ListDeployments handles GET /v1/deployments.
 func (h *Handler) ListDeployments(w http.ResponseWriter, r *http.Request) {
-	deploys, err := h.deployments.ListDeployments(r.Context())
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	deploys, err := h.deployments.ListDeployments(ctx)
 	if err != nil {
 		h.writeStoreError(w, err, "failed to list deployments")
 		return
@@ -369,7 +397,8 @@ func (h *Handler) GetSnapshot(w http.ResponseWriter, r *http.Request) {
 
 	snapshot, err := h.replayEngine.SnapshotAt(r.Context(), at)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, fmt.Sprintf("replay failed: %v", err))
+		slog.Error("replay failed", "error", err, "at", atStr)
+		writeError(w, http.StatusInternalServerError, "replay failed")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": snapshot})
@@ -402,7 +431,8 @@ func (h *Handler) GetSnapshotDiff(w http.ResponseWriter, r *http.Request) {
 
 	diff, err := h.replayEngine.DiffBetween(r.Context(), from, to)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, fmt.Sprintf("diff failed: %v", err))
+		slog.Error("diff failed", "error", err, "from", fromStr, "to", toStr)
+		writeError(w, http.StatusInternalServerError, "diff failed")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": diff})
@@ -428,7 +458,8 @@ func (h *Handler) QueryNLQ(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := h.queryParser.Parse(r.Context(), req.Query)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, fmt.Sprintf("query failed: %v", err))
+		slog.Error("query failed", "error", err, "query", req.Query)
+		writeError(w, http.StatusInternalServerError, "query processing failed")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": result})
@@ -600,4 +631,11 @@ func newID(prefix string) string {
 		return fmt.Sprintf("%s_%d", prefix, time.Now().UTC().UnixNano())
 	}
 	return fmt.Sprintf("%s_%s", prefix, hex.EncodeToString(buffer))
+}
+
+const storeTimeout = 15 * time.Second
+
+// storeCtx returns a context with a 15-second timeout for store operations.
+func storeCtx(r *http.Request) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(r.Context(), storeTimeout)
 }

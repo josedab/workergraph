@@ -36,7 +36,9 @@ func (h *Handler) PlanRemediation(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	incident, err := h.incidents.GetIncident(r.Context(), req.IncidentID)
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	incident, err := h.incidents.GetIncident(ctx, req.IncidentID)
 	if err != nil {
 		h.writeStoreError(w, err, "incident not found")
 		return
@@ -58,12 +60,12 @@ func (h *Handler) PlanRemediation(w http.ResponseWriter, r *http.Request) {
 		rollback = append(rollback, rollbackAction(action.Type, action.Target, action.Parameters))
 	}
 	plan := domain.RemediationPlan{ID: newID("plan"), WorkspaceID: incident.WorkspaceID, IncidentID: req.IncidentID, RiskLevel: domain.RiskLevelMedium, Status: "approval_required", Summary: fmt.Sprintf("Execute %d requested remediation action(s) for incident %s.", len(req.RequestedActions), req.IncidentID), RequiredApprovals: []string{"operator", "queue_owner"}, Steps: steps, Rollback: rollback, Evidence: evidence, CreatedBy: "api", CreatedAt: time.Now().UTC()}
-	if err := h.remediations.UpsertRemediationPlan(r.Context(), plan); err != nil {
+	if err := h.remediations.UpsertRemediationPlan(ctx, plan); err != nil {
 		h.writeStoreError(w, err, "failed to create remediation plan")
 		return
 	}
 	if h.audit != nil {
-		if err := h.audit.AppendAuditEntry(r.Context(), domain.AuditEntry{ID: newID("audit"), WorkspaceID: incident.WorkspaceID, Action: "remediation_plan_created", Actor: "api", TargetType: "remediation_plan", TargetID: plan.ID, Detail: map[string]interface{}{"incident_id": req.IncidentID, "status": plan.Status}, CreatedAt: time.Now().UTC()}); err != nil {
+		if err := h.audit.AppendAuditEntry(ctx, domain.AuditEntry{ID: newID("audit"), WorkspaceID: incident.WorkspaceID, Action: "remediation_plan_created", Actor: "api", TargetType: "remediation_plan", TargetID: plan.ID, Detail: map[string]interface{}{"incident_id": req.IncidentID, "status": plan.Status}, CreatedAt: time.Now().UTC()}); err != nil {
 			slog.Error("failed to write audit entry", "action", "remediation_plan_created", "error", err)
 		}
 	}
@@ -79,7 +81,9 @@ func (h *Handler) ApproveRemediation(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "id is required")
 		return
 	}
-	plan, ok, err := h.findRemediationPlan(r.Context(), planID)
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	plan, ok, err := h.findRemediationPlan(ctx, planID)
 	if err != nil {
 		h.writeStoreError(w, err, "failed to load remediation plan")
 		return
@@ -89,12 +93,12 @@ func (h *Handler) ApproveRemediation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	plan.Status = "approved"
-	if err := h.remediations.UpsertRemediationPlan(r.Context(), plan); err != nil {
+	if err := h.remediations.UpsertRemediationPlan(ctx, plan); err != nil {
 		h.writeStoreError(w, err, "failed to approve remediation plan")
 		return
 	}
 	if h.audit != nil {
-		if err := h.audit.AppendAuditEntry(r.Context(), domain.AuditEntry{ID: newID("audit"), WorkspaceID: plan.WorkspaceID, Action: "remediation_plan_approved", Actor: "api", TargetType: "remediation_plan", TargetID: plan.ID, Detail: map[string]interface{}{"status": plan.Status}, CreatedAt: time.Now().UTC()}); err != nil {
+		if err := h.audit.AppendAuditEntry(ctx, domain.AuditEntry{ID: newID("audit"), WorkspaceID: plan.WorkspaceID, Action: "remediation_plan_approved", Actor: "api", TargetType: "remediation_plan", TargetID: plan.ID, Detail: map[string]interface{}{"status": plan.Status}, CreatedAt: time.Now().UTC()}); err != nil {
 			slog.Error("failed to write audit entry", "action", "remediation_plan_approved", "error", err)
 		}
 	}

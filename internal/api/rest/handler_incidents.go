@@ -28,7 +28,9 @@ func (h *Handler) ListIncidents(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid severity value")
 		return
 	}
-	incidents, err := h.incidents.ListIncidents(r.Context(), domain.IncidentFilters{Status: incStatus, Severity: incSeverity, QueueID: r.URL.Query().Get("queue_id"), Limit: limit, Offset: offset})
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	incidents, err := h.incidents.ListIncidents(ctx, domain.IncidentFilters{Status: incStatus, Severity: incSeverity, QueueID: r.URL.Query().Get("queue_id"), Limit: limit, Offset: offset})
 	if err != nil {
 		h.writeStoreError(w, err, "failed to list incidents")
 		return
@@ -44,19 +46,21 @@ func (h *Handler) GetIncident(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "incident_id is required")
 		return
 	}
-	incident, err := h.incidents.GetIncident(r.Context(), incidentID)
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	incident, err := h.incidents.GetIncident(ctx, incidentID)
 	if err != nil {
 		h.writeStoreError(w, err, "incident not found")
 		return
 	}
 	response := map[string]any{"data": incident}
 	if h.remediations != nil {
-		if plans, err := h.findRemediationPlans(r.Context(), incidentID); err == nil {
+		if plans, err := h.findRemediationPlans(ctx, incidentID); err == nil {
 			response["remediations"] = plans
 		}
 	}
 	if h.audit != nil {
-		if entries, err := h.findAuditEntries(r.Context(), "incident", incidentID, 20); err == nil {
+		if entries, err := h.findAuditEntries(ctx, "incident", incidentID, 20); err == nil {
 			response["audit"] = entries
 		}
 	}
@@ -75,7 +79,9 @@ func (h *Handler) GetIncidentRootCause(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "root cause analysis not available")
 		return
 	}
-	rc, err := h.correlator.AnalyzeRootCause(r.Context(), incidentID)
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	rc, err := h.correlator.AnalyzeRootCause(ctx, incidentID)
 	if err != nil {
 		h.writeStoreError(w, err, "failed to analyze root cause")
 		return
@@ -89,7 +95,9 @@ func (h *Handler) ListIncidentClusters(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"data": []interface{}{}})
 		return
 	}
-	if err := h.clusterEngine.RebuildClusters(r.Context()); err != nil {
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	if err := h.clusterEngine.RebuildClusters(ctx); err != nil {
 		slog.Error("failed to rebuild incident clusters", "error", err)
 	}
 	clusters := h.clusterEngine.ListClusters()
@@ -120,7 +128,9 @@ func (h *Handler) IncidentAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	incident, err := h.incidents.GetIncident(r.Context(), incidentID)
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	incident, err := h.incidents.GetIncident(ctx, incidentID)
 	if err != nil {
 		h.writeStoreError(w, err, "incident not found")
 		return
@@ -139,7 +149,7 @@ func (h *Handler) IncidentAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.incidents.UpsertIncident(r.Context(), incident); err != nil {
+	if err := h.incidents.UpsertIncident(ctx, incident); err != nil {
 		h.writeStoreError(w, err, "failed to update incident")
 		return
 	}
@@ -175,7 +185,9 @@ func (h *Handler) GetIncidentCorrelations(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusOK, map[string]any{"data": []interface{}{}})
 		return
 	}
-	correlations, err := h.changeCorrelator.CorrelateIncident(r.Context(), incidentID)
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	correlations, err := h.changeCorrelator.CorrelateIncident(ctx, incidentID)
 	if err != nil {
 		h.writeStoreError(w, err, "failed to compute correlations")
 		return
