@@ -126,7 +126,7 @@ func Run(cfg *config.Config) error {
 	eventLog := replay.NewEventLog(7 * 24 * time.Hour)
 	normalizer := normalize.New(queues, jobs, attempts, workers)
 	subscription := eventBus.Subscribe()
-	go func() {
+	safeGo("normalizer", func() {
 		for {
 			select {
 			case <-ctx.Done():
@@ -143,7 +143,7 @@ func Run(cfg *config.Config) error {
 				}
 			}
 		}
-	}()
+	})
 
 	adapters, err := buildAdapters(cfg, registry)
 	if err != nil {
@@ -159,27 +159,27 @@ func Run(cfg *config.Config) error {
 	engine.Register(detect.NewStalledQueueDetector(15, 60))
 	engine.Register(detect.NewHeartbeatGapDetector(45 * time.Second))
 	engine.Register(detect.NewDeadLetterSurgeDetector(nil, 5))
-	go func() {
+	safeGo("detection-engine", func() {
 		if err := engine.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			logger.Error("detection engine stopped", "error", err)
 		}
-	}()
+	})
 
 	metricsStore := metrics.NewMetricsStore(30 * 24 * time.Hour)
 	metricsRecorder := metrics.NewRecorder(queues, workers, metricsStore)
-	go func() {
+	safeGo("metrics-recorder", func() {
 		if err := metricsRecorder.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			logger.Error("metrics recorder stopped", "error", err)
 		}
-	}()
+	})
 
 	if slos != nil {
 		sloComputer := slo.NewComputer(slos, queues)
-		go func() {
+		safeGo("slo-computer", func() {
 			if err := sloComputer.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 				logger.Error("SLO computer stopped", "error", err)
 			}
-		}()
+		})
 	}
 
 	keyStore := auth.NewKeyStore()
@@ -198,7 +198,7 @@ func Run(cfg *config.Config) error {
 
 	// Wrap GraphQL and MCP handlers with the same security middleware
 	// applied to the REST router so they are not exposed unprotected.
-	sharedMiddleware := buildSharedMiddleware(cfg)
+	sharedMiddleware := buildSharedMiddleware(cfg, keyStore)
 	wrappedGraphQL := applyMiddleware(graphqlServer.Handler(), sharedMiddleware)
 	wrappedMCP := applyMiddleware(mcpServer.HTTPHandler(), sharedMiddleware)
 
@@ -397,7 +397,7 @@ func newLogger(cfg config.LogConfig) *slog.Logger {
 	return slog.New(slog.NewTextHandler(os.Stdout, options))
 }
 
-func buildSharedMiddleware(cfg *config.Config) []func(http.Handler) http.Handler {
+func buildSharedMiddleware(cfg *config.Config, keyStore *auth.KeyStore) []func(http.Handler) http.Handler {
 	mw := []func(http.Handler) http.Handler{
 		apimiddleware.Logger,
 		apimiddleware.Recovery,
@@ -407,6 +407,9 @@ func buildSharedMiddleware(cfg *config.Config) []func(http.Handler) http.Handler
 	}
 	if cfg.Server.APIKey != "" {
 		mw = append(mw, apimiddleware.APIKeyAuth(cfg.Server.APIKey, "/health"))
+	}
+	if cfg.Server.Auth.Enabled && keyStore != nil {
+		mw = append(mw, apimiddleware.RBACAuth(keyStore, "/health", "/metrics"))
 	}
 	if cfg.Server.RateLimit > 0 {
 		mw = append(mw, apimiddleware.RateLimiter(cfg.Server.RateLimit))
@@ -439,4 +442,17 @@ func maskDSN(dsn string) string {
 		return "***@" + dsn[idx+1:]
 	}
 	return "***"
+}
+
+// safeGo runs fn in a goroutine with panic recovery so that a panic in a
+// background goroutine does not crash the entire server process.
+func safeGo(name string, fn func()) {
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("panic recovered in background goroutine", "goroutine", name, "error", r)
+			}
+		}()
+		fn()
+	}()
 }

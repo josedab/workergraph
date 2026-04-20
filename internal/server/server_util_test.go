@@ -93,7 +93,7 @@ func TestAdapterNames(t *testing.T) {
 func TestBuildSharedMiddleware(t *testing.T) {
 	t.Run("without API key", func(t *testing.T) {
 		cfg := config.Default()
-		mw := buildSharedMiddleware(cfg)
+		mw := buildSharedMiddleware(cfg, nil)
 		if len(mw) < 5 {
 			t.Errorf("expected at least 5 middleware, got %d", len(mw))
 		}
@@ -102,7 +102,7 @@ func TestBuildSharedMiddleware(t *testing.T) {
 	t.Run("with API key", func(t *testing.T) {
 		cfg := config.Default()
 		cfg.Server.APIKey = "test-key"
-		mw := buildSharedMiddleware(cfg)
+		mw := buildSharedMiddleware(cfg, nil)
 		// Should have the 5 base + API key auth
 		if len(mw) < 6 {
 			t.Errorf("expected at least 6 middleware, got %d", len(mw))
@@ -112,7 +112,7 @@ func TestBuildSharedMiddleware(t *testing.T) {
 	t.Run("with rate limit", func(t *testing.T) {
 		cfg := config.Default()
 		cfg.Server.RateLimit = 100
-		mw := buildSharedMiddleware(cfg)
+		mw := buildSharedMiddleware(cfg, nil)
 		if len(mw) < 6 {
 			t.Errorf("expected at least 6 middleware, got %d", len(mw))
 		}
