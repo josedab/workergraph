@@ -1,0 +1,100 @@
+package rest
+
+import (
+	"net/http"
+
+	"github.com/workergraph/workergraph/internal/federation"
+)
+
+// ListFederationClusters handles GET /v1/federation/clusters.
+func (h *Handler) ListFederationClusters(w http.ResponseWriter, r *http.Request) {
+	if h.federationHub == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"data": []interface{}{}})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": h.federationHub.ListClusters()})
+}
+
+// RegisterFederationCluster handles POST /v1/federation/clusters.
+func (h *Handler) RegisterFederationCluster(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	if h.federationHub == nil {
+		writeError(w, http.StatusServiceUnavailable, "federation not enabled")
+		return
+	}
+	var req federation.ClusterInfo
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if req.ID == "" {
+		req.ID = newID("cluster")
+	}
+	if err := h.federationHub.RegisterCluster(req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"data": req})
+}
+
+// PushFederationSnapshot handles POST /v1/federation/snapshots.
+func (h *Handler) PushFederationSnapshot(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
+	if h.federationHub == nil {
+		writeError(w, http.StatusServiceUnavailable, "federation not enabled")
+		return
+	}
+	var snap federation.ClusterSnapshot
+	if err := readJSON(r, &snap); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if snap.ClusterID == "" {
+		writeError(w, http.StatusBadRequest, "cluster_id is required")
+		return
+	}
+	if err := h.federationHub.PushSnapshot(snap); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"status": "accepted"})
+}
+
+// FederationHeartbeat handles POST /v1/federation/heartbeat.
+func (h *Handler) FederationHeartbeat(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	if h.federationHub == nil {
+		writeError(w, http.StatusServiceUnavailable, "federation not enabled")
+		return
+	}
+	var req struct {
+		ClusterID string `json:"cluster_id"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if err := h.federationHub.Heartbeat(req.ClusterID); err != nil {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
+// GetFederationGlobalHealth handles GET /v1/federation/health.
+func (h *Handler) GetFederationGlobalHealth(w http.ResponseWriter, r *http.Request) {
+	if h.federationHub == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{}})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": h.federationHub.GlobalHealth()})
+}
+
+// GetFederationIncidents handles GET /v1/federation/incidents.
+func (h *Handler) GetFederationIncidents(w http.ResponseWriter, r *http.Request) {
+	if h.federationHub == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"data": []interface{}{}})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": h.federationHub.AggregatedIncidents()})
+}

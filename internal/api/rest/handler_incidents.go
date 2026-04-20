@@ -1,0 +1,184 @@
+package rest
+
+import (
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/workergraph/workergraph/internal/domain"
+)
+
+// ListIncidents handles GET /v1/incidents. It returns incidents filtered by
+// status, severity, and queue_id with pagination support.
+func (h *Handler) ListIncidents(w http.ResponseWriter, r *http.Request) {
+	limit, offset, err := parsePagination(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request parameters")
+		return
+	}
+	incStatus := domain.IncidentStatus(r.URL.Query().Get("status"))
+	if !incStatus.Valid() {
+		writeError(w, http.StatusBadRequest, "invalid status value")
+		return
+	}
+	incSeverity := domain.IncidentSeverity(r.URL.Query().Get("severity"))
+	if !incSeverity.Valid() {
+		writeError(w, http.StatusBadRequest, "invalid severity value")
+		return
+	}
+	incidents, err := h.incidents.ListIncidents(r.Context(), domain.IncidentFilters{Status: incStatus, Severity: incSeverity, QueueID: r.URL.Query().Get("queue_id"), Limit: limit, Offset: offset})
+	if err != nil {
+		h.writeStoreError(w, err, "failed to list incidents")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": incidents})
+}
+
+// GetIncident handles GET /v1/incidents/{incident_id}. It returns incident
+// details along with associated remediation plans and audit entries.
+func (h *Handler) GetIncident(w http.ResponseWriter, r *http.Request) {
+	incidentID := chi.URLParam(r, "incident_id")
+	if incidentID == "" {
+		writeError(w, http.StatusBadRequest, "incident_id is required")
+		return
+	}
+	incident, err := h.incidents.GetIncident(r.Context(), incidentID)
+	if err != nil {
+		h.writeStoreError(w, err, "incident not found")
+		return
+	}
+	response := map[string]any{"data": incident}
+	if h.remediations != nil {
+		if plans, err := h.findRemediationPlans(r.Context(), incidentID); err == nil {
+			response["remediations"] = plans
+		}
+	}
+	if h.audit != nil {
+		if entries, err := h.findAuditEntries(r.Context(), "incident", incidentID, 20); err == nil {
+			response["audit"] = entries
+		}
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
+// GetIncidentRootCause handles GET /v1/incidents/{incident_id}/root-cause.
+// It performs root cause analysis using the correlation engine.
+func (h *Handler) GetIncidentRootCause(w http.ResponseWriter, r *http.Request) {
+	incidentID := chi.URLParam(r, "incident_id")
+	if incidentID == "" {
+		writeError(w, http.StatusBadRequest, "incident_id is required")
+		return
+	}
+	if h.correlator == nil {
+		writeError(w, http.StatusServiceUnavailable, "root cause analysis not available")
+		return
+	}
+	rc, err := h.correlator.AnalyzeRootCause(r.Context(), incidentID)
+	if err != nil {
+		h.writeStoreError(w, err, "failed to analyze root cause")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": rc})
+}
+
+// ListIncidentClusters handles GET /v1/incidents/clusters.
+func (h *Handler) ListIncidentClusters(w http.ResponseWriter, r *http.Request) {
+	if h.clusterEngine == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"data": []interface{}{}})
+		return
+	}
+	if err := h.clusterEngine.RebuildClusters(r.Context()); err != nil {
+		slog.Error("failed to rebuild incident clusters", "error", err)
+	}
+	clusters := h.clusterEngine.ListClusters()
+	writeJSON(w, http.StatusOK, map[string]any{"data": clusters})
+}
+
+// IncidentAction handles POST /v1/incidents/{incident_id}/action for feedback loop.
+func (h *Handler) IncidentAction(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	incidentID := chi.URLParam(r, "incident_id")
+	if incidentID == "" {
+		writeError(w, http.StatusBadRequest, "incident_id is required")
+		return
+	}
+
+	var req struct {
+		Action    string `json:"action"`
+		Actor     string `json:"actor"`
+		Suppress  bool   `json:"suppress"`
+		ExpiresIn string `json:"expires_in"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if req.Action == "" {
+		writeError(w, http.StatusBadRequest, "action is required (dismiss, acknowledge, resolve)")
+		return
+	}
+
+	incident, err := h.incidents.GetIncident(r.Context(), incidentID)
+	if err != nil {
+		h.writeStoreError(w, err, "incident not found")
+		return
+	}
+
+	switch req.Action {
+	case "dismiss":
+		incident.Status = domain.IncidentStatusResolved
+	case "acknowledge":
+		incident.Status = domain.IncidentStatusInvestigating
+	case "resolve":
+		incident.Status = domain.IncidentStatusResolved
+		incident.ResolvedAt = time.Now().UTC()
+	default:
+		writeError(w, http.StatusBadRequest, "action must be dismiss, acknowledge, or resolve")
+		return
+	}
+
+	if err := h.incidents.UpsertIncident(r.Context(), incident); err != nil {
+		h.writeStoreError(w, err, "failed to update incident")
+		return
+	}
+
+	if req.Suppress && h.clusterEngine != nil && incident.Fingerprint != "" {
+		var expiresAt time.Time
+		if req.ExpiresIn != "" {
+			if d, err := time.ParseDuration(req.ExpiresIn); err == nil {
+				expiresAt = time.Now().Add(d)
+			}
+		}
+		h.clusterEngine.AddSuppression(domain.SuppressionRule{
+			ID:          newID("supp"),
+			Fingerprint: incident.Fingerprint,
+			Action:      req.Action,
+			CreatedBy:   req.Actor,
+			ExpiresAt:   expiresAt,
+			CreatedAt:   time.Now().UTC(),
+		})
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{"data": incident})
+}
+
+// GetIncidentCorrelations handles GET /v1/incidents/{incident_id}/correlations.
+func (h *Handler) GetIncidentCorrelations(w http.ResponseWriter, r *http.Request) {
+	incidentID := chi.URLParam(r, "incident_id")
+	if incidentID == "" {
+		writeError(w, http.StatusBadRequest, "incident_id is required")
+		return
+	}
+	if h.changeCorrelator == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"data": []interface{}{}})
+		return
+	}
+	correlations, err := h.changeCorrelator.CorrelateIncident(r.Context(), incidentID)
+	if err != nil {
+		h.writeStoreError(w, err, "failed to compute correlations")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": correlations})
+}

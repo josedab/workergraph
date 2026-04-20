@@ -1,0 +1,36 @@
+package rest
+
+import (
+	"log/slog"
+	"net/http"
+)
+
+// GetCostQueues handles GET /v1/cost/queues.
+func (h *Handler) GetCostQueues(w http.ResponseWriter, r *http.Request) {
+	if h.costEngine == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"data": []interface{}{}})
+		return
+	}
+	if err := h.costEngine.ComputeAll(r.Context()); err != nil {
+		slog.Error("failed to compute cost data", "error", err)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": h.costEngine.ListQueueCosts()})
+}
+
+// GetCostOwners handles GET /v1/cost/owners.
+func (h *Handler) GetCostOwners(w http.ResponseWriter, r *http.Request) {
+	if h.costEngine == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"data": []interface{}{}})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": h.costEngine.ListOwnerCosts()})
+}
+
+// GetCostAnomalies handles GET /v1/cost/anomalies.
+func (h *Handler) GetCostAnomalies(w http.ResponseWriter, r *http.Request) {
+	if h.costEngine == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"data": []interface{}{}})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": h.costEngine.ListAnomalies()})
+}
