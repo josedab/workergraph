@@ -410,3 +410,168 @@ func TestQueueForecast(t *testing.T) {
 		t.Fatalf("got %d, want 422; body=%s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestValidatePlaybook(t *testing.T) {
+	router, _ := newTestRouter(t)
+
+	t.Run("valid playbook", func(t *testing.T) {
+		yamlBody := []byte(`name: test-playbook
+description: A test playbook
+trigger:
+  event: incident_created
+  severity: sev1
+steps:
+  - action: notify
+    target: "#ops"
+`)
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/v1/playbooks/validate", bytes.NewReader(yamlBody))
+		req.Header.Set("Content-Type", "application/yaml")
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("empty body", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/v1/playbooks/validate", bytes.NewReader([]byte{}))
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+func TestListPlaybookExecutions(t *testing.T) {
+	router, _ := newTestRouter(t)
+	rec := doRequest(router, http.MethodGet, "/v1/playbooks/executions")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestGetSLO(t *testing.T) {
+	router, _ := newTestRouter(t)
+
+	// Create an SLO first
+	doJSONRequest(router, http.MethodPost, "/v1/slos", map[string]interface{}{
+		"id": "slo-test-1", "name": "latency-slo", "queue_id": "q-1", "metric": "latency_p99",
+		"target": 0.999, "window": "30d",
+	})
+
+	t.Run("get existing SLO", func(t *testing.T) {
+		rec := doRequest(router, http.MethodGet, "/v1/slos/slo-test-1")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+		var resp map[string]interface{}
+		json.Unmarshal(rec.Body.Bytes(), &resp)
+		data, ok := resp["data"].(map[string]interface{})
+		if !ok || data["id"] != "slo-test-1" {
+			t.Fatalf("unexpected response: %v", resp)
+		}
+	})
+
+	t.Run("get nonexistent SLO", func(t *testing.T) {
+		rec := doRequest(router, http.MethodGet, "/v1/slos/nonexistent")
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("got %d, want 404; body=%s", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+func TestDeleteSLO(t *testing.T) {
+	router, _ := newTestRouter(t)
+
+	// Create an SLO first
+	doJSONRequest(router, http.MethodPost, "/v1/slos", map[string]interface{}{
+		"id": "slo-del-1", "name": "to-delete", "queue_id": "q-1", "metric": "latency_p99",
+		"target": 0.999,
+	})
+
+	t.Run("delete existing SLO", func(t *testing.T) {
+		rec := doRequest(router, http.MethodDelete, "/v1/slos/slo-del-1")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("verify deleted", func(t *testing.T) {
+		rec := doRequest(router, http.MethodGet, "/v1/slos/slo-del-1")
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("got %d, want 404 after delete; body=%s", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+func TestMetricsEndpoint(t *testing.T) {
+	router, _ := newTestRouter(t)
+	rec := doRequest(router, http.MethodGet, "/metrics")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if !bytes.Contains([]byte(body), []byte("workergraph_queues_total")) {
+		t.Fatalf("expected prometheus metrics, got: %s", body)
+	}
+	if !bytes.Contains([]byte(body), []byte("workergraph_incidents_total")) {
+		t.Fatalf("expected incidents metric, got: %s", body)
+	}
+}
+
+func TestPushFederationSnapshot(t *testing.T) {
+	router, _ := newTestRouter(t)
+
+	// Register a cluster first
+	doJSONRequest(router, http.MethodPost, "/v1/federation/clusters", map[string]string{
+		"id": "cluster-snap", "name": "test-cluster", "endpoint": "https://c1.example.com",
+	})
+
+	t.Run("valid snapshot", func(t *testing.T) {
+		rec := doJSONRequest(router, http.MethodPost, "/v1/federation/snapshots", map[string]interface{}{
+			"cluster_id": "cluster-snap",
+			"queues":     []interface{}{},
+			"timestamp":  time.Now().UTC().Format(time.RFC3339),
+		})
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("got %d, want 202; body=%s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("missing cluster_id", func(t *testing.T) {
+		rec := doJSONRequest(router, http.MethodPost, "/v1/federation/snapshots", map[string]interface{}{
+			"queues": []interface{}{},
+		})
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("got %d, want 400; body=%s", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+func TestFederationHeartbeat(t *testing.T) {
+	router, _ := newTestRouter(t)
+
+	// Register a cluster first
+	doJSONRequest(router, http.MethodPost, "/v1/federation/clusters", map[string]string{
+		"id": "cluster-hb", "name": "hb-cluster", "endpoint": "https://c2.example.com",
+	})
+
+	t.Run("valid heartbeat", func(t *testing.T) {
+		rec := doJSONRequest(router, http.MethodPost, "/v1/federation/heartbeat", map[string]string{
+			"cluster_id": "cluster-hb",
+		})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("unknown cluster", func(t *testing.T) {
+		rec := doJSONRequest(router, http.MethodPost, "/v1/federation/heartbeat", map[string]string{
+			"cluster_id": "nonexistent",
+		})
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("got %d, want 404; body=%s", rec.Code, rec.Body.String())
+		}
+	})
+}
