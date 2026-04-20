@@ -3,6 +3,7 @@ package trace
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sort"
 	"sync"
 	"time"
@@ -102,7 +103,10 @@ func (a *Assembler) AssembleTrace(ctx context.Context, correlationID string) (*T
 	// Build queue name map
 	queueNames := make(map[string]string)
 	if a.queues != nil {
-		queues, _ := a.queues.ListQueues(ctx, domain.QueueFilters{})
+		queues, err := a.queues.ListQueues(ctx, domain.QueueFilters{})
+		if err != nil {
+			slog.Error("trace: failed to list queues for name map", "error", err)
+		}
 		for _, q := range queues {
 			queueNames[q.ID] = q.Name
 		}
@@ -126,7 +130,10 @@ func (a *Assembler) AssembleTrace(ctx context.Context, correlationID string) (*T
 
 		// Count attempts
 		if a.attempts != nil {
-			attempts, _ := a.attempts.ListAttempts(ctx, domain.JobFilters{JobID: job.ID})
+			attempts, err := a.attempts.ListAttempts(ctx, domain.JobFilters{JobID: job.ID})
+			if err != nil {
+				slog.Error("trace: failed to list attempts", "job_id", job.ID, "error", err)
+			}
 			span.AttemptCount = len(attempts)
 		}
 
