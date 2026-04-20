@@ -32,11 +32,11 @@ func NewRouter(h *Handler, cfg RouterConfig) http.Handler {
 	if cfg.APIKey != "" {
 		r.Use(apimiddleware.APIKeyAuth(cfg.APIKey, "/health"))
 	}
-	if cfg.AuthEnabled && cfg.KeyStore != nil {
-		r.Use(apimiddleware.RBACAuth(cfg.KeyStore, "/health", "/metrics"))
-	}
 	if cfg.RateLimit > 0 {
 		r.Use(apimiddleware.RateLimiter(cfg.RateLimit))
+	}
+	if cfg.AuthEnabled && cfg.KeyStore != nil {
+		r.Use(apimiddleware.RBACAuth(cfg.KeyStore, "/health", "/metrics"))
 	}
 
 	r.Get("/v1/queues", h.ListQueues)
