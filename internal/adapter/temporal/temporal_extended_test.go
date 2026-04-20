@@ -1,0 +1,101 @@
+package temporaladapter
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/workergraph/workergraph/internal/domain"
+)
+
+func TestNew_Defaults(t *testing.T) {
+	a := New(Config{})
+	if a.cfg.Namespace != "default" {
+		t.Fatalf("expected default, got %s", a.cfg.Namespace)
+	}
+	if a.cfg.WorkspaceID != "temporal" {
+		t.Fatalf("expected temporal, got %s", a.cfg.WorkspaceID)
+	}
+	if a.cfg.PollInterval != 15*time.Second {
+		t.Fatalf("expected 15s, got %s", a.cfg.PollInterval)
+	}
+}
+
+func TestDemoPoll_WorkflowMapping(t *testing.T) {
+	a := New(Config{DemoMode: true, WorkspaceID: "ws", Namespace: "prod"})
+	envs, err := a.Poll(context.Background(), time.Time{})
+	if err != nil {
+		t.Fatalf("poll: %v", err)
+	}
+
+	types := map[string]int{}
+	for _, e := range envs {
+		types[e.EntityType]++
+		if e.WorkspaceID != "ws" {
+			t.Fatalf("expected ws, got %s", e.WorkspaceID)
+		}
+	}
+	// 3 workflows (queue) + 3 activities (job) + 1 worker = 7
+	if types["queue"] != 3 {
+		t.Fatalf("expected 3 queues, got %d", types["queue"])
+	}
+	if types["job"] != 3 {
+		t.Fatalf("expected 3 jobs, got %d", types["job"])
+	}
+	if types["worker"] != 1 {
+		t.Fatalf("expected 1 worker, got %d", types["worker"])
+	}
+}
+
+func TestDemoPoll_NamespaceInMetadata(t *testing.T) {
+	a := New(Config{DemoMode: true, Namespace: "custom-ns"})
+	envs, _ := a.Poll(context.Background(), time.Time{})
+	for _, e := range envs {
+		if e.EntityType == "queue" {
+			ns, ok := e.SourceMetadata["namespace"].(string)
+			if !ok || ns != "custom-ns" {
+				t.Fatalf("expected custom-ns namespace, got %v", e.SourceMetadata["namespace"])
+			}
+		}
+	}
+}
+
+func TestStream_ContextCancellation(t *testing.T) {
+	a := New(Config{DemoMode: true, PollInterval: 50 * time.Millisecond})
+	ctx, cancel := context.WithCancel(context.Background())
+	sink := make(chan domain.Envelope, 100)
+
+	a.Stream(ctx, sink)
+	select {
+	case <-sink:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timeout")
+	}
+	cancel()
+	time.Sleep(100 * time.Millisecond)
+}
+
+func TestHealth_DemoVsLive(t *testing.T) {
+	demo := New(Config{DemoMode: true})
+	status, _ := demo.Health(context.Background())
+	if !status.Healthy {
+		t.Fatal("expected healthy")
+	}
+
+	live := New(Config{DemoMode: false, HostPort: "temporal.local:7233"})
+	status, _ = live.Health(context.Background())
+	if !status.Healthy {
+		t.Fatal("expected healthy")
+	}
+}
+
+func TestLivePoll_ReturnsNil(t *testing.T) {
+	a := New(Config{DemoMode: false})
+	envs, err := a.Poll(context.Background(), time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(envs) != 0 {
+		t.Fatalf("expected 0, got %d", len(envs))
+	}
+}
