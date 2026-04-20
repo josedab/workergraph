@@ -89,7 +89,8 @@ func (e *OTLPExporter) Flush(ctx context.Context) error {
 
 	slog.Debug("otel: exporting batch", "spans", len(spans), "metrics", len(metrics), "endpoint", e.cfg.Endpoint)
 
-	_ = batch // In production, this would POST to e.cfg.Endpoint via OTLP/HTTP
+	// TODO: POST batch to e.cfg.Endpoint via OTLP/HTTP
+	slog.Debug("otel: batch export not yet implemented, batch discarded", "spans", len(batch.Spans), "metrics", len(batch.Metrics))
 	return nil
 }
 
