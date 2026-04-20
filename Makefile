@@ -1,4 +1,4 @@
-.PHONY: build test test-integration lint run clean docker docker-up docker-down fmt vet dashboard-dev test-dashboard run-dashboard run-all seed check test-coverage dev install-hooks doctor help
+.PHONY: build test test-integration lint run clean docker docker-up docker-down fmt vet dashboard-dev test-dashboard run-dashboard run-all seed check test-coverage dev install-hooks doctor setup test-single help
 
 VERSION ?= 0.1.0
 BIN_DIR ?= bin
@@ -109,6 +109,16 @@ install-hooks: ## Install git pre-commit hook that runs make check
 	@chmod +x .git/hooks/pre-commit
 	@echo "Pre-commit hook installed."
 
+setup: ## One-command project bootstrap
+	@$(MAKE) doctor
+	@$(MAKE) build
+	@$(MAKE) install-hooks
+	@echo ""
+	@echo "✅ Ready! Run: make run"
+
+test-single: ## Run a single test: make test-single TEST=TestName PKG=./internal/...
+	go test -race -count=1 -run $(TEST) $(PKG)
+
 doctor: ## Check development environment prerequisites
 	@echo "Checking development prerequisites..."
 	@echo ""
@@ -160,6 +170,12 @@ doctor: ## Check development environment prerequisites
 		echo "✅ $$(golangci-lint --version 2>/dev/null | head -1)"; \
 	else \
 		echo "⚠️  not found (optional — https://golangci-lint.run/welcome/install/)"; \
+	fi
+	@printf "  pre-commit hook: "; \
+	if [ -f .git/hooks/pre-commit ] && grep -q 'make check' .git/hooks/pre-commit 2>/dev/null; then \
+		echo "✅ installed"; \
+	else \
+		echo "⚠️  not installed. Run: make install-hooks"; \
 	fi
 	@echo ""
 
