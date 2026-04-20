@@ -30,7 +30,18 @@ type APIKey struct {
 // RolePermissions maps roles to allowed HTTP method+path patterns.
 var RolePermissions = map[domain.Role][]Permission{
 	domain.RoleViewer: {
-		{Method: "GET", PathPrefix: "/v1/"},
+		{Method: "GET", PathPrefix: "/v1/queues"},
+		{Method: "GET", PathPrefix: "/v1/jobs"},
+		{Method: "GET", PathPrefix: "/v1/workers"},
+		{Method: "GET", PathPrefix: "/v1/incidents"},
+		{Method: "GET", PathPrefix: "/v1/policies"},
+		{Method: "GET", PathPrefix: "/v1/slos"},
+		{Method: "GET", PathPrefix: "/v1/deployments"},
+		{Method: "GET", PathPrefix: "/v1/adapters/health"},
+		{Method: "GET", PathPrefix: "/v1/snapshot"},
+		{Method: "GET", PathPrefix: "/v1/query/suggestions"},
+		{Method: "GET", PathPrefix: "/v1/playbooks/executions"},
+		{Method: "GET", PathPrefix: "/v1/workspaces"},
 		{Method: "GET", PathPrefix: "/health"},
 		{Method: "GET", PathPrefix: "/metrics"},
 		{Method: "GET", PathPrefix: "/graphql"},
@@ -43,6 +54,9 @@ var RolePermissions = map[domain.Role][]Permission{
 		{Method: "POST", PathPrefix: "/v1/remediations/"},
 		{Method: "POST", PathPrefix: "/v1/graph/"},
 		{Method: "POST", PathPrefix: "/graphql"},
+		{Method: "POST", PathPrefix: "/v1/federation/clusters"},
+		{Method: "POST", PathPrefix: "/v1/federation/snapshots"},
+		{Method: "POST", PathPrefix: "/v1/federation/heartbeat"},
 	},
 	domain.RoleAdmin: {
 		{Method: "*", PathPrefix: "/"},

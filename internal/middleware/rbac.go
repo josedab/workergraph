@@ -64,3 +64,11 @@ func GetRole(ctx context.Context) string {
 	}
 	return ""
 }
+
+// GetAPIKey returns the authenticated API key from the request context.
+func GetAPIKey(ctx context.Context) *auth.APIKey {
+	if key, ok := ctx.Value(apiKeyContextKey).(*auth.APIKey); ok {
+		return key
+	}
+	return nil
+}
