@@ -10,6 +10,7 @@ import (
 	"github.com/workergraph/workergraph/internal/domain"
 )
 
+// Config holds the connection and polling settings for the Celery adapter.
 type Config struct {
 	BrokerURL     string
 	ResultBackend string
@@ -17,11 +18,13 @@ type Config struct {
 	WorkspaceID   string
 }
 
+// CeleryAdapter polls Celery task state and emits normalized envelopes.
 type CeleryAdapter struct {
 	cfg Config
 	seq uint64
 }
 
+// New creates a new CeleryAdapter with the given configuration.
 func New(cfg Config) *CeleryAdapter {
 	if cfg.WorkspaceID == "" {
 		cfg.WorkspaceID = "demo-celery"

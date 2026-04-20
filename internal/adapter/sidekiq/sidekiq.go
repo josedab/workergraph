@@ -15,6 +15,7 @@ import (
 	"github.com/workergraph/workergraph/internal/domain"
 )
 
+// Config holds the connection and polling settings for the Sidekiq adapter.
 type Config struct {
 	RedisAddr     string
 	RedisPassword string
@@ -26,12 +27,14 @@ type Config struct {
 	DemoMode      bool
 }
 
+// SidekiqAdapter polls Sidekiq queues via Redis and emits normalized envelopes.
 type SidekiqAdapter struct {
 	cfg    Config
 	seq    uint64
 	client *redis.Client
 }
 
+// New creates a new SidekiqAdapter with the given configuration.
 func New(cfg Config) *SidekiqAdapter {
 	if cfg.Namespace == "" {
 		cfg.Namespace = "default"

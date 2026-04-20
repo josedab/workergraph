@@ -41,6 +41,7 @@ var (
 	_ storepkg.GraphStore       = (*Store)(nil)
 )
 
+// NewStore creates a new in-memory Store with empty collections.
 func NewStore() *Store {
 	return &Store{
 		queues:       make(map[string]domain.Queue),

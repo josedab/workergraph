@@ -10,6 +10,7 @@ import (
 	"github.com/workergraph/workergraph/internal/domain"
 )
 
+// Config holds the connection and polling settings for the BullMQ adapter.
 type Config struct {
 	RedisAddr    string
 	QueuePrefix  string
@@ -17,11 +18,13 @@ type Config struct {
 	WorkspaceID  string
 }
 
+// BullMQAdapter polls BullMQ queues via Redis and emits normalized envelopes.
 type BullMQAdapter struct {
 	cfg Config
 	seq uint64
 }
 
+// New creates a new BullMQAdapter with the given configuration.
 func New(cfg Config) *BullMQAdapter {
 	if cfg.QueuePrefix == "" {
 		cfg.QueuePrefix = "bull"

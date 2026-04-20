@@ -2,6 +2,7 @@ package domain
 
 import "time"
 
+// Envelope wraps a normalized event from any adapter for unified processing.
 type Envelope struct {
 	EventID        string                 `json:"event_id"`
 	WorkspaceID    string                 `json:"workspace_id"`
@@ -14,12 +15,14 @@ type Envelope struct {
 	SourceMetadata map[string]interface{} `json:"source_metadata"`
 }
 
+// SourceInfo identifies the technology and adapter that produced an envelope.
 type SourceInfo struct {
 	Technology     Technology `json:"technology"`
 	AdapterVersion string     `json:"adapter_version"`
 	Cluster        string     `json:"cluster"`
 }
 
+// NormalizedData contains adapter-agnostic fields extracted from a raw event.
 type NormalizedData struct {
 	QueueID       string `json:"queue_id"`
 	JobID         string `json:"job_id"`

@@ -14,6 +14,7 @@ import (
 	storepkg "github.com/workergraph/workergraph/internal/store"
 )
 
+// Store implements the storage interfaces using a PostgreSQL database.
 type Store struct {
 	db *sql.DB
 }
@@ -33,6 +34,7 @@ var (
 	_ storepkg.GraphStore       = (*Store)(nil)
 )
 
+// NewStore opens a PostgreSQL connection and returns a new Store.
 func NewStore(connString string) (*Store, error) {
 	db, err := sql.Open("postgres", connString)
 	if err != nil {

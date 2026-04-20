@@ -1,5 +1,6 @@
 package domain
 
+// QueueFilters specifies the criteria for filtering queue listings.
 type QueueFilters struct {
 	Environment string      `json:"environment"`
 	RiskLevel   RiskLevel   `json:"risk_level"`
@@ -10,6 +11,7 @@ type QueueFilters struct {
 	Offset      int         `json:"offset"`
 }
 
+// JobFilters specifies the criteria for filtering job listings.
 type JobFilters struct {
 	QueueID       string    `json:"queue_id"`
 	JobID         string    `json:"job_id"`
@@ -20,6 +22,7 @@ type JobFilters struct {
 	Offset        int       `json:"offset"`
 }
 
+// WorkerFilters specifies the criteria for filtering worker listings.
 type WorkerFilters struct {
 	PoolID     string       `json:"pool_id"`
 	Status     WorkerStatus `json:"status"`
@@ -29,6 +32,7 @@ type WorkerFilters struct {
 	Offset     int          `json:"offset"`
 }
 
+// IncidentFilters specifies the criteria for filtering incident listings.
 type IncidentFilters struct {
 	Status   IncidentStatus   `json:"status"`
 	Severity IncidentSeverity `json:"severity"`
@@ -37,11 +41,13 @@ type IncidentFilters struct {
 	Offset   int              `json:"offset"`
 }
 
+// SortField defines a field name and direction used for ordering query results.
 type SortField struct {
 	Field     string `json:"field"`
 	Direction string `json:"direction"`
 }
 
+// GraphQuery describes a graph traversal request with filters and sorting.
 type GraphQuery struct {
 	Entity  string                 `json:"entity"`
 	Filters map[string]interface{} `json:"filters"`

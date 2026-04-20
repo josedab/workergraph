@@ -168,6 +168,7 @@ type KafkaAdapterConfig struct {
 	DemoMode     bool     `yaml:"demo_mode"`
 }
 
+// Default returns a Config populated with sensible default values.
 func Default() *Config {
 	return &Config{
 		Server: ServerConfig{
@@ -210,6 +211,7 @@ func Default() *Config {
 	}
 }
 
+// Load reads and parses a YAML configuration file from the given path.
 func Load(path string) (*Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {

@@ -20,12 +20,14 @@ import (
 	"github.com/workergraph/workergraph/internal/domain"
 )
 
+// Config holds the settings for the generic webhook adapter.
 type Config struct {
 	ListenAddr    string `yaml:"listen_addr" json:"listen_addr"`
 	WorkspaceID   string `yaml:"workspace_id" json:"workspace_id"`
 	WebhookSecret string `yaml:"webhook_secret" json:"webhook_secret"`
 }
 
+// GenericAdapter accepts webhook payloads over HTTP and buffers them as envelopes.
 type GenericAdapter struct {
 	cfg    Config
 	mu     sync.Mutex
@@ -39,6 +41,7 @@ const maxBufferSize = 10000
 // maxBatchSize limits the number of envelopes accepted in a single ingest request.
 const maxBatchSize = 500
 
+// New creates a new GenericAdapter with the given configuration.
 func New(cfg Config) *GenericAdapter {
 	return &GenericAdapter{
 		cfg:    cfg,
