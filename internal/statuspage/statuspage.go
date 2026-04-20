@@ -178,7 +178,10 @@ func (g *Generator) RefreshPage(ctx context.Context, pageID string) (*StatusPage
 
 	// Add recent incidents
 	if g.incidents != nil {
-		incs, _ := g.incidents.ListIncidents(ctx, domain.IncidentFilters{})
+		incs, err := g.incidents.ListIncidents(ctx, domain.IncidentFilters{})
+		if err != nil {
+			slog.Error("statuspage: failed to list incidents", "page_id", pageID, "error", err)
+		}
 		var recent []StatusIncident
 		for _, inc := range incs {
 			if now.Sub(inc.FirstSeenAt) < 24*time.Hour {
@@ -252,10 +255,7 @@ func (g *Generator) ListSubscribers(pageID string) []Subscriber {
 }
 
 func (g *Generator) notifySubscribers(pageID string, comp StatusComponent) {
-	// In production, this would send emails/webhooks
-	// For now, this is a placeholder that logs the notification
-	_ = pageID
-	_ = comp
+	slog.Debug("statuspage: component status changed", "page_id", pageID, "component_id", comp.ID, "status", comp.Status)
 }
 
 // WidgetData represents the data for an embeddable widget.
@@ -270,11 +270,11 @@ type WidgetData struct {
 // WidgetHandler serves embeddable widget data as JSON with CORS headers.
 func (g *Generator) WidgetHandler(pageID string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Set CORS headers for iframe embedding
-		w.Header().Set("Access-Control-Allow-Origin", "*")
+		// Set CORS and framing headers for widget embedding
+		w.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
 		w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
 		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("X-Frame-Options", "ALLOWALL")
+		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
@@ -283,7 +283,8 @@ func (g *Generator) WidgetHandler(pageID string) http.HandlerFunc {
 
 		page, err := g.GetPage(pageID)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusNotFound)
+			slog.Error("statuspage: page not found", "page_id", pageID, "error", err)
+			http.Error(w, `{"error":"page not found"}`, http.StatusNotFound)
 			return
 		}
 

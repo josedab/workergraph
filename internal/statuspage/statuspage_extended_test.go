@@ -52,14 +52,15 @@ func TestWidgetHandler_ValidPage(t *testing.T) {
 
 	handler := gen.WidgetHandler("main")
 	req := httptest.NewRequest(http.MethodGet, "/widget", nil)
+	req.Header.Set("Origin", "https://example.com")
 	rec := httptest.NewRecorder()
 	handler(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d", rec.Code)
 	}
-	if rec.Header().Get("Access-Control-Allow-Origin") != "*" {
-		t.Fatal("expected CORS header")
+	if rec.Header().Get("Access-Control-Allow-Origin") != "https://example.com" {
+		t.Fatal("expected CORS header to echo origin")
 	}
 
 	var widget WidgetData
