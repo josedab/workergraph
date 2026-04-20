@@ -235,110 +235,97 @@ func Run(cfg *config.Config) error {
 	return nil
 }
 
+// registerAdapter handles the common adapter registration pattern: parse poll
+// interval, register with the registry, and append to the result slice.
+func registerAdapter(name, rawInterval string, registry *adapter.Registry, registered *[]registeredAdapter, newAdapter func(time.Duration) adapter.Adapter) error {
+	interval, err := parseInterval(rawInterval)
+	if err != nil {
+		return fmt.Errorf("%s poll interval: %w", name, err)
+	}
+	a := newAdapter(interval)
+	if err := registry.Register(a); err != nil {
+		return err
+	}
+	*registered = append(*registered, registeredAdapter{adapter: a, interval: interval})
+	return nil
+}
+
 func buildAdapters(cfg *config.Config, registry *adapter.Registry) ([]registeredAdapter, error) {
 	registered := make([]registeredAdapter, 0, 3)
 	if cfg.Adapters.Sidekiq.Enabled {
-		interval, err := parseInterval(cfg.Adapters.Sidekiq.PollInterval)
-		if err != nil {
-			return nil, fmt.Errorf("sidekiq poll interval: %w", err)
-		}
-		candidate := sidekiqadapter.New(sidekiqadapter.Config{RedisAddr: cfg.Adapters.Sidekiq.RedisAddr, RedisPassword: cfg.Adapters.Sidekiq.RedisPassword, RedisDB: cfg.Adapters.Sidekiq.RedisDB, RedisTLS: cfg.Adapters.Sidekiq.RedisTLS, Namespace: cfg.Adapters.Sidekiq.Namespace, PollInterval: interval, WorkspaceID: cfg.Adapters.Sidekiq.WorkspaceID, DemoMode: cfg.Adapters.Sidekiq.DemoMode})
-		if err := registry.Register(candidate); err != nil {
+		if err := registerAdapter("sidekiq", cfg.Adapters.Sidekiq.PollInterval, registry, &registered, func(interval time.Duration) adapter.Adapter {
+			return sidekiqadapter.New(sidekiqadapter.Config{RedisAddr: cfg.Adapters.Sidekiq.RedisAddr, RedisPassword: cfg.Adapters.Sidekiq.RedisPassword, RedisDB: cfg.Adapters.Sidekiq.RedisDB, RedisTLS: cfg.Adapters.Sidekiq.RedisTLS, Namespace: cfg.Adapters.Sidekiq.Namespace, PollInterval: interval, WorkspaceID: cfg.Adapters.Sidekiq.WorkspaceID, DemoMode: cfg.Adapters.Sidekiq.DemoMode})
+		}); err != nil {
 			return nil, err
 		}
-		registered = append(registered, registeredAdapter{adapter: candidate, interval: interval})
 	}
 	if cfg.Adapters.Celery.Enabled {
-		interval, err := parseInterval(cfg.Adapters.Celery.PollInterval)
-		if err != nil {
-			return nil, fmt.Errorf("celery poll interval: %w", err)
-		}
-		candidate := celeryadapter.New(celeryadapter.Config{BrokerURL: cfg.Adapters.Celery.BrokerURL, ResultBackend: cfg.Adapters.Celery.ResultBackend, PollInterval: interval, WorkspaceID: cfg.Adapters.Celery.WorkspaceID})
-		if err := registry.Register(candidate); err != nil {
+		if err := registerAdapter("celery", cfg.Adapters.Celery.PollInterval, registry, &registered, func(interval time.Duration) adapter.Adapter {
+			return celeryadapter.New(celeryadapter.Config{BrokerURL: cfg.Adapters.Celery.BrokerURL, ResultBackend: cfg.Adapters.Celery.ResultBackend, PollInterval: interval, WorkspaceID: cfg.Adapters.Celery.WorkspaceID})
+		}); err != nil {
 			return nil, err
 		}
-		registered = append(registered, registeredAdapter{adapter: candidate, interval: interval})
 	}
 	if cfg.Adapters.BullMQ.Enabled {
-		interval, err := parseInterval(cfg.Adapters.BullMQ.PollInterval)
-		if err != nil {
-			return nil, fmt.Errorf("bullmq poll interval: %w", err)
-		}
-		candidate := bullmqadapter.New(bullmqadapter.Config{RedisAddr: cfg.Adapters.BullMQ.RedisAddr, QueuePrefix: cfg.Adapters.BullMQ.QueuePrefix, PollInterval: interval, WorkspaceID: cfg.Adapters.BullMQ.WorkspaceID})
-		if err := registry.Register(candidate); err != nil {
+		if err := registerAdapter("bullmq", cfg.Adapters.BullMQ.PollInterval, registry, &registered, func(interval time.Duration) adapter.Adapter {
+			return bullmqadapter.New(bullmqadapter.Config{RedisAddr: cfg.Adapters.BullMQ.RedisAddr, QueuePrefix: cfg.Adapters.BullMQ.QueuePrefix, PollInterval: interval, WorkspaceID: cfg.Adapters.BullMQ.WorkspaceID})
+		}); err != nil {
 			return nil, err
 		}
-		registered = append(registered, registeredAdapter{adapter: candidate, interval: interval})
 	}
 	if cfg.Adapters.Kubernetes.Enabled {
-		interval, err := parseInterval(cfg.Adapters.Kubernetes.PollInterval)
-		if err != nil {
-			return nil, fmt.Errorf("kubernetes poll interval: %w", err)
-		}
-		candidate := k8sadapter.New(k8sadapter.Config{
-			APIServer:    cfg.Adapters.Kubernetes.APIServer,
-			BearerToken:  cfg.Adapters.Kubernetes.BearerToken,
-			Namespace:    cfg.Adapters.Kubernetes.Namespace,
-			PollInterval: interval,
-			WorkspaceID:  cfg.Adapters.Kubernetes.WorkspaceID,
-			Insecure:     cfg.Adapters.Kubernetes.Insecure,
-		})
-		if err := registry.Register(candidate); err != nil {
+		if err := registerAdapter("kubernetes", cfg.Adapters.Kubernetes.PollInterval, registry, &registered, func(interval time.Duration) adapter.Adapter {
+			return k8sadapter.New(k8sadapter.Config{
+				APIServer:    cfg.Adapters.Kubernetes.APIServer,
+				BearerToken:  cfg.Adapters.Kubernetes.BearerToken,
+				Namespace:    cfg.Adapters.Kubernetes.Namespace,
+				PollInterval: interval,
+				WorkspaceID:  cfg.Adapters.Kubernetes.WorkspaceID,
+				Insecure:     cfg.Adapters.Kubernetes.Insecure,
+			})
+		}); err != nil {
 			return nil, err
 		}
-		registered = append(registered, registeredAdapter{adapter: candidate, interval: interval})
 	}
 	if cfg.Adapters.Temporal.Enabled {
-		interval, err := parseInterval(cfg.Adapters.Temporal.PollInterval)
-		if err != nil {
-			return nil, fmt.Errorf("temporal poll interval: %w", err)
-		}
-		candidate := temporaladapter.New(temporaladapter.Config{
-			HostPort:     cfg.Adapters.Temporal.HostPort,
-			Namespace:    cfg.Adapters.Temporal.Namespace,
-			PollInterval: interval,
-			WorkspaceID:  cfg.Adapters.Temporal.WorkspaceID,
-			DemoMode:     cfg.Adapters.Temporal.DemoMode,
-		})
-		if err := registry.Register(candidate); err != nil {
+		if err := registerAdapter("temporal", cfg.Adapters.Temporal.PollInterval, registry, &registered, func(interval time.Duration) adapter.Adapter {
+			return temporaladapter.New(temporaladapter.Config{
+				HostPort:     cfg.Adapters.Temporal.HostPort,
+				Namespace:    cfg.Adapters.Temporal.Namespace,
+				PollInterval: interval,
+				WorkspaceID:  cfg.Adapters.Temporal.WorkspaceID,
+				DemoMode:     cfg.Adapters.Temporal.DemoMode,
+			})
+		}); err != nil {
 			return nil, err
 		}
-		registered = append(registered, registeredAdapter{adapter: candidate, interval: interval})
 	}
 	if cfg.Adapters.SQS.Enabled {
-		interval, err := parseInterval(cfg.Adapters.SQS.PollInterval)
-		if err != nil {
-			return nil, fmt.Errorf("sqs poll interval: %w", err)
-		}
-		candidate := sqsadapter.New(sqsadapter.Config{
-			Region:       cfg.Adapters.SQS.Region,
-			QueueURLs:    cfg.Adapters.SQS.QueueURLs,
-			PollInterval: interval,
-			WorkspaceID:  cfg.Adapters.SQS.WorkspaceID,
-			DemoMode:     cfg.Adapters.SQS.DemoMode,
-		})
-		if err := registry.Register(candidate); err != nil {
+		if err := registerAdapter("sqs", cfg.Adapters.SQS.PollInterval, registry, &registered, func(interval time.Duration) adapter.Adapter {
+			return sqsadapter.New(sqsadapter.Config{
+				Region:       cfg.Adapters.SQS.Region,
+				QueueURLs:    cfg.Adapters.SQS.QueueURLs,
+				PollInterval: interval,
+				WorkspaceID:  cfg.Adapters.SQS.WorkspaceID,
+				DemoMode:     cfg.Adapters.SQS.DemoMode,
+			})
+		}); err != nil {
 			return nil, err
 		}
-		registered = append(registered, registeredAdapter{adapter: candidate, interval: interval})
 	}
 	if cfg.Adapters.Kafka.Enabled {
-		interval, err := parseInterval(cfg.Adapters.Kafka.PollInterval)
-		if err != nil {
-			return nil, fmt.Errorf("kafka poll interval: %w", err)
-		}
-		candidate := kafkaadapter.New(kafkaadapter.Config{
-			Brokers:      cfg.Adapters.Kafka.Brokers,
-			GroupID:      cfg.Adapters.Kafka.GroupID,
-			Topics:       cfg.Adapters.Kafka.Topics,
-			PollInterval: interval,
-			WorkspaceID:  cfg.Adapters.Kafka.WorkspaceID,
-			DemoMode:     cfg.Adapters.Kafka.DemoMode,
-		})
-		if err := registry.Register(candidate); err != nil {
+		if err := registerAdapter("kafka", cfg.Adapters.Kafka.PollInterval, registry, &registered, func(interval time.Duration) adapter.Adapter {
+			return kafkaadapter.New(kafkaadapter.Config{
+				Brokers:      cfg.Adapters.Kafka.Brokers,
+				GroupID:      cfg.Adapters.Kafka.GroupID,
+				Topics:       cfg.Adapters.Kafka.Topics,
+				PollInterval: interval,
+				WorkspaceID:  cfg.Adapters.Kafka.WorkspaceID,
+				DemoMode:     cfg.Adapters.Kafka.DemoMode,
+			})
+		}); err != nil {
 			return nil, err
 		}
-		registered = append(registered, registeredAdapter{adapter: candidate, interval: interval})
 	}
 	return registered, nil
 }
@@ -405,14 +392,14 @@ func buildSharedMiddleware(cfg *config.Config, keyStore *auth.KeyStore) []func(h
 		apimiddleware.CORS(cfg.Server.CORSOrigins),
 		apimiddleware.RequestID,
 	}
+	if cfg.Server.RateLimit > 0 {
+		mw = append(mw, apimiddleware.RateLimiter(cfg.Server.RateLimit))
+	}
 	if cfg.Server.APIKey != "" {
 		mw = append(mw, apimiddleware.APIKeyAuth(cfg.Server.APIKey, "/health"))
 	}
 	if cfg.Server.Auth.Enabled && keyStore != nil {
 		mw = append(mw, apimiddleware.RBACAuth(keyStore, "/health", "/metrics"))
-	}
-	if cfg.Server.RateLimit > 0 {
-		mw = append(mw, apimiddleware.RateLimiter(cfg.Server.RateLimit))
 	}
 	return mw
 }
