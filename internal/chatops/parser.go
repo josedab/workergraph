@@ -3,6 +3,7 @@ package chatops
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -283,9 +284,18 @@ func handleCriticalIncidents(ctx context.Context, p *Parser, _ string) (*QueryRe
 }
 
 func handleSystemSummary(ctx context.Context, p *Parser, _ string) (*QueryResult, error) {
-	queues, _ := p.queues.ListQueues(ctx, domain.QueueFilters{})
-	workers, _ := p.workers.ListWorkers(ctx, domain.WorkerFilters{})
-	incidents, _ := p.incidents.ListIncidents(ctx, domain.IncidentFilters{Status: domain.IncidentStatusActive})
+	queues, err := p.queues.ListQueues(ctx, domain.QueueFilters{})
+	if err != nil {
+		slog.Error("chatops: failed to list queues for summary", "error", err)
+	}
+	workers, err := p.workers.ListWorkers(ctx, domain.WorkerFilters{})
+	if err != nil {
+		slog.Error("chatops: failed to list workers for summary", "error", err)
+	}
+	incidents, err := p.incidents.ListIncidents(ctx, domain.IncidentFilters{Status: domain.IncidentStatusActive})
+	if err != nil {
+		slog.Error("chatops: failed to list incidents for summary", "error", err)
+	}
 
 	summary := map[string]interface{}{
 		"total_queues":    len(queues),
