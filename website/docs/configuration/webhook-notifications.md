@@ -5,7 +5,7 @@ sidebar_position: 3
 
 # Webhook Notifications
 
-WorkerGraph can send HTTP webhook notifications when incidents are detected. The webhook subscriber listens on the internal event bus and POSTs a JSON payload to a configurable URL for every incident event.
+WorkerGraph can send HTTP webhook notifications when incidents are detected. The notification system supports generic webhooks, native Slack integration, PagerDuty integration, and severity-based routing rules. The webhook subscriber listens on the internal event bus and POSTs a JSON payload to a configurable URL for every incident event.
 
 ## Configuration
 
@@ -97,3 +97,67 @@ webhook:
     Authorization: "Token token=your-pagerduty-token"
   timeout: 10s
 ```
+
+---
+
+## Native Notification Channels
+
+In addition to generic webhooks, WorkerGraph supports native Slack and PagerDuty integration with severity-based routing. These are configured under the `notifications` top-level key in `workergraph.yaml`.
+
+### Full notifications configuration
+
+```yaml
+notifications:
+  slack:
+    enabled: true
+    webhook_url: "https://hooks.slack.com/services/T00/B00/xxxx"
+    channel: "#ops-alerts"
+    bot_token: "xoxb-your-bot-token"
+
+  pagerduty:
+    enabled: true
+    routing_key: "your-pagerduty-integration-key"
+
+  webhook:
+    enabled: true
+    url: "https://your-service.example.com/hooks/workergraph"
+    headers:
+      Authorization: "Bearer your-webhook-secret"
+
+  routing:
+    - severity: sev1
+      channels: ["slack", "pagerduty"]
+    - severity: sev2
+      channels: ["slack", "pagerduty"]
+    - severity: sev3
+      channels: ["slack"]
+    - severity: sev4
+      channels: ["webhook"]
+```
+
+### Slack configuration
+
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `enabled` | bool | `false` | Enable or disable Slack notifications. |
+| `webhook_url` | string | *(required)* | Slack incoming webhook URL. |
+| `channel` | string | `""` | Default Slack channel for notifications. Overrides the webhook default if set. |
+| `bot_token` | string | `""` | Slack bot token for richer integration (e.g. posting to specific channels). |
+
+### PagerDuty configuration
+
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `enabled` | bool | `false` | Enable or disable PagerDuty notifications. |
+| `routing_key` | string | *(required)* | PagerDuty Events API v2 integration/routing key. |
+
+### Routing rules
+
+Routing rules map incident severity levels to notification channels. Each rule specifies which channels should receive notifications for a given severity.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `severity` | string | Incident severity to match (e.g. `sev1`, `sev2`, `sev3`, `sev4`, `sev5`). |
+| `channels` | []string | List of notification channels to activate. Valid values: `"slack"`, `"pagerduty"`, `"webhook"`. |
+
+When an incident is detected, WorkerGraph looks up the matching routing rule by severity and sends notifications to all configured channels in the rule. If no routing rule matches, the default behavior is to send to all enabled channels.
