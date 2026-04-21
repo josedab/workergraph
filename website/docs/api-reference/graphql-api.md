@@ -233,3 +233,73 @@ Examples:
 - REST `risk_score` -> GraphQL `riskScore`
 - REST `queue_id` -> GraphQL `queueID`
 - REST `first_seen_at` -> GraphQL `firstSeenAt`
+
+---
+
+## Subscriptions (SSE)
+
+WorkerGraph supports GraphQL subscriptions over Server-Sent Events (SSE). The subscription endpoint is at `/graphql/stream`.
+
+### Endpoint
+
+```text
+POST http://localhost:8080/graphql/stream
+Content-Type: application/json
+```
+
+### Available subscriptions
+
+| Subscription | Entity Type | Description |
+| --- | --- | --- |
+| `queueStatusChanged` | queue | Fires when a queue status changes |
+| `newIncident` | incident | Fires when a new incident is detected |
+| `workerPoolScaled` | worker | Fires when a worker pool scales |
+
+If no specific subscription is requested, all events are streamed.
+
+### Example: Subscribe to queue status changes
+
+```bash
+curl -N -X POST http://localhost:8080/graphql/stream \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"subscription { queueStatusChanged { queueId status eventType occurredAt metadata } }"}'
+```
+
+Response (SSE stream):
+
+```text
+event: next
+data: {"data":{"queueStatusChanged":{"queueId":"queue-1","status":"degraded","eventType":"queue.status_changed","occurredAt":"2025-05-02T16:00:00Z","metadata":{}}}}
+
+: heartbeat
+```
+
+### Example: Subscribe to new incidents
+
+```bash
+curl -N -X POST http://localhost:8080/graphql/stream \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"subscription { newIncident { incidentId eventType occurredAt metadata } }"}'
+```
+
+### Example: Subscribe to all events
+
+```bash
+curl -N -X POST http://localhost:8080/graphql/stream \
+  -H 'Content-Type: application/json' \
+  -d '{"query":""}'
+```
+
+Response includes generic events:
+
+```text
+event: next
+data: {"data":{"event":{"entityType":"queue","entityId":"queue-1","eventType":"queue.updated","occurredAt":"2025-05-02T16:00:00Z","metadata":{}}}}
+```
+
+### Connection behavior
+
+- **Heartbeat**: A `: heartbeat` comment is sent every 15 seconds to keep the connection alive.
+- **Content-Type**: Responses use `text/event-stream`.
+- **Caching**: `Cache-Control: no-cache` is set to prevent buffering.
+- **Termination**: The stream ends when the client disconnects or the server shuts down.
