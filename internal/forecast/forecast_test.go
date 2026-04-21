@@ -109,3 +109,77 @@ func TestGenerateScalingRecommendation(t *testing.T) {
 		t.Errorf("should not recommend more workers than current")
 	}
 }
+
+func TestPredictSLOViolations_NoViolation(t *testing.T) {
+	now := time.Now().UTC()
+	depths := make([]float64, 30)
+	timestamps := make([]time.Time, 30)
+	for i := range depths {
+		depths[i] = 5 + float64(i%3) // low, stable values
+		timestamps[i] = now.Add(time.Duration(i) * 5 * time.Minute)
+	}
+
+	sloThresholds := map[string]float64{"max_backlog_depth": 1000}
+	preds, err := PredictSLOViolations("q-1", depths, timestamps, sloThresholds)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// With stable low data, no violations expected against a high threshold
+	for _, p := range preds {
+		if p.SLOMetric == "max_backlog_depth" {
+			t.Errorf("unexpected backlog violation with stable low data")
+		}
+	}
+}
+
+func TestPredictSLOViolations_InsufficientData(t *testing.T) {
+	preds, err := PredictSLOViolations("q-1", []float64{1}, nil, map[string]float64{"max_backlog_depth": 10})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(preds) != 0 {
+		t.Errorf("expected no predictions with insufficient data, got %d", len(preds))
+	}
+}
+
+func TestGenerateCapacityPlan(t *testing.T) {
+	now := time.Now().UTC()
+	depths := make([]float64, 30)
+	timestamps := make([]time.Time, 30)
+	for i := range depths {
+		// Exponential-ish growth to ensure trend detection
+		depths[i] = 10 * math.Pow(1.1, float64(i))
+		timestamps[i] = now.Add(time.Duration(i) * 5 * time.Minute)
+	}
+
+	state := CapacityState{
+		QueueDepth:     depths[len(depths)-1],
+		WorkerCount:    5,
+		AvgOccupancy:   0.7,
+		ProcessingRate: 50,
+	}
+
+	plan, err := GenerateCapacityPlan("q-plan", depths, timestamps, state, map[string]float64{"max_backlog_depth": 100})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if plan.QueueID != "q-plan" {
+		t.Errorf("expected q-plan, got %s", plan.QueueID)
+	}
+	if plan.Forecast == nil {
+		t.Error("expected forecast in capacity plan")
+	}
+	if plan.UtilizationTrend == "decreasing" {
+		t.Errorf("expected non-decreasing trend for growing data, got %s", plan.UtilizationTrend)
+	}
+	if plan.Scaling.RecommendedWorkers < 1 {
+		t.Error("expected at least 1 recommended worker")
+	}
+}
+
+func TestGenerateCapacityPlan_InsufficientData(t *testing.T) {
+	_, err := GenerateCapacityPlan("q-1", []float64{5}, nil, CapacityState{}, nil)
+	if err == nil {
+		t.Error("expected error with insufficient data")
+	}
+}
