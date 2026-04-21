@@ -5,7 +5,7 @@ sidebar_position: 3
 
 # MCP Tools
 
-The WorkerGraph MCP server is read-only and currently exposes five tools.
+The WorkerGraph MCP server currently exposes seven tools.
 
 ## Tool list
 
@@ -89,6 +89,40 @@ The WorkerGraph MCP server is read-only and currently exposes five tools.
     "queue_id": {"type": "string"},
     "limit": {"type": "integer"},
     "offset": {"type": "integer"}
+  }
+}
+```
+
+### `execute_remediation`
+
+**Description:** Execute a remediation plan by ID with optional dry-run mode.
+
+**Input schema:**
+
+```json
+{
+  "type": "object",
+  "required": ["plan_id"],
+  "properties": {
+    "plan_id": {"type": "string"},
+    "dry_run": {"type": "boolean"}
+  }
+}
+```
+
+### `approve_plan`
+
+**Description:** Approve a pending remediation plan for execution.
+
+**Input schema:**
+
+```json
+{
+  "type": "object",
+  "required": ["plan_id"],
+  "properties": {
+    "plan_id": {"type": "string"},
+    "approver": {"type": "string"}
   }
 }
 ```
