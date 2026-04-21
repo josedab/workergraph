@@ -111,3 +111,57 @@ func TestControlPlane_User(t *testing.T) {
 		t.Error("expected error for nonexistent user")
 	}
 }
+
+func TestControlPlane_ProvisionWorkspace(t *testing.T) {
+	cp := New(nil)
+	result, err := cp.ProvisionWorkspace(ProvisionRequest{
+		WorkspaceName: "test-workspace",
+		OwnerEmail:    "owner@example.com",
+		PlanID:        "pro",
+	})
+	if err != nil {
+		t.Fatalf("provision failed: %v", err)
+	}
+	if result.WorkspaceID == "" {
+		t.Error("expected workspace ID")
+	}
+	if result.Subscription == nil {
+		t.Error("expected subscription")
+	}
+	if result.Subscription.PlanID != "pro" {
+		t.Errorf("expected pro plan, got %s", result.Subscription.PlanID)
+	}
+	if result.AgentToken == nil {
+		t.Error("expected agent token")
+	}
+	if result.Status != "provisioned" {
+		t.Errorf("expected provisioned status, got %s", result.Status)
+	}
+}
+
+func TestControlPlane_ProvisionWorkspace_Validation(t *testing.T) {
+	cp := New(nil)
+	_, err := cp.ProvisionWorkspace(ProvisionRequest{WorkspaceName: "", OwnerEmail: "test@example.com"})
+	if err == nil {
+		t.Error("expected error for empty workspace name")
+	}
+
+	_, err = cp.ProvisionWorkspace(ProvisionRequest{WorkspaceName: "test", OwnerEmail: ""})
+	if err == nil {
+		t.Error("expected error for empty owner email")
+	}
+}
+
+func TestControlPlane_ProvisionWorkspace_DefaultPlan(t *testing.T) {
+	cp := New(nil)
+	result, err := cp.ProvisionWorkspace(ProvisionRequest{
+		WorkspaceName: "free-workspace",
+		OwnerEmail:    "free@example.com",
+	})
+	if err != nil {
+		t.Fatalf("provision failed: %v", err)
+	}
+	if result.Subscription.PlanID != "free" {
+		t.Errorf("expected free plan as default, got %s", result.Subscription.PlanID)
+	}
+}
