@@ -174,3 +174,127 @@ func TestEngine_ListExecutions(t *testing.T) {
 		t.Errorf("expected 1 execution, got %d", len(execs))
 	}
 }
+
+func TestEngine_ApproveExecution(t *testing.T) {
+	engine := NewEngine(nil)
+	pb := &Playbook{
+		Name:    "approve-test",
+		Trigger: Trigger{IncidentType: "backlog_growth"},
+		Actions: []Action{
+			{Type: "wait_for_approval"},
+			{Type: "notify_slack", Parameters: map[string]string{"channel": "#ops"}},
+		},
+	}
+	engine.Register(pb)
+
+	execs, _ := engine.Evaluate(context.Background(), domain.Incident{
+		ID: "inc-approve", IncType: domain.IncidentTypeBacklogGrowth,
+		Severity: domain.IncidentSeveritySEV2, QueueIDs: []string{"q1"},
+	})
+	if len(execs) == 0 || execs[0].Status != "waiting_approval" {
+		t.Fatal("expected waiting_approval")
+	}
+
+	approved, err := engine.ApproveExecution(context.Background(), execs[0].ID, "admin@test.com")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if approved.Status != "completed" {
+		t.Errorf("expected completed after approval, got %s", approved.Status)
+	}
+	if approved.ApprovedBy != "admin@test.com" {
+		t.Errorf("expected approver admin@test.com, got %s", approved.ApprovedBy)
+	}
+	if len(approved.AuditLog) == 0 {
+		t.Error("expected audit log entries")
+	}
+}
+
+func TestEngine_RejectExecution(t *testing.T) {
+	engine := NewEngine(nil)
+	pb := &Playbook{
+		Name:    "reject-test",
+		Trigger: Trigger{IncidentType: "backlog_growth"},
+		Actions: []Action{
+			{Type: "wait_for_approval"},
+			{Type: "scale_workers"},
+		},
+	}
+	engine.Register(pb)
+
+	execs, _ := engine.Evaluate(context.Background(), domain.Incident{
+		ID: "inc-reject", IncType: domain.IncidentTypeBacklogGrowth,
+		Severity: domain.IncidentSeveritySEV2, QueueIDs: []string{"q1"},
+	})
+	if len(execs) == 0 {
+		t.Fatal("expected execution")
+	}
+
+	rejected, err := engine.RejectExecution(execs[0].ID, "reviewer@test.com", "not appropriate")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if rejected.Status != "failed" {
+		t.Errorf("expected failed after rejection, got %s", rejected.Status)
+	}
+	if len(rejected.AuditLog) == 0 {
+		t.Error("expected audit log for rejection")
+	}
+}
+
+func TestEngine_RollbackExecution(t *testing.T) {
+	engine := NewEngine(nil)
+	pb := &Playbook{
+		Name:    "rollback-test",
+		Trigger: Trigger{IncidentType: "retry_storm"},
+		Actions: []Action{
+			{Type: "pause_queue"},
+		},
+	}
+	engine.Register(pb)
+
+	execs, _ := engine.Evaluate(context.Background(), domain.Incident{
+		ID: "inc-rollback", IncType: domain.IncidentTypeRetryStorm,
+		Severity: domain.IncidentSeveritySEV1, QueueIDs: []string{"q1"},
+	})
+	if len(execs) == 0 || execs[0].Status != "completed" {
+		t.Fatal("expected completed execution")
+	}
+
+	rolled, err := engine.RollbackExecution(context.Background(), execs[0].ID, "ops@test.com")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if rolled.Status != "rolled_back" {
+		t.Errorf("expected rolled_back status, got %s", rolled.Status)
+	}
+	if rolled.RolledBackBy != "ops@test.com" {
+		t.Errorf("expected rollback actor ops@test.com, got %s", rolled.RolledBackBy)
+	}
+	if len(rolled.AuditLog) < 2 {
+		t.Errorf("expected at least 2 audit log entries (start + complete), got %d", len(rolled.AuditLog))
+	}
+}
+
+func TestEngine_ApproveNonWaiting(t *testing.T) {
+	engine := NewEngine(nil)
+	pb := &Playbook{
+		Name:    "no-approval",
+		Trigger: Trigger{IncidentType: "retry_storm"},
+		Actions: []Action{{Type: "notify_slack"}},
+	}
+	engine.Register(pb)
+
+	execs, _ := engine.Evaluate(context.Background(), domain.Incident{
+		ID: "inc-done", IncType: domain.IncidentTypeRetryStorm,
+		Severity: domain.IncidentSeveritySEV1, QueueIDs: []string{"q1"},
+	})
+	if len(execs) == 0 {
+		t.Fatal("expected execution")
+	}
+
+	_, err := engine.ApproveExecution(context.Background(), execs[0].ID, "admin")
+	if err == nil {
+		t.Error("expected error when approving non-waiting execution")
+	}
+}
