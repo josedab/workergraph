@@ -17,6 +17,7 @@ type Config struct {
 	Database      DatabaseConfig      `yaml:"database"`
 	Adapters      AdaptersConfig      `yaml:"adapters"`
 	Notifications NotificationsConfig `yaml:"notifications"`
+	OpenTelemetry OTelConfig          `yaml:"opentelemetry"`
 	Log           LogConfig           `yaml:"log"`
 }
 
@@ -35,6 +36,14 @@ type ServerConfig struct {
 // AuthConfig configures authentication and authorization.
 type AuthConfig struct {
 	Enabled bool `yaml:"enabled"`
+}
+
+// OTelConfig configures OpenTelemetry integration.
+type OTelConfig struct {
+	Enabled     bool    `yaml:"enabled"`
+	Endpoint    string  `yaml:"endpoint"`
+	ServiceName string  `yaml:"service_name"`
+	SampleRate  float64 `yaml:"sample_rate"`
 }
 
 // DatabaseConfig selects the persistence backend and its connection string.
@@ -119,11 +128,16 @@ type CeleryAdapterConfig struct {
 
 // BullMQAdapterConfig configures the BullMQ (Node.js) job queue adapter.
 type BullMQAdapterConfig struct {
-	Enabled      bool   `yaml:"enabled"`
-	RedisAddr    string `yaml:"redis_addr"`
-	QueuePrefix  string `yaml:"queue_prefix"`
-	PollInterval string `yaml:"poll_interval"`
-	WorkspaceID  string `yaml:"workspace_id"`
+	Enabled       bool     `yaml:"enabled"`
+	RedisAddr     string   `yaml:"redis_addr"`
+	RedisPassword string   `yaml:"redis_password"`
+	RedisDB       int      `yaml:"redis_db"`
+	RedisTLS      bool     `yaml:"redis_tls"`
+	QueuePrefix   string   `yaml:"queue_prefix"`
+	QueueNames    []string `yaml:"queue_names"`
+	PollInterval  string   `yaml:"poll_interval"`
+	WorkspaceID   string   `yaml:"workspace_id"`
+	DemoMode      bool     `yaml:"demo_mode"`
 }
 
 // KubernetesAdapterConfig configures the Kubernetes Job adapter.
@@ -145,6 +159,7 @@ type TemporalAdapterConfig struct {
 	PollInterval string `yaml:"poll_interval"`
 	WorkspaceID  string `yaml:"workspace_id"`
 	DemoMode     bool   `yaml:"demo_mode"`
+	APIURL       string `yaml:"api_url"`
 }
 
 // SQSAdapterConfig configures the AWS SQS adapter.
@@ -155,6 +170,7 @@ type SQSAdapterConfig struct {
 	PollInterval string   `yaml:"poll_interval"`
 	WorkspaceID  string   `yaml:"workspace_id"`
 	DemoMode     bool     `yaml:"demo_mode"`
+	Endpoint     string   `yaml:"endpoint"`
 }
 
 // KafkaAdapterConfig configures the Kafka consumer group adapter.
@@ -166,6 +182,7 @@ type KafkaAdapterConfig struct {
 	PollInterval string   `yaml:"poll_interval"`
 	WorkspaceID  string   `yaml:"workspace_id"`
 	DemoMode     bool     `yaml:"demo_mode"`
+	AdminURL     string   `yaml:"admin_url"`
 }
 
 // Default returns a Config populated with sensible default values.
@@ -202,6 +219,7 @@ func Default() *Config {
 				QueuePrefix:  "bull",
 				PollInterval: "25s",
 				WorkspaceID:  "demo-bullmq",
+				DemoMode:     true,
 			},
 		},
 		Log: LogConfig{
@@ -320,6 +338,15 @@ func applyEnvOverrides(cfg *Config) {
 	}
 	if v := os.Getenv("WG_ADAPTERS_BULLMQ_WORKSPACE_ID"); v != "" {
 		cfg.Adapters.BullMQ.WorkspaceID = v
+	}
+	if v := os.Getenv("WG_OTEL_ENABLED"); v != "" {
+		cfg.OpenTelemetry.Enabled = strings.EqualFold(v, "true")
+	}
+	if v := os.Getenv("WG_OTEL_ENDPOINT"); v != "" {
+		cfg.OpenTelemetry.Endpoint = v
+	}
+	if v := os.Getenv("WG_OTEL_SERVICE_NAME"); v != "" {
+		cfg.OpenTelemetry.ServiceName = v
 	}
 }
 
