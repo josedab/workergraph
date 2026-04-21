@@ -2,12 +2,19 @@ package otel
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 )
 
 func TestOTLPExporter_RecordAndFlush(t *testing.T) {
-	cfg := Config{Enabled: true, Endpoint: "localhost:4317", ServiceName: "test"}
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	defer ts.Close()
+
+	cfg := Config{Enabled: true, Endpoint: ts.URL, ServiceName: "test"}
 	exporter := NewOTLPExporter(cfg)
 
 	exporter.RecordSpan(Span{Name: "test.span", StartTime: time.Now(), EndTime: time.Now()})

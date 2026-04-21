@@ -1,6 +1,7 @@
 package otel
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -89,8 +90,35 @@ func (e *OTLPExporter) Flush(ctx context.Context) error {
 
 	slog.Debug("otel: exporting batch", "spans", len(spans), "metrics", len(metrics), "endpoint", e.cfg.Endpoint)
 
-	// TODO: POST batch to e.cfg.Endpoint via OTLP/HTTP
-	slog.Debug("otel: batch export not yet implemented, batch discarded", "spans", len(batch.Spans), "metrics", len(batch.Metrics))
+	if e.cfg.Endpoint == "" {
+		slog.Debug("otel: no endpoint configured, batch discarded", "spans", len(batch.Spans), "metrics", len(batch.Metrics))
+		return nil
+	}
+
+	body, err := json.Marshal(batch)
+	if err != nil {
+		return fmt.Errorf("otel: marshal batch: %w", err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.cfg.Endpoint, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("otel: create request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := e.httpClient.Do(req)
+	if err != nil {
+		slog.Error("otel: export failed", "error", err, "spans", len(batch.Spans), "metrics", len(batch.Metrics))
+		return fmt.Errorf("otel: POST to %s: %w", e.cfg.Endpoint, err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 400 {
+		slog.Error("otel: export rejected", "status", resp.StatusCode, "endpoint", e.cfg.Endpoint)
+		return fmt.Errorf("otel: endpoint returned %d", resp.StatusCode)
+	}
+
+	slog.Debug("otel: batch exported", "status", resp.StatusCode, "spans", len(batch.Spans), "metrics", len(batch.Metrics))
 	return nil
 }
 
