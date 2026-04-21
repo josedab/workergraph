@@ -33,6 +33,9 @@ func (s *Store) ListIncidents(ctx context.Context, filters domain.IncidentFilter
 
 	items := make([]domain.Incident, 0, len(s.incidents))
 	for _, incident := range s.incidents {
+		if filters.WorkspaceID != "" && incident.WorkspaceID != filters.WorkspaceID {
+			continue
+		}
 		if filters.Status != "" && incident.Status != filters.Status {
 			continue
 		}

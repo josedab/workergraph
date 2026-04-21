@@ -52,6 +52,9 @@ func (s *Store) ListWorkers(ctx context.Context, filters domain.WorkerFilters) (
 
 	items := make([]domain.Worker, 0, len(s.workers))
 	for _, worker := range s.workers {
+		if filters.WorkspaceID != "" && worker.WorkspaceID != filters.WorkspaceID {
+			continue
+		}
 		if filters.PoolID != "" && worker.PoolID != filters.PoolID {
 			continue
 		}

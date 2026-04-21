@@ -41,6 +41,9 @@ func (s *Store) ListQueues(ctx context.Context, filters domain.QueueFilters) ([]
 
 	items := make([]domain.Queue, 0, len(s.queues))
 	for _, queue := range s.queues {
+		if filters.WorkspaceID != "" && queue.WorkspaceID != filters.WorkspaceID {
+			continue
+		}
 		if filters.Environment != "" && queue.Environment != filters.Environment {
 			continue
 		}

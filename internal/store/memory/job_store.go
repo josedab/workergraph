@@ -41,6 +41,9 @@ func (s *Store) ListJobs(ctx context.Context, filters domain.JobFilters) ([]doma
 
 	items := make([]domain.Job, 0, len(s.jobs))
 	for _, job := range s.jobs {
+		if filters.WorkspaceID != "" && job.WorkspaceID != filters.WorkspaceID {
+			continue
+		}
 		if filters.QueueID != "" && job.QueueID != filters.QueueID {
 			continue
 		}
