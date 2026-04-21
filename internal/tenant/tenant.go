@@ -153,6 +153,84 @@ func Middleware(next http.Handler) http.Handler {
 	})
 }
 
+// EnforcementMiddleware checks that the workspace exists and is not suspended.
+// It requires a WorkspaceStore to validate against.
+func EnforcementMiddleware(store *WorkspaceStore, skipPaths ...string) func(http.Handler) http.Handler {
+	skip := make(map[string]struct{}, len(skipPaths))
+	for _, p := range skipPaths {
+		skip[p] = struct{}{}
+	}
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if _, ok := skip[r.URL.Path]; ok {
+				next.ServeHTTP(w, r)
+				return
+			}
+			wsID, err := FromContext(r.Context())
+			if err != nil || wsID == "" || wsID == "default" {
+				next.ServeHTTP(w, r)
+				return
+			}
+			ws, err := store.Get(wsID)
+			if err != nil {
+				http.Error(w, `{"error":"workspace not found"}`, http.StatusForbidden)
+				return
+			}
+			if ws.Suspended {
+				http.Error(w, `{"error":"workspace suspended"}`, http.StatusForbidden)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// Role represents a workspace member's role for RBAC.
+type Role string
+
+const (
+	RoleAdmin    Role = "admin"
+	RoleOperator Role = "operator"
+	RoleViewer   Role = "viewer"
+)
+
+// RolePermissions defines which HTTP methods each role can access.
+var RolePermissions = map[Role][]string{
+	RoleAdmin:    {"GET", "POST", "PUT", "PATCH", "DELETE"},
+	RoleOperator: {"GET", "POST", "PUT", "PATCH"},
+	RoleViewer:   {"GET"},
+}
+
+// HasPermission checks if a role has permission for the given HTTP method.
+func HasPermission(role Role, method string) bool {
+	methods, ok := RolePermissions[role]
+	if !ok {
+		return false
+	}
+	for _, m := range methods {
+		if strings.EqualFold(m, method) {
+			return true
+		}
+	}
+	return false
+}
+
+type roleCtxKey struct{}
+
+// WithRole returns a context with the user role set.
+func WithRole(ctx context.Context, role Role) context.Context {
+	return context.WithValue(ctx, roleCtxKey{}, role)
+}
+
+// RoleFromContext extracts the role from context, defaults to viewer.
+func RoleFromContext(ctx context.Context) Role {
+	v, ok := ctx.Value(roleCtxKey{}).(Role)
+	if !ok || v == "" {
+		return RoleViewer
+	}
+	return v
+}
+
 func extractWorkspaceID(r *http.Request) string {
 	// Check header first
 	if ws := r.Header.Get("X-Workspace-ID"); ws != "" {
