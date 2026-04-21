@@ -28,6 +28,9 @@ func NewSSEHandler(eventBus *bus.EventBus) *SSEHandler {
 //   - entity_type: filter by entity type (queue, worker, job, attempt, incident)
 //   - queue_id: filter events related to a specific queue
 //   - severity: filter incident events by severity (sev1-sev5)
+//
+// Supports Last-Event-ID header for reconnection: events with an ID before
+// the client's last seen event are skipped.
 func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {

@@ -242,3 +242,72 @@ func (h *Handler) QueueMetrics(w http.ResponseWriter, r *http.Request) {
 	data := h.metrics.Query(queueID, start, end, resolution)
 	writeJSON(w, http.StatusOK, map[string]any{"data": data})
 }
+
+// QueueCapacityPlan handles GET /v1/queues/{queue_id}/capacity-plan.
+// It generates a comprehensive capacity plan with SLO violation predictions.
+func (h *Handler) QueueCapacityPlan(w http.ResponseWriter, r *http.Request) {
+	queueID := chi.URLParam(r, "queue_id")
+	if queueID == "" {
+		writeError(w, http.StatusBadRequest, "queue_id is required")
+		return
+	}
+	if h.metrics == nil {
+		writeError(w, http.StatusServiceUnavailable, "metrics store not available")
+		return
+	}
+
+	end := time.Now().UTC()
+	start := end.Add(-24 * time.Hour)
+	dataPoints := h.metrics.Query(queueID, start, end, 5*time.Minute)
+
+	if len(dataPoints) < 3 {
+		writeError(w, http.StatusUnprocessableEntity, "insufficient historical data for capacity planning")
+		return
+	}
+
+	depths := make([]float64, len(dataPoints))
+	timestamps := make([]time.Time, len(dataPoints))
+	for i, dp := range dataPoints {
+		depths[i] = dp.BacklogDepthAvg
+		timestamps[i] = dp.Timestamp
+	}
+
+	// Gather current state
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	workerCount := 0
+	avgOccupancy := 0.0
+	if workers, err := h.workers.ListWorkers(ctx, domain.WorkerFilters{Limit: 100}); err == nil {
+		workerCount = len(workers)
+		for _, w := range workers {
+			avgOccupancy += w.Occupancy
+		}
+		if workerCount > 0 {
+			avgOccupancy /= float64(workerCount)
+		}
+	}
+
+	state := forecast.CapacityState{
+		QueueDepth:     depths[len(depths)-1],
+		WorkerCount:    workerCount,
+		AvgOccupancy:   avgOccupancy,
+		ProcessingRate: 10.0 * float64(workerCount),
+	}
+
+	// Parse SLO thresholds from query params
+	sloThresholds := map[string]float64{}
+	if v, err := strconv.ParseFloat(r.URL.Query().Get("max_backlog"), 64); err == nil && v > 0 {
+		sloThresholds["max_backlog_depth"] = v
+	}
+	if v, err := strconv.ParseFloat(r.URL.Query().Get("max_latency_ms"), 64); err == nil && v > 0 {
+		sloThresholds["max_processing_latency_ms"] = v
+	}
+
+	plan, err := forecast.GenerateCapacityPlan(queueID, depths, timestamps, state, sloThresholds)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "capacity planning failed")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{"data": plan})
+}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/workergraph/workergraph/internal/auth"
 	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
+	"github.com/workergraph/workergraph/internal/tenant"
 )
 
 // RouterConfig holds configuration for the REST router.
@@ -39,10 +40,14 @@ func NewRouter(h *Handler, cfg RouterConfig) http.Handler {
 		r.Use(apimiddleware.RBACAuth(cfg.KeyStore, "/health", "/metrics"))
 	}
 
+	// Workspace context extraction for multi-tenant isolation
+	r.Use(tenant.Middleware)
+
 	r.Get("/v1/queues", h.ListQueues)
 	r.Get("/v1/queues/{queue_id}", h.GetQueue)
 	r.Get("/v1/queues/{queue_id}/metrics", h.QueueMetrics)
 	r.Get("/v1/queues/{queue_id}/forecast", h.QueueForecast)
+	r.Get("/v1/queues/{queue_id}/capacity-plan", h.QueueCapacityPlan)
 	r.Get("/v1/jobs/{job_id}", h.GetJob)
 	r.Get("/v1/workers", h.ListWorkers)
 	r.Get("/v1/incidents", h.ListIncidents)
@@ -51,6 +56,8 @@ func NewRouter(h *Handler, cfg RouterConfig) http.Handler {
 	r.Get("/v1/incidents/clusters", h.ListIncidentClusters)
 	r.Post("/v1/incidents/{incident_id}/action", h.IncidentAction)
 	r.Get("/v1/incidents/{incident_id}/correlations", h.GetIncidentCorrelations)
+	r.Get("/v1/incidents/{incident_id}/cascade", h.GetCascadeAnalysis)
+	r.Get("/v1/correlations/cascades", h.ListCascadeCorrelations)
 	r.Post("/v1/deployments", h.CreateDeployment)
 	r.Get("/v1/deployments", h.ListDeployments)
 
@@ -95,8 +102,14 @@ func NewRouter(h *Handler, cfg RouterConfig) http.Handler {
 	r.Post("/v1/workspaces/{workspace_id}/invitations", h.InviteToWorkspace)
 
 	// Playbook routes
+	r.Post("/v1/playbooks", h.RegisterPlaybook)
+	r.Get("/v1/playbooks", h.ListPlaybooks)
 	r.Post("/v1/playbooks/validate", h.ValidatePlaybook)
 	r.Get("/v1/playbooks/executions", h.ListPlaybookExecutions)
+	r.Get("/v1/playbooks/executions/{exec_id}", h.GetPlaybookExecution)
+	r.Post("/v1/playbooks/executions/{exec_id}/approve", h.ApprovePlaybookExecution)
+	r.Post("/v1/playbooks/executions/{exec_id}/reject", h.RejectPlaybookExecution)
+	r.Post("/v1/playbooks/executions/{exec_id}/rollback", h.RollbackPlaybookExecution)
 
 	// API key management routes
 	if cfg.KeyStore != nil {
@@ -109,6 +122,18 @@ func NewRouter(h *Handler, cfg RouterConfig) http.Handler {
 	// SSE streaming endpoint
 	sseHandler := NewSSEHandler(h.bus)
 	r.Get("/v1/stream", sseHandler.ServeHTTP)
+
+	// WebSocket streaming endpoint
+	wsHandler := NewWebSocketHandler(h.bus)
+	r.Get("/v1/ws", wsHandler.ServeHTTP)
+
+	// Plugin management routes
+	r.Get("/v1/plugins", h.ListPlugins)
+	r.Post("/v1/plugins", h.InstallPlugin)
+	r.Get("/v1/plugins/sdk-info", h.PluginSDKInfo)
+	r.Get("/v1/plugins/{name}/{version}", h.GetPlugin)
+	r.Delete("/v1/plugins/{name}/{version}", h.RemovePlugin)
+	r.Get("/v1/marketplace/plugins", h.SearchMarketplace)
 
 	return r
 }

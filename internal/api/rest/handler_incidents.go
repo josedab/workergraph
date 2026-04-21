@@ -194,3 +194,40 @@ func (h *Handler) GetIncidentCorrelations(w http.ResponseWriter, r *http.Request
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": correlations})
 }
+
+// GetCascadeAnalysis handles GET /v1/incidents/{incident_id}/cascade.
+func (h *Handler) GetCascadeAnalysis(w http.ResponseWriter, r *http.Request) {
+	incidentID := chi.URLParam(r, "incident_id")
+	if incidentID == "" {
+		writeError(w, http.StatusBadRequest, "incident_id is required")
+		return
+	}
+	if h.cascadeEngine == nil {
+		writeError(w, http.StatusServiceUnavailable, "cascade analysis not available")
+		return
+	}
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	result, err := h.cascadeEngine.FindRootCause(ctx, incidentID)
+	if err != nil {
+		h.writeStoreError(w, err, "failed to analyze cascade")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": result})
+}
+
+// ListCascadeCorrelations handles GET /v1/correlations/cascades.
+func (h *Handler) ListCascadeCorrelations(w http.ResponseWriter, r *http.Request) {
+	if h.cascadeEngine == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"data": []interface{}{}})
+		return
+	}
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	correlations, err := h.cascadeEngine.AnalyzeIncidents(ctx)
+	if err != nil {
+		h.writeStoreError(w, err, "failed to analyze cascades")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": correlations})
+}

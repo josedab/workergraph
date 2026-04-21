@@ -58,6 +58,7 @@ type Handler struct {
 	adapterMetrics   *adapter.MetricsTracker
 	federationHub    *federation.Hub
 	queryParser      *chatops.Parser
+	cascadeEngine    *detect.CorrelationEngine
 }
 
 type remediationActionRequest struct {
@@ -107,7 +108,8 @@ func NewHandler(
 	adapterMet := adapter.NewMetricsTracker(20)
 	fedHub := federation.NewHub()
 	qParser := chatops.NewParser(queues, incidents, workers)
-	return &Handler{queues: queues, jobs: jobs, attempts: attempts, workers: workers, pools: pools, incidents: incidents, policies: policies, remediations: remediations, deployments: deployments, owners: owners, audit: audit, graph: graphStore, adapters: adapters, bus: bus, metrics: metricsStore, correlator: correlator, workspaces: tenant.NewWorkspaceStore(), playbookEngine: playbook.NewEngine(nil), clusterEngine: ce, changeCorrelator: cc, sloStore: sloStore, sloComputer: sc, eventLog: eventLog, replayEngine: re, costEngine: costEng, adapterMetrics: adapterMet, federationHub: fedHub, queryParser: qParser}
+	cascadeEng := detect.NewCorrelationEngine(queues, incidents, workers)
+	return &Handler{queues: queues, jobs: jobs, attempts: attempts, workers: workers, pools: pools, incidents: incidents, policies: policies, remediations: remediations, deployments: deployments, owners: owners, audit: audit, graph: graphStore, adapters: adapters, bus: bus, metrics: metricsStore, correlator: correlator, workspaces: tenant.NewWorkspaceStore(), playbookEngine: playbook.NewEngine(nil), clusterEngine: ce, changeCorrelator: cc, sloStore: sloStore, sloComputer: sc, eventLog: eventLog, replayEngine: re, costEngine: costEng, adapterMetrics: adapterMet, federationHub: fedHub, queryParser: qParser, cascadeEngine: cascadeEng}
 }
 
 // CreateWorkspace handles POST /v1/workspaces.
