@@ -130,6 +130,35 @@ make test
 make build
 ```
 
+### All Makefile targets
+
+| Target | Description |
+| --- | --- |
+| `build` | Build all binaries |
+| `test` | Run tests with race detection |
+| `test-integration` | Run integration tests |
+| `test-single` | Run a single test (`TEST=TestName PKG=./internal/...`) |
+| `test-coverage` | Generate HTML coverage report |
+| `test-dashboard` | Run dashboard tests |
+| `lint` | Run golangci-lint |
+| `fmt` | Format Go source files |
+| `vet` | Run go vet |
+| `check` | Run format check, vet, and tests |
+| `run` | Start the WorkerGraph server |
+| `dev` | Start server with hot-reload (requires air) |
+| `run-all` | Start server and dashboard together |
+| `run-dashboard` | Alias for dashboard-dev |
+| `seed` | Start server with demo data |
+| `dashboard-dev` | Start dashboard in development mode |
+| `docker` | Build Docker images |
+| `docker-up` | Start all services with Docker Compose |
+| `docker-down` | Stop Docker Compose services |
+| `clean` | Remove build artifacts and node_modules |
+| `install-hooks` | Install git pre-commit hook |
+| `setup` | One-command project bootstrap |
+| `doctor` | Check development environment prerequisites |
+| `help` | Show available targets |
+
 ### Expectations
 
 - Prefer table-driven tests for detectors, filters, and API surfaces.

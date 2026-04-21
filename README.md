@@ -277,14 +277,65 @@ make build
 # Run tests with race detection and coverage
 make test
 
-# Run vet
+# Run integration tests
+make test-integration
+
+# Run golangci-lint
 make lint
+
+# Format Go source files
+make fmt
+
+# Run go vet
+make vet
 
 # Start the API server
 make run
 
+# Start server with hot-reload (requires air)
+make dev
+
 # Start the dashboard in development mode
 make dashboard-dev
+
+# Run dashboard tests
+make test-dashboard
+
+# Start server and dashboard together
+make run-all
+
+# Start server with demo data (no Redis needed)
+make seed
+
+# Run format check, vet, and tests
+make check
+
+# Generate HTML coverage report
+make test-coverage
+
+# Run a single test (e.g. make test-single TEST=TestName PKG=./internal/...)
+make test-single TEST=TestName PKG=./internal/...
+
+# Install git pre-commit hook
+make install-hooks
+
+# One-command project bootstrap (doctor + build + hooks)
+make setup
+
+# Check development environment prerequisites
+make doctor
+
+# Build Docker images
+make docker
+
+# Start all services with Docker Compose
+make docker-up
+
+# Stop Docker Compose services
+make docker-down
+
+# Remove build artifacts and node_modules
+make clean
 ```
 
 Code is organized around adapters, normalization, detection, API surfaces, stores, and the Next.js dashboard. See [CONTRIBUTING.md](CONTRIBUTING.md) for implementation guidance.
