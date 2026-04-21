@@ -2,9 +2,14 @@ package bullmqadapter
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
+	"log/slog"
+	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/redis/go-redis/v9"
 
 	"github.com/workergraph/workergraph/internal/adapter"
 	"github.com/workergraph/workergraph/internal/domain"
@@ -12,16 +17,22 @@ import (
 
 // Config holds the connection and polling settings for the BullMQ adapter.
 type Config struct {
-	RedisAddr    string
-	QueuePrefix  string
-	PollInterval time.Duration
-	WorkspaceID  string
+	RedisAddr     string
+	RedisPassword string
+	RedisDB       int
+	RedisTLS      bool
+	QueuePrefix   string
+	QueueNames    []string
+	PollInterval  time.Duration
+	WorkspaceID   string
+	DemoMode      bool
 }
 
 // BullMQAdapter polls BullMQ queues via Redis and emits normalized envelopes.
 type BullMQAdapter struct {
-	cfg Config
-	seq uint64
+	cfg    Config
+	seq    uint64
+	client *redis.Client
 }
 
 // New creates a new BullMQAdapter with the given configuration.
@@ -35,13 +46,200 @@ func New(cfg Config) *BullMQAdapter {
 	if cfg.PollInterval <= 0 {
 		cfg.PollInterval = 25 * time.Second
 	}
-	return &BullMQAdapter{cfg: cfg}
+
+	a := &BullMQAdapter{cfg: cfg}
+	if !cfg.DemoMode {
+		opts := &redis.Options{
+			Addr:     cfg.RedisAddr,
+			Password: cfg.RedisPassword,
+			DB:       cfg.RedisDB,
+		}
+		if cfg.RedisTLS {
+			opts.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+		}
+		a.client = redis.NewClient(opts)
+	}
+	return a
 }
 
 func (a *BullMQAdapter) Name() string { return "bullmq" }
 func (a *BullMQAdapter) Kind() string { return string(domain.TechnologyBullMQ) }
 
-func (a *BullMQAdapter) Poll(_ context.Context, _ time.Time) ([]domain.Envelope, error) {
+func (a *BullMQAdapter) Poll(ctx context.Context, since time.Time) ([]domain.Envelope, error) {
+	if a.cfg.DemoMode || a.client == nil {
+		return a.demoPoll(ctx, since)
+	}
+	return a.redisPoll(ctx, since)
+}
+
+func (a *BullMQAdapter) redisPoll(ctx context.Context, _ time.Time) ([]domain.Envelope, error) {
+	now := time.Now().UTC()
+	var envelopes []domain.Envelope
+	prefix := a.cfg.QueuePrefix
+
+	// Discover queue names: use configured list or scan Redis for BullMQ keys
+	queueNames := a.cfg.QueueNames
+	if len(queueNames) == 0 {
+		var err error
+		queueNames, err = a.discoverQueues(ctx, prefix)
+		if err != nil {
+			slog.Warn("bullmq: queue discovery failed, using empty list", "error", err)
+		}
+	}
+
+	for _, qName := range queueNames {
+		queueID := fmt.Sprintf("%s:%s:%s", a.cfg.WorkspaceID, prefix, qName)
+		keyPrefix := prefix + ":" + qName + ":"
+
+		// BullMQ stores jobs in sorted sets: wait, active, completed, failed, delayed
+		waiting, err := a.client.ZCard(ctx, keyPrefix+"wait").Result()
+		if err != nil {
+			slog.Debug("bullmq: failed to read wait set", "queue", qName, "error", err)
+		}
+		active, err := a.client.ZCard(ctx, keyPrefix+"active").Result()
+		if err != nil {
+			slog.Debug("bullmq: failed to read active set", "queue", qName, "error", err)
+		}
+		delayed, err := a.client.ZCard(ctx, keyPrefix+"delayed").Result()
+		if err != nil {
+			slog.Debug("bullmq: failed to read delayed set", "queue", qName, "error", err)
+		}
+		failed, err := a.client.ZCard(ctx, keyPrefix+"failed").Result()
+		if err != nil {
+			slog.Debug("bullmq: failed to read failed set", "queue", qName, "error", err)
+		}
+		completed, err := a.client.ZCard(ctx, keyPrefix+"completed").Result()
+		if err != nil {
+			slog.Debug("bullmq: failed to read completed set", "queue", qName, "error", err)
+		}
+
+		// Also check list-based wait (BullMQ v4+ uses lists)
+		waitList, err := a.client.LLen(ctx, keyPrefix+"wait").Result()
+		if err != nil {
+			slog.Debug("bullmq: failed to read wait list", "queue", qName, "error", err)
+		}
+		if waitList > waiting {
+			waiting = waitList
+		}
+
+		backlog := int(waiting + delayed)
+		totalProcessed := completed + failed
+		retryRate := 0.0
+		if totalProcessed > 0 {
+			retryRate = float64(failed) / float64(totalProcessed)
+		}
+
+		status := string(domain.QueueStatusHealthy)
+		if backlog > 20 {
+			status = string(domain.QueueStatusDegraded)
+		}
+		if backlog > 100 || (retryRate > 0.5 && totalProcessed > 10) {
+			status = string(domain.QueueStatusStalled)
+		}
+
+		envelopes = append(envelopes, domain.Envelope{
+			EventID:     fmt.Sprintf("bullmq-queue-%s-%d", qName, now.UnixNano()),
+			WorkspaceID: a.cfg.WorkspaceID,
+			Source:      domain.SourceInfo{Technology: domain.TechnologyBullMQ, AdapterVersion: "redis", Cluster: a.cfg.RedisAddr},
+			EntityType:  "queue",
+			EntityID:    queueID,
+			EventType:   "queue.snapshot",
+			OccurredAt:  now,
+			Normalized:  domain.NormalizedData{QueueID: queueID, Status: status},
+			SourceMetadata: map[string]interface{}{
+				"name":                qName,
+				"environment":         "production",
+				"status":              status,
+				"backlog_depth":       backlog,
+				"active_count":        int(active),
+				"waiting_count":       int(waiting),
+				"delayed_count":       int(delayed),
+				"failed_count":        int(failed),
+				"completed_count":     int(completed),
+				"retry_rate":          retryRate,
+				"dead_lettered_count": int(failed),
+			},
+		})
+	}
+
+	// Discover active workers via BullMQ meta keys
+	for _, qName := range queueNames {
+		keyPrefix := prefix + ":" + qName + ":"
+		metaKey := keyPrefix + "meta"
+		meta, err := a.client.HGetAll(ctx, metaKey).Result()
+		if err != nil || len(meta) == 0 {
+			continue
+		}
+		queueID := fmt.Sprintf("%s:%s:%s", a.cfg.WorkspaceID, prefix, qName)
+
+		// Check active workers count from meta
+		activeCount, _ := a.client.ZCard(ctx, keyPrefix+"active").Result()
+		workerID := fmt.Sprintf("%s:%s:%s:workers", a.cfg.WorkspaceID, prefix, qName)
+		workerStatus := string(domain.WorkerStatusIdle)
+		occupancy := 0.0
+		if activeCount > 0 {
+			workerStatus = string(domain.WorkerStatusBusy)
+			occupancy = 0.5 + float64(activeCount%10)*0.05
+			if occupancy > 1.0 {
+				occupancy = 1.0
+			}
+		}
+
+		envelopes = append(envelopes, domain.Envelope{
+			EventID:     fmt.Sprintf("bullmq-worker-%s-%d", qName, now.UnixNano()),
+			WorkspaceID: a.cfg.WorkspaceID,
+			Source:      domain.SourceInfo{Technology: domain.TechnologyBullMQ, AdapterVersion: "redis", Cluster: a.cfg.RedisAddr},
+			EntityType:  "worker",
+			EntityID:    workerID,
+			EventType:   "worker.heartbeat",
+			OccurredAt:  now,
+			Normalized:  domain.NormalizedData{WorkerID: workerID, Status: workerStatus},
+			SourceMetadata: map[string]interface{}{
+				"pool_id":   "bullmq-workers",
+				"host":      a.cfg.RedisAddr,
+				"region":    "default",
+				"occupancy": occupancy,
+				"queues":    queueID,
+			},
+		})
+	}
+
+	return envelopes, nil
+}
+
+// discoverQueues scans Redis for BullMQ queue patterns.
+func (a *BullMQAdapter) discoverQueues(ctx context.Context, prefix string) ([]string, error) {
+	seen := make(map[string]struct{})
+	var cursor uint64
+	pattern := prefix + ":*:meta"
+	var scanErr error
+	for {
+		keys, next, err := a.client.Scan(ctx, cursor, pattern, 100).Result()
+		if err != nil {
+			scanErr = fmt.Errorf("bullmq: scan for queues: %w", err)
+			break
+		}
+		for _, key := range keys {
+			// Extract queue name: "bull:myqueue:meta" -> "myqueue"
+			trimmed := strings.TrimPrefix(key, prefix+":")
+			trimmed = strings.TrimSuffix(trimmed, ":meta")
+			if trimmed != "" && !strings.Contains(trimmed, ":") {
+				seen[trimmed] = struct{}{}
+			}
+		}
+		cursor = next
+		if cursor == 0 {
+			break
+		}
+	}
+	names := make([]string, 0, len(seen))
+	for name := range seen {
+		names = append(names, name)
+	}
+	return names, scanErr
+}
+
+func (a *BullMQAdapter) demoPoll(_ context.Context, _ time.Time) ([]domain.Envelope, error) {
 	seq := atomic.AddUint64(&a.seq, 1)
 	now := time.Now().UTC()
 	queueID := fmt.Sprintf("%s:%s:emails", a.cfg.WorkspaceID, a.cfg.QueuePrefix)
@@ -143,6 +341,13 @@ func (a *BullMQAdapter) Health(ctx context.Context) (adapter.HealthStatus, error
 	case <-ctx.Done():
 		return adapter.HealthStatus{}, ctx.Err()
 	default:
+	}
+
+	if a.client != nil {
+		if err := a.client.Ping(ctx).Err(); err != nil {
+			return adapter.HealthStatus{Healthy: false, Message: fmt.Sprintf("redis ping failed: %v", err), LastCheckAt: time.Now().UTC()}, nil
+		}
+		return adapter.HealthStatus{Healthy: true, Message: fmt.Sprintf("connected to redis at %s", a.cfg.RedisAddr), LastCheckAt: time.Now().UTC()}, nil
 	}
 	return adapter.HealthStatus{Healthy: true, Message: fmt.Sprintf("bullmq demo adapter connected to %s", a.cfg.RedisAddr), LastCheckAt: time.Now().UTC()}, nil
 }
