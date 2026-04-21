@@ -161,6 +161,28 @@ func (a *SidekiqAdapter) redisPoll(ctx context.Context, _ time.Time) ([]domain.E
 		})
 	}
 
+	// Read scheduled set size
+	schedSize, _ := a.client.ZCard(ctx, prefix+"schedule").Result()
+	if schedSize > 0 {
+		queueID := fmt.Sprintf("%s:%s:_scheduled", a.cfg.WorkspaceID, ns)
+		envelopes = append(envelopes, domain.Envelope{
+			EventID:     fmt.Sprintf("sidekiq-scheduled-%d", now.UnixNano()),
+			WorkspaceID: a.cfg.WorkspaceID,
+			Source:      domain.SourceInfo{Technology: domain.TechnologySidekiq, AdapterVersion: "redis", Cluster: a.cfg.RedisAddr},
+			EntityType:  "queue",
+			EntityID:    queueID,
+			EventType:   "queue.snapshot",
+			OccurredAt:  now,
+			Normalized:  domain.NormalizedData{QueueID: queueID, Status: string(domain.QueueStatusHealthy)},
+			SourceMetadata: map[string]interface{}{
+				"name":          "_scheduled",
+				"environment":   "production",
+				"status":        string(domain.QueueStatusHealthy),
+				"backlog_depth": int(schedSize),
+			},
+		})
+	}
+
 	// Read worker heartbeats from the "processes" set
 	processes, _ := a.client.SMembers(ctx, prefix+"processes").Result()
 	for _, processKey := range processes {

@@ -93,7 +93,8 @@ func TestLivePoll_ReturnsNil(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(envs) != 0 {
-		t.Fatalf("expected 0, got %d", len(envs))
+	// livePoll now returns baseline envelopes from configured topics
+	if len(envs) == 0 {
+		t.Fatal("expected envelopes from live poll with configured topics")
 	}
 }

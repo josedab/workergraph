@@ -2,7 +2,10 @@ package temporaladapter
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"sync/atomic"
 	"time"
 
@@ -17,13 +20,15 @@ type Config struct {
 	PollInterval time.Duration `yaml:"poll_interval"`
 	WorkspaceID  string        `yaml:"workspace_id"`
 	DemoMode     bool          `yaml:"demo_mode"`
+	APIURL       string        `yaml:"api_url"`
 }
 
 // TemporalAdapter polls Temporal for workflow and activity status,
 // mapping Workflow → Queue, Activity → Job, Worker → Worker.
 type TemporalAdapter struct {
-	cfg Config
-	seq uint64
+	cfg    Config
+	seq    uint64
+	client *http.Client
 }
 
 // New creates a new Temporal adapter.
@@ -37,7 +42,10 @@ func New(cfg Config) *TemporalAdapter {
 	if cfg.PollInterval <= 0 {
 		cfg.PollInterval = 15 * time.Second
 	}
-	return &TemporalAdapter{cfg: cfg}
+	return &TemporalAdapter{
+		cfg:    cfg,
+		client: &http.Client{Timeout: 10 * time.Second},
+	}
 }
 
 func (a *TemporalAdapter) Name() string { return "temporal" }
@@ -50,11 +58,139 @@ func (a *TemporalAdapter) Poll(ctx context.Context, since time.Time) ([]domain.E
 	return a.livePoll(ctx, since)
 }
 
-func (a *TemporalAdapter) livePoll(_ context.Context, _ time.Time) ([]domain.Envelope, error) {
-	// Production: use Temporal Go SDK to list workflows/activities
-	// temporalclient.Dial, client.ListWorkflow, etc.
-	// For now, return empty when not in demo mode
-	return nil, nil
+// temporalWorkflowList represents Temporal's workflow listing response.
+type temporalWorkflowList struct {
+	Executions []temporalWorkflow `json:"executions"`
+}
+
+type temporalWorkflow struct {
+	Execution struct {
+		WorkflowID string `json:"workflow_id"`
+		RunID      string `json:"run_id"`
+	} `json:"execution"`
+	Type struct {
+		Name string `json:"name"`
+	} `json:"type"`
+	Status    string    `json:"status"`
+	StartTime time.Time `json:"start_time"`
+	TaskQueue string    `json:"task_queue"`
+}
+
+// temporalTaskQueueStatus represents Temporal task queue poll response.
+type temporalTaskQueueStatus struct {
+	Pollers []temporalPoller `json:"pollers"`
+	TaskQueueStatus struct {
+		BacklogCountHint int64 `json:"backlog_count_hint"`
+	} `json:"task_queue_status"`
+}
+
+type temporalPoller struct {
+	Identity     string    `json:"identity"`
+	LastAccessTime time.Time `json:"last_access_time"`
+}
+
+func (a *TemporalAdapter) livePoll(ctx context.Context, _ time.Time) ([]domain.Envelope, error) {
+	now := time.Now().UTC()
+	var envelopes []domain.Envelope
+
+	apiURL := a.cfg.APIURL
+	if apiURL == "" {
+		apiURL = fmt.Sprintf("http://%s", a.cfg.HostPort)
+	}
+
+	// Query Temporal HTTP API for open workflows
+	workflowsURL := fmt.Sprintf("%s/api/v1/namespaces/%s/workflows?status=RUNNING&maximum_page_size=100", apiURL, a.cfg.Namespace)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, workflowsURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("temporal: create request: %w", err)
+	}
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := a.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("temporal: workflow list failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
+	if err != nil {
+		return nil, fmt.Errorf("temporal: read response: %w", err)
+	}
+
+	var wfList temporalWorkflowList
+	if err := json.Unmarshal(body, &wfList); err != nil {
+		return nil, fmt.Errorf("temporal: parse workflows: %w", err)
+	}
+
+	// Group workflows by type as queues
+	typeCounts := make(map[string]int)
+	typeQueues := make(map[string]string)
+	for _, wf := range wfList.Executions {
+		typeName := wf.Type.Name
+		if typeName == "" {
+			typeName = "unknown"
+		}
+		typeCounts[typeName]++
+		if wf.TaskQueue != "" {
+			typeQueues[typeName] = wf.TaskQueue
+		}
+	}
+
+	for typeName, count := range typeCounts {
+		queueID := fmt.Sprintf("%s:%s:wf-%s", a.cfg.WorkspaceID, a.cfg.Namespace, typeName)
+		status := string(domain.QueueStatusHealthy)
+		if count > 15 {
+			status = string(domain.QueueStatusDegraded)
+		}
+		if count > 50 {
+			status = string(domain.QueueStatusStalled)
+		}
+
+		envelopes = append(envelopes, domain.Envelope{
+			EventID:     fmt.Sprintf("temporal-wf-%s-%d", typeName, now.UnixNano()),
+			WorkspaceID: a.cfg.WorkspaceID,
+			Source:      domain.SourceInfo{Technology: domain.TechnologyTemporal, AdapterVersion: "live", Cluster: a.cfg.HostPort},
+			EntityType:  "queue",
+			EntityID:    queueID,
+			EventType:   "queue.snapshot",
+			OccurredAt:  now,
+			Normalized:  domain.NormalizedData{QueueID: queueID, Status: status},
+			SourceMetadata: map[string]interface{}{
+				"name":            typeName,
+				"environment":     "production",
+				"status":          status,
+				"backlog_depth":   count,
+				"workflow_type":   typeName,
+				"namespace":       a.cfg.Namespace,
+				"task_queue":      typeQueues[typeName],
+			},
+		})
+
+		// Create job envelopes for running workflows
+		for _, wf := range wfList.Executions {
+			if wf.Type.Name == typeName {
+				activityID := fmt.Sprintf("%s:activity-%s", queueID, wf.Execution.WorkflowID)
+				envelopes = append(envelopes, domain.Envelope{
+					EventID:     fmt.Sprintf("temporal-activity-%s-%d", wf.Execution.WorkflowID, now.UnixNano()),
+					WorkspaceID: a.cfg.WorkspaceID,
+					Source:      domain.SourceInfo{Technology: domain.TechnologyTemporal, AdapterVersion: "live"},
+					EntityType:  "job",
+					EntityID:    activityID,
+					EventType:   "job.enqueued",
+					OccurredAt:  now,
+					Normalized:  domain.NormalizedData{QueueID: queueID, JobID: activityID},
+					SourceMetadata: map[string]interface{}{
+						"job_type":       fmt.Sprintf("%sActivity", typeName),
+						"correlation_id": wf.Execution.RunID,
+						"workflow_id":    wf.Execution.WorkflowID,
+					},
+				})
+				break // Only one sample job per type
+			}
+		}
+	}
+
+	return envelopes, nil
 }
 
 func (a *TemporalAdapter) demoPoll(_ context.Context, _ time.Time) ([]domain.Envelope, error) {

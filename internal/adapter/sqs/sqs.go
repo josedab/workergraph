@@ -2,7 +2,13 @@ package sqsadapter
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -17,13 +23,15 @@ type Config struct {
 	PollInterval time.Duration `yaml:"poll_interval"`
 	WorkspaceID  string        `yaml:"workspace_id"`
 	DemoMode     bool          `yaml:"demo_mode"`
+	Endpoint     string        `yaml:"endpoint"`
 }
 
 // SQSAdapter polls AWS SQS for queue attributes,
 // mapping SQS Queue → WG Queue.
 type SQSAdapter struct {
-	cfg Config
-	seq uint64
+	cfg    Config
+	seq    uint64
+	client *http.Client
 }
 
 // New creates a new SQS adapter.
@@ -37,7 +45,10 @@ func New(cfg Config) *SQSAdapter {
 	if cfg.PollInterval <= 0 {
 		cfg.PollInterval = 15 * time.Second
 	}
-	return &SQSAdapter{cfg: cfg}
+	return &SQSAdapter{
+		cfg:    cfg,
+		client: &http.Client{Timeout: 10 * time.Second},
+	}
 }
 
 func (a *SQSAdapter) Name() string { return "sqs" }
@@ -50,10 +61,137 @@ func (a *SQSAdapter) Poll(ctx context.Context, since time.Time) ([]domain.Envelo
 	return a.livePoll(ctx, since)
 }
 
-func (a *SQSAdapter) livePoll(_ context.Context, _ time.Time) ([]domain.Envelope, error) {
-	// Production: use AWS SDK to call GetQueueAttributes for each queue URL
-	// aws.Config, sqs.GetQueueAttributes with ApproximateNumberOfMessages, etc.
-	return nil, nil
+// sqsQueueAttributes represents the response from SQS GetQueueAttributes.
+type sqsQueueAttributes struct {
+	ApproximateNumberOfMessages           int `json:"ApproximateNumberOfMessages"`
+	ApproximateNumberOfMessagesNotVisible  int `json:"ApproximateNumberOfMessagesNotVisible"`
+	ApproximateNumberOfMessagesDelayed     int `json:"ApproximateNumberOfMessagesDelayed"`
+}
+
+func (a *SQSAdapter) livePoll(ctx context.Context, _ time.Time) ([]domain.Envelope, error) {
+	now := time.Now().UTC()
+	var envelopes []domain.Envelope
+
+	for _, queueURL := range a.cfg.QueueURLs {
+		attrs, err := a.getQueueAttributes(ctx, queueURL)
+		if err != nil {
+			slog.Warn("sqs: failed to get queue attributes", "queue_url", queueURL, "error", err)
+			continue
+		}
+
+		queueName := extractQueueName(queueURL)
+		queueID := fmt.Sprintf("%s:sqs:%s", a.cfg.WorkspaceID, queueName)
+
+		depth := attrs.ApproximateNumberOfMessages
+		inFlight := attrs.ApproximateNumberOfMessagesNotVisible
+		delayed := attrs.ApproximateNumberOfMessagesDelayed
+
+		status := string(domain.QueueStatusHealthy)
+		if depth > 25 {
+			status = string(domain.QueueStatusDegraded)
+		}
+		if depth > 100 {
+			status = string(domain.QueueStatusStalled)
+		}
+
+		envelopes = append(envelopes, domain.Envelope{
+			EventID:     fmt.Sprintf("sqs-%s-%d", queueName, now.UnixNano()),
+			WorkspaceID: a.cfg.WorkspaceID,
+			Source:      domain.SourceInfo{Technology: domain.TechnologySQS, AdapterVersion: "live", Cluster: a.cfg.Region},
+			EntityType:  "queue",
+			EntityID:    queueID,
+			EventType:   "queue.snapshot",
+			OccurredAt:  now,
+			Normalized:  domain.NormalizedData{QueueID: queueID, Status: status},
+			SourceMetadata: map[string]interface{}{
+				"name":          queueName,
+				"environment":   "production",
+				"status":        status,
+				"backlog_depth": depth,
+				"in_flight":     inFlight,
+				"delayed":       delayed,
+				"region":        a.cfg.Region,
+				"queue_url":     queueURL,
+			},
+		})
+	}
+
+	return envelopes, nil
+}
+
+func (a *SQSAdapter) getQueueAttributes(ctx context.Context, queueURL string) (*sqsQueueAttributes, error) {
+	// Build SQS GetQueueAttributes request
+	endpoint := queueURL
+	if a.cfg.Endpoint != "" {
+		endpoint = a.cfg.Endpoint
+	}
+
+	reqURL := fmt.Sprintf("%s?Action=GetQueueAttributes&AttributeName.1=ApproximateNumberOfMessages&AttributeName.2=ApproximateNumberOfMessagesNotVisible&AttributeName.3=ApproximateNumberOfMessagesDelayed&Version=2012-11-05", endpoint)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("sqs: create request: %w", err)
+	}
+
+	resp, err := a.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("sqs: request failed for %s: %w", queueURL, err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, fmt.Errorf("sqs: read response: %w", err)
+	}
+
+	// Try JSON response first (for local/mock SQS endpoints)
+	var attrs sqsQueueAttributes
+	if err := json.Unmarshal(body, &attrs); err == nil {
+		return &attrs, nil
+	}
+
+	// Parse XML response from real SQS
+	return parseXMLAttributes(string(body)), nil
+}
+
+func parseXMLAttributes(body string) *sqsQueueAttributes {
+	attrs := &sqsQueueAttributes{}
+	if v := extractXMLValue(body, "ApproximateNumberOfMessages"); v != "" {
+		attrs.ApproximateNumberOfMessages, _ = strconv.Atoi(v)
+	}
+	if v := extractXMLValue(body, "ApproximateNumberOfMessagesNotVisible"); v != "" {
+		attrs.ApproximateNumberOfMessagesNotVisible, _ = strconv.Atoi(v)
+	}
+	if v := extractXMLValue(body, "ApproximateNumberOfMessagesDelayed"); v != "" {
+		attrs.ApproximateNumberOfMessagesDelayed, _ = strconv.Atoi(v)
+	}
+	return attrs
+}
+
+func extractXMLValue(xml, name string) string {
+	// Simple XML extraction: find <Name>X</Name><Value>Y</Value> pattern
+	nameTag := "<Name>" + name + "</Name>"
+	idx := strings.Index(xml, nameTag)
+	if idx < 0 {
+		return ""
+	}
+	valueStart := strings.Index(xml[idx:], "<Value>")
+	if valueStart < 0 {
+		return ""
+	}
+	valueEnd := strings.Index(xml[idx+valueStart:], "</Value>")
+	if valueEnd < 0 {
+		return ""
+	}
+	return xml[idx+valueStart+7 : idx+valueStart+valueEnd]
+}
+
+func extractQueueName(queueURL string) string {
+	parts := strings.Split(queueURL, "/")
+	if len(parts) > 0 {
+		return parts[len(parts)-1]
+	}
+	return queueURL
 }
 
 func (a *SQSAdapter) demoPoll(_ context.Context, _ time.Time) ([]domain.Envelope, error) {
