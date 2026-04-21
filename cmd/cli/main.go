@@ -1,3 +1,7 @@
+// Package main implements the WorkerGraph CLI (workergraph).
+// It provides commands for querying a running server, managing adapters,
+// starting an MCP server, applying policies via GitOps, and detecting
+// configuration drift.
 package main
 
 import (
@@ -31,6 +35,7 @@ var build = "development"
 
 var debug bool
 
+// main initializes the Cobra root command with all subcommands and executes it.
 func main() {
 	root := &cobra.Command{
 		Use:          "workergraph",
@@ -167,6 +172,8 @@ func newMCPCommand() *cobra.Command {
 	}
 }
 
+// loadConfig reads configuration from the given path. If the file does not
+// exist, it returns default configuration instead of an error.
 func loadConfig(path string) (*config.Config, error) {
 	cfg, err := config.Load(path)
 	if err == nil {
