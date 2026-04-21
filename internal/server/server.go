@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -26,10 +27,12 @@ import (
 	"github.com/workergraph/workergraph/internal/auth"
 	"github.com/workergraph/workergraph/internal/bus"
 	"github.com/workergraph/workergraph/internal/config"
+	"github.com/workergraph/workergraph/internal/controlplane"
 	"github.com/workergraph/workergraph/internal/detect"
 	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
 	"github.com/workergraph/workergraph/internal/metrics"
 	"github.com/workergraph/workergraph/internal/normalize"
+	wgotel "github.com/workergraph/workergraph/internal/otel"
 	"github.com/workergraph/workergraph/internal/slo"
 	"github.com/workergraph/workergraph/internal/store"
 	"github.com/workergraph/workergraph/internal/store/memory"
@@ -184,6 +187,23 @@ func Run(cfg *config.Config) error {
 
 	keyStore := auth.NewKeyStore()
 
+	// OTel collector bridge: export metrics/traces and ingest external spans
+	otelCfg := wgotel.Config{
+		Enabled:     cfg.OpenTelemetry.Enabled,
+		Endpoint:    cfg.OpenTelemetry.Endpoint,
+		ServiceName: cfg.OpenTelemetry.ServiceName,
+		SampleRate:  cfg.OpenTelemetry.SampleRate,
+	}
+	otelBridge := wgotel.NewCollectorBridge(otelCfg)
+	if cfg.OpenTelemetry.Enabled {
+		safeGo("otel-bridge", func() {
+			if err := otelBridge.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+				logger.Error("OTel bridge stopped", "error", err)
+			}
+		})
+		logger.Info("OpenTelemetry integration enabled", "endpoint", cfg.OpenTelemetry.Endpoint)
+	}
+
 	restHandler := rest.NewHandler(queues, jobs, attempts, workers, pools, incidents, policies, remediations, deployments, owners, audit, graph, registry, eventBus, metricsStore, slos, eventLog)
 	restRouter := rest.NewRouter(restHandler, rest.RouterConfig{
 		CORSOrigins: cfg.Server.CORSOrigins,
@@ -206,6 +226,15 @@ func Run(cfg *config.Config) error {
 	mux.Handle("/graphql", wrappedGraphQL)
 	mux.Handle("/graphql/stream", applyMiddleware(graphqlSubs, sharedMiddleware))
 	mux.Handle("/mcp", wrappedMCP)
+	mux.Handle("/v1/otel/ingest", applyMiddleware(otelBridge.Receiver.HTTPHandler(), sharedMiddleware))
+	mux.Handle("/v1/otel/topology", applyMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		edges := otelBridge.Topology.GetTopology()
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"data": edges})
+	}), sharedMiddleware))
+	// Control plane API
+	cpHandler := controlplane.New(nil)
+	mux.Handle("/cp/", http.StripPrefix("/cp", applyMiddleware(cpHandler.HTTPHandler(), sharedMiddleware)))
 	mux.Handle("/", restRouter)
 
 	httpServer := &http.Server{Addr: cfg.Server.HTTPAddr, Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 60 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 120 * time.Second, MaxHeaderBytes: 1 << 20}
@@ -268,7 +297,7 @@ func buildAdapters(cfg *config.Config, registry *adapter.Registry) ([]registered
 	}
 	if cfg.Adapters.BullMQ.Enabled {
 		if err := registerAdapter("bullmq", cfg.Adapters.BullMQ.PollInterval, registry, &registered, func(interval time.Duration) adapter.Adapter {
-			return bullmqadapter.New(bullmqadapter.Config{RedisAddr: cfg.Adapters.BullMQ.RedisAddr, QueuePrefix: cfg.Adapters.BullMQ.QueuePrefix, PollInterval: interval, WorkspaceID: cfg.Adapters.BullMQ.WorkspaceID})
+			return bullmqadapter.New(bullmqadapter.Config{RedisAddr: cfg.Adapters.BullMQ.RedisAddr, RedisPassword: cfg.Adapters.BullMQ.RedisPassword, RedisDB: cfg.Adapters.BullMQ.RedisDB, RedisTLS: cfg.Adapters.BullMQ.RedisTLS, QueuePrefix: cfg.Adapters.BullMQ.QueuePrefix, QueueNames: cfg.Adapters.BullMQ.QueueNames, PollInterval: interval, WorkspaceID: cfg.Adapters.BullMQ.WorkspaceID, DemoMode: cfg.Adapters.BullMQ.DemoMode})
 		}); err != nil {
 			return nil, err
 		}
@@ -295,6 +324,7 @@ func buildAdapters(cfg *config.Config, registry *adapter.Registry) ([]registered
 				PollInterval: interval,
 				WorkspaceID:  cfg.Adapters.Temporal.WorkspaceID,
 				DemoMode:     cfg.Adapters.Temporal.DemoMode,
+				APIURL:       cfg.Adapters.Temporal.APIURL,
 			})
 		}); err != nil {
 			return nil, err
@@ -308,6 +338,7 @@ func buildAdapters(cfg *config.Config, registry *adapter.Registry) ([]registered
 				PollInterval: interval,
 				WorkspaceID:  cfg.Adapters.SQS.WorkspaceID,
 				DemoMode:     cfg.Adapters.SQS.DemoMode,
+				Endpoint:     cfg.Adapters.SQS.Endpoint,
 			})
 		}); err != nil {
 			return nil, err
@@ -322,6 +353,7 @@ func buildAdapters(cfg *config.Config, registry *adapter.Registry) ([]registered
 				PollInterval: interval,
 				WorkspaceID:  cfg.Adapters.Kafka.WorkspaceID,
 				DemoMode:     cfg.Adapters.Kafka.DemoMode,
+				AdminURL:     cfg.Adapters.Kafka.AdminURL,
 			})
 		}); err != nil {
 			return nil, err
