@@ -4,8 +4,8 @@ info:
   description: REST API for WorkerGraph — a unified observability platform for background job infrastructure.
   version: 1.0.0
   license:
-    name: MIT
-    url: https://opensource.org/licenses/MIT
+    name: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
 
 servers:
   - url: http://localhost:8080
@@ -395,6 +395,647 @@ paths:
                 properties:
                   data:
                     type: object
+
+  /v1/queues/{queue_id}/metrics:
+    get:
+      operationId: getQueueMetrics
+      summary: Get time-series metrics for a queue
+      tags: [Queues]
+      parameters:
+        - name: queue_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Queue metrics
+          content:
+            application/json:
+              schema:
+                type: object
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/queues/{queue_id}/forecast:
+    get:
+      operationId: getQueueForecast
+      summary: Get backlog drain forecast for a queue
+      tags: [Queues]
+      parameters:
+        - name: queue_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Queue forecast
+          content:
+            application/json:
+              schema:
+                type: object
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/slos:
+    get:
+      operationId: listSLOs
+      summary: List SLOs
+      tags: [SLOs]
+      responses:
+        "200":
+          description: List of SLOs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+    post:
+      operationId: createSLO
+      summary: Create a new SLO
+      tags: [SLOs]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, target, queue_id]
+              properties:
+                name:
+                  type: string
+                target:
+                  type: number
+                queue_id:
+                  type: string
+      responses:
+        "201":
+          description: SLO created
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /v1/slos/{slo_id}:
+    get:
+      operationId: getSLO
+      summary: Get SLO by ID
+      tags: [SLOs]
+      parameters:
+        - name: slo_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: SLO details
+          content:
+            application/json:
+              schema:
+                type: object
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteSLO
+      summary: Delete an SLO
+      tags: [SLOs]
+      parameters:
+        - name: slo_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: SLO deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/cost/queues:
+    get:
+      operationId: getCostQueues
+      summary: Get cost attribution by queue
+      tags: [FinOps]
+      responses:
+        "200":
+          description: Cost data per queue
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /v1/cost/owners:
+    get:
+      operationId: getCostOwners
+      summary: Get cost attribution by owner
+      tags: [FinOps]
+      responses:
+        "200":
+          description: Cost data per owner
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /v1/cost/anomalies:
+    get:
+      operationId: getCostAnomalies
+      summary: Get detected cost anomalies
+      tags: [FinOps]
+      responses:
+        "200":
+          description: Cost anomalies
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /v1/federation/clusters:
+    get:
+      operationId: listFederationClusters
+      summary: List federated clusters
+      tags: [Federation]
+      responses:
+        "200":
+          description: List of clusters
+          content:
+            application/json:
+              schema:
+                type: object
+    post:
+      operationId: registerFederationCluster
+      summary: Register a federation cluster
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, endpoint]
+              properties:
+                name:
+                  type: string
+                endpoint:
+                  type: string
+      responses:
+        "201":
+          description: Cluster registered
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /v1/federation/snapshots:
+    post:
+      operationId: pushFederationSnapshot
+      summary: Push a snapshot from a remote cluster
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "202":
+          description: Snapshot accepted
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /v1/federation/heartbeat:
+    post:
+      operationId: federationHeartbeat
+      summary: Send a heartbeat from a federated cluster
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cluster_id]
+              properties:
+                cluster_id:
+                  type: string
+      responses:
+        "200":
+          description: Heartbeat acknowledged
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /v1/federation/health:
+    get:
+      operationId: getFederationHealth
+      summary: Get aggregated health across federated clusters
+      tags: [Federation]
+      responses:
+        "200":
+          description: Federation health
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /v1/federation/incidents:
+    get:
+      operationId: getFederationIncidents
+      summary: Get incidents across all federated clusters
+      tags: [Federation]
+      responses:
+        "200":
+          description: Federated incidents
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /v1/incidents/{incident_id}/root-cause:
+    get:
+      operationId: getIncidentRootCause
+      summary: Get root cause analysis for an incident
+      tags: [Incidents]
+      parameters:
+        - name: incident_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Root cause analysis
+          content:
+            application/json:
+              schema:
+                type: object
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/incidents/clusters:
+    get:
+      operationId: listIncidentClusters
+      summary: List clusters of correlated incidents
+      tags: [Incidents]
+      responses:
+        "200":
+          description: Incident clusters
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /v1/incidents/{incident_id}/action:
+    post:
+      operationId: incidentAction
+      summary: Execute an action on an incident
+      tags: [Incidents]
+      parameters:
+        - name: incident_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action:
+                  type: string
+      responses:
+        "200":
+          description: Action executed
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/incidents/{incident_id}/correlations:
+    get:
+      operationId: getIncidentCorrelations
+      summary: Get correlated incidents and deployment events
+      tags: [Incidents]
+      parameters:
+        - name: incident_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Incident correlations
+          content:
+            application/json:
+              schema:
+                type: object
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/deployments:
+    post:
+      operationId: createDeployment
+      summary: Record a deployment event
+      tags: [Deployments]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [service, version]
+              properties:
+                service:
+                  type: string
+                version:
+                  type: string
+                environment:
+                  type: string
+      responses:
+        "201":
+          description: Deployment recorded
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          $ref: "#/components/responses/BadRequest"
+    get:
+      operationId: listDeployments
+      summary: List deployment events
+      tags: [Deployments]
+      responses:
+        "200":
+          description: List of deployments
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /v1/workspaces:
+    post:
+      operationId: createWorkspace
+      summary: Create a new workspace
+      tags: [Workspaces]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                slug:
+                  type: string
+      responses:
+        "201":
+          description: Workspace created
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          $ref: "#/components/responses/BadRequest"
+    get:
+      operationId: listWorkspaces
+      summary: List workspaces
+      tags: [Workspaces]
+      responses:
+        "200":
+          description: List of workspaces
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /v1/workspaces/{workspace_id}/invitations:
+    post:
+      operationId: inviteToWorkspace
+      summary: Invite a user to a workspace
+      tags: [Workspaces]
+      parameters:
+        - name: workspace_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                role:
+                  type: string
+      responses:
+        "201":
+          description: Invitation sent
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /v1/playbooks/validate:
+    post:
+      operationId: validatePlaybook
+      summary: Validate a playbook definition
+      tags: [Playbooks]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Validation result
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /v1/playbooks/executions:
+    get:
+      operationId: listPlaybookExecutions
+      summary: List playbook executions
+      tags: [Playbooks]
+      responses:
+        "200":
+          description: List of playbook executions
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /v1/api-keys:
+    post:
+      operationId: createAPIKey
+      summary: Create a new API key
+      tags: [API Keys]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, role]
+              properties:
+                name:
+                  type: string
+                role:
+                  type: string
+      responses:
+        "201":
+          description: API key created
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          $ref: "#/components/responses/BadRequest"
+    get:
+      operationId: listAPIKeys
+      summary: List API keys (values masked)
+      tags: [API Keys]
+      responses:
+        "200":
+          description: List of API keys
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /v1/api-keys/{key_id}:
+    delete:
+      operationId: revokeAPIKey
+      summary: Revoke an API key
+      tags: [API Keys]
+      parameters:
+        - name: key_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: API key revoked
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/stream:
+    get:
+      operationId: streamEvents
+      summary: SSE stream of real-time events
+      tags: [Streaming]
+      responses:
+        "200":
+          description: Server-Sent Events stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+  /v1/query:
+    post:
+      operationId: queryNLQ
+      summary: Execute a natural language query
+      tags: [NLQ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query:
+                  type: string
+      responses:
+        "200":
+          description: Query results
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /v1/query/suggestions:
+    get:
+      operationId: querySuggestions
+      summary: Get suggested queries based on current state
+      tags: [NLQ]
+      responses:
+        "200":
+          description: Suggested queries
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /v1/snapshot:
+    get:
+      operationId: getSnapshot
+      summary: Get a point-in-time snapshot of the operational graph
+      tags: [Snapshots]
+      responses:
+        "200":
+          description: Full operational snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /v1/snapshot/diff:
+    get:
+      operationId: getSnapshotDiff
+      summary: Get diff between current state and a previous snapshot
+      tags: [Snapshots]
+      parameters:
+        - name: since
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Snapshot diff
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          $ref: "#/components/responses/BadRequest"
 
   /metrics:
     get:
