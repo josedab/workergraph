@@ -239,7 +239,7 @@ func (e *Engine) ExecutePlan(ctx context.Context, plan domain.RemediationPlan, d
 			if !dryRun {
 				e.circuitBreaker.Trip(fmt.Sprintf("step %d failed: %v", step.Step, err))
 			}
-			results = append(results, Result{Success: false, Message: err.Error(), DryRun: dryRun})
+			results = append(results, Result{Success: false, Message: "remediation step failed", DryRun: dryRun})
 			break
 		}
 		results = append(results, result)

@@ -15,6 +15,7 @@ import (
 	"github.com/workergraph/workergraph/internal/store"
 )
 
+// Server exposes WorkerGraph functionality as an MCP tool server.
 type Server struct {
 	queues      store.QueueStore
 	jobs        store.JobStore
@@ -32,6 +33,7 @@ type RemediationEngine interface {
 	ApprovePlan(ctx context.Context, planID, approver string) error
 }
 
+// NewServer creates a new MCP Server backed by the provided stores.
 func NewServer(queues store.QueueStore, jobs store.JobStore, attempts store.AttemptStore, workers store.WorkerStore, incidents store.IncidentStore, policies store.PolicyStore, owners store.OwnerStore) *Server {
 	return &Server{queues: queues, jobs: jobs, attempts: attempts, workers: workers, incidents: incidents, policies: policies, owners: owners}
 }
@@ -284,7 +286,7 @@ func (s *Server) handleToolCall(ctx context.Context, id any, request map[string]
 		}
 		plan := domain.RemediationPlan{ID: planID}
 		if err := s.remEngine.ExecutePlan(ctx, plan, dryRun); err != nil {
-			return rpcResult(id, toolResult(fmt.Sprintf("Remediation failed: %v", err), map[string]any{"status": "failed", "error": err.Error()})), nil
+			return rpcResult(id, toolResult("Remediation failed", map[string]any{"status": "failed", "error": "remediation execution failed"})), nil
 		}
 		return rpcResult(id, toolResult("Remediation plan executed successfully.", map[string]any{"status": "executed", "plan_id": planID, "dry_run": dryRun})), nil
 	case "approve_plan":
@@ -300,7 +302,7 @@ func (s *Server) handleToolCall(ctx context.Context, id any, request map[string]
 			approver = "mcp-user"
 		}
 		if err := s.remEngine.ApprovePlan(ctx, planID, approver); err != nil {
-			return rpcResult(id, toolResult(fmt.Sprintf("Approval failed: %v", err), map[string]any{"status": "failed", "error": err.Error()})), nil
+			return rpcResult(id, toolResult("Approval failed", map[string]any{"status": "failed", "error": "plan approval failed"})), nil
 		}
 		return rpcResult(id, toolResult("Plan approved.", map[string]any{"status": "approved", "plan_id": planID, "approved_by": approver})), nil
 	default:

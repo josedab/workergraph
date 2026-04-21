@@ -163,7 +163,7 @@ func (f *Framework) InjectProbe(ctx context.Context, queueID string) (*ProbeResu
 
 		if err := f.probeFunc(probeCtx, queueID, payload); err != nil {
 			result.Status = CanaryStatusFailed
-			result.Error = err.Error()
+			result.Error = "canary probe failed"
 			result.CompletedAt = time.Now().UTC()
 			result.Latency = time.Since(start)
 		} else {

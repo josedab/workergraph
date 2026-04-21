@@ -41,7 +41,7 @@ func RBACAuth(keyStore *auth.KeyStore, exemptPaths ...string) func(http.Handler)
 
 			apiKey, err := keyStore.ValidateKey(r.Context(), rawKey)
 			if err != nil {
-				http.Error(w, `{"code":401,"message":"`+err.Error()+`"}`, http.StatusUnauthorized)
+				http.Error(w, `{"code":401,"message":"invalid API key"}`, http.StatusUnauthorized)
 				return
 			}
 

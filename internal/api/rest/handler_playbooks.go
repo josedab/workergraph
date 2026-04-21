@@ -17,11 +17,11 @@ func (h *Handler) ValidatePlaybook(w http.ResponseWriter, r *http.Request) {
 	}
 	pb, err := playbook.Parse(body)
 	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"valid": false, "error": err.Error()})
+		writeJSON(w, http.StatusOK, map[string]any{"valid": false, "error": "invalid playbook syntax"})
 		return
 	}
 	if err := pb.Validate(); err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"valid": false, "error": err.Error()})
+		writeJSON(w, http.StatusOK, map[string]any{"valid": false, "error": "playbook validation failed"})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"valid": true, "playbook": pb})
