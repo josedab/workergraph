@@ -29,6 +29,48 @@ builds:
     ldflags:
       - -s -w -X main.version={{.Version}}
 
+  - id: adapter-sidekiq
+    main: ./cmd/adapters/sidekiq
+    binary: workergraph-adapter-sidekiq
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w -X main.version={{.Version}}
+
+  - id: adapter-celery
+    main: ./cmd/adapters/celery
+    binary: workergraph-adapter-celery
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w -X main.version={{.Version}}
+
+  - id: adapter-bullmq
+    main: ./cmd/adapters/bullmq
+    binary: workergraph-adapter-bullmq
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w -X main.version={{.Version}}
+
 archives:
   - format: tar.gz
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
