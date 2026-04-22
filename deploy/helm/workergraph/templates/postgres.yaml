@@ -109,5 +109,5 @@ metadata:
     app.kubernetes.io/component: postgres
 type: Opaque
 data:
-  password: {{ .Values.postgres.password | default "workergraph" | b64enc | quote }}
+  password: {{ required "postgres.password must be set" .Values.postgres.password | b64enc | quote }}
 {{- end }}

@@ -25,7 +25,7 @@ data:
     database:
       {{- if .Values.postgres.enabled }}
       driver: "postgres"
-      dsn: "postgres://{{ .Values.postgres.user }}:{{ required "postgres.password is required" .Values.postgres.password }}@{{ .Release.Name }}-workergraph-postgres:5432/{{ .Values.postgres.database }}?sslmode=disable"
+      dsn: "postgres://{{ .Values.postgres.user }}:{{ required "postgres.password is required" .Values.postgres.password }}@{{ .Release.Name }}-workergraph-postgres:5432/{{ .Values.postgres.database }}?sslmode=require"
       {{- else }}
       driver: {{ .Values.server.config.databaseDriver | quote }}
       {{- if .Values.server.config.databaseDSN }}
