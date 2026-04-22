@@ -10,6 +10,7 @@ import (
 
 	"github.com/workergraph/workergraph/internal/auth"
 	"github.com/workergraph/workergraph/internal/domain"
+	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
 )
 
 // APIKeyHandler manages API key CRUD operations.
@@ -73,7 +74,21 @@ func (h *APIKeyHandler) CreateKey(w http.ResponseWriter, r *http.Request) {
 
 // ListKeys handles GET /v1/api-keys.
 func (h *APIKeyHandler) ListKeys(w http.ResponseWriter, r *http.Request) {
-	keys := h.keyStore.ListKeys(r.Context())
+	apiKey := apimiddleware.GetAPIKey(r.Context())
+	wsID := callerWorkspaceID(r.Context())
+
+	var keys []*auth.APIKey
+	switch {
+	case apiKey == nil:
+		// No RBAC context (e.g. internal calls) — return all keys
+		keys = h.keyStore.ListKeys(r.Context())
+	case apiKey.Role == domain.RoleAdmin && wsID == "":
+		keys = h.keyStore.ListKeys(r.Context())
+	case wsID != "":
+		keys = h.keyStore.ListKeysByWorkspace(r.Context(), wsID)
+	default:
+		keys = []*auth.APIKey{}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": keys})
 }
 
@@ -84,6 +99,21 @@ func (h *APIKeyHandler) RevokeKey(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "key_id is required")
 		return
 	}
+
+	// Verify the caller owns the target key
+	wsID := callerWorkspaceID(r.Context())
+	if wsID != "" {
+		target := h.keyStore.GetKeyByID(r.Context(), keyID)
+		if target == nil {
+			writeError(w, http.StatusNotFound, "key not found")
+			return
+		}
+		if target.WorkspaceID != wsID {
+			writeError(w, http.StatusForbidden, "cannot revoke key from another workspace")
+			return
+		}
+	}
+
 	if err := h.keyStore.RevokeKey(r.Context(), keyID); err != nil {
 		writeError(w, http.StatusNotFound, "key not found")
 		return
