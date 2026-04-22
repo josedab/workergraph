@@ -351,6 +351,44 @@ Derived from the product requirements document (`PRD.md`):
 - **Phase 4 — Controlled Remediation**: remediation planner, approval workflows, executors, and richer audit exports.
 - **Phase 5 — Expansion**: simulation, capacity planning, and broader company-operations graph features.
 
+## Troubleshooting
+
+### Port 8080 already in use
+
+If `make run` fails with "address already in use", another process is listening on port 8080:
+
+```bash
+# Find the process
+lsof -i :8080
+# Kill it, or use a different port
+go run ./cmd/server -config workergraph.yaml -addr :9090
+```
+
+### Go version too old
+
+WorkerGraph requires Go 1.26+. Run `go version` to check. If your version is older, download the latest from https://go.dev/dl/.
+
+### Node.js version mismatch for dashboard
+
+The dashboard requires Node.js 20+. Use the `.nvmrc` file for automatic version switching:
+
+```bash
+nvm use        # reads .nvmrc automatically
+cd web/dashboard && npm install && npm run dev
+```
+
+### Redis connection errors on startup
+
+The default `workergraph.yaml` enables adapters that reference `localhost:6379`. If you don't have Redis running, that's fine — the built-in demo adapters generate synthetic data without requiring a real Redis instance. Run `make seed` to start with demo data and no external dependencies.
+
+### Tests show 0% coverage for node_modules
+
+If `go test ./...` picks up Go files from `web/dashboard/node_modules/`, use `make test` instead, which automatically excludes `node_modules` paths. Alternatively:
+
+```bash
+go test $(go list ./... | grep -v /node_modules/)
+```
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
