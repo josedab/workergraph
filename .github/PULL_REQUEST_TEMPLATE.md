@@ -18,8 +18,6 @@
 
 > See [CONTRIBUTING.md](../CONTRIBUTING.md) for details.
 
-- [ ] `go test ./...` passes
-- [ ] `go build ./...` passes
-- [ ] Go files are formatted with `gofmt`
+- [ ] `make check` passes (or `make check-all` if dashboard changed)
 - [ ] Documentation is updated if needed
 - [ ] New behavior is covered by tests
