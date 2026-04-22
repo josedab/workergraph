@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -129,7 +130,8 @@ func Run(cfg *config.Config) error {
 	eventLog := replay.NewEventLog(7 * 24 * time.Hour)
 	normalizer := normalize.New(queues, jobs, attempts, workers)
 	subscription := eventBus.Subscribe()
-	safeGo("normalizer", func() {
+	var wg sync.WaitGroup
+	safeGo("normalizer", &wg, func() {
 		for {
 			select {
 			case <-ctx.Done():
@@ -153,7 +155,7 @@ func Run(cfg *config.Config) error {
 		return err
 	}
 	for _, candidate := range adapters {
-		startPolling(ctx, candidate.adapter, candidate.interval, eventBus, logger)
+		startPolling(ctx, candidate.adapter, candidate.interval, eventBus, logger, &wg)
 	}
 
 	engine := detect.NewEngine(queues, workers, incidents, 10*time.Second)
@@ -162,7 +164,7 @@ func Run(cfg *config.Config) error {
 	engine.Register(detect.NewStalledQueueDetector(15, 60))
 	engine.Register(detect.NewHeartbeatGapDetector(45 * time.Second))
 	engine.Register(detect.NewDeadLetterSurgeDetector(nil, 5))
-	safeGo("detection-engine", func() {
+	safeGo("detection-engine", &wg, func() {
 		if err := engine.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			logger.Error("detection engine stopped", "error", err)
 		}
@@ -170,7 +172,7 @@ func Run(cfg *config.Config) error {
 
 	metricsStore := metrics.NewMetricsStore(30 * 24 * time.Hour)
 	metricsRecorder := metrics.NewRecorder(queues, workers, metricsStore)
-	safeGo("metrics-recorder", func() {
+	safeGo("metrics-recorder", &wg, func() {
 		if err := metricsRecorder.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			logger.Error("metrics recorder stopped", "error", err)
 		}
@@ -178,7 +180,7 @@ func Run(cfg *config.Config) error {
 
 	if slos != nil {
 		sloComputer := slo.NewComputer(slos, queues)
-		safeGo("slo-computer", func() {
+		safeGo("slo-computer", &wg, func() {
 			if err := sloComputer.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 				logger.Error("SLO computer stopped", "error", err)
 			}
@@ -196,7 +198,7 @@ func Run(cfg *config.Config) error {
 	}
 	otelBridge := wgotel.NewCollectorBridge(otelCfg)
 	if cfg.OpenTelemetry.Enabled {
-		safeGo("otel-bridge", func() {
+		safeGo("otel-bridge", &wg, func() {
 			if err := otelBridge.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 				logger.Error("OTel bridge stopped", "error", err)
 			}
@@ -260,6 +262,7 @@ func Run(cfg *config.Config) error {
 	if err := httpServer.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("shutdown http server: %w", err)
 	}
+	wg.Wait()
 	logger.Info("WorkerGraph server stopped")
 	return nil
 }
@@ -279,91 +282,86 @@ func registerAdapter(name, rawInterval string, registry *adapter.Registry, regis
 	return nil
 }
 
+// adapterDescriptor describes an adapter registration entry for table-driven initialization.
+type adapterDescriptor struct {
+	name         string
+	enabled      bool
+	pollInterval string
+	newAdapter   func(time.Duration) adapter.Adapter
+}
+
 func buildAdapters(cfg *config.Config, registry *adapter.Registry) ([]registeredAdapter, error) {
 	registered := make([]registeredAdapter, 0, 3)
-	if cfg.Adapters.Sidekiq.Enabled {
-		if err := registerAdapter("sidekiq", cfg.Adapters.Sidekiq.PollInterval, registry, &registered, func(interval time.Duration) adapter.Adapter {
-			return sidekiqadapter.New(sidekiqadapter.Config{RedisAddr: cfg.Adapters.Sidekiq.RedisAddr, RedisPassword: cfg.Adapters.Sidekiq.RedisPassword, RedisDB: cfg.Adapters.Sidekiq.RedisDB, RedisTLS: cfg.Adapters.Sidekiq.RedisTLS, Namespace: cfg.Adapters.Sidekiq.Namespace, PollInterval: interval, WorkspaceID: cfg.Adapters.Sidekiq.WorkspaceID, DemoMode: cfg.Adapters.Sidekiq.DemoMode})
-		}); err != nil {
-			return nil, err
-		}
+	descriptors := []adapterDescriptor{
+		{
+			name: "sidekiq", enabled: cfg.Adapters.Sidekiq.Enabled,
+			pollInterval: cfg.Adapters.Sidekiq.PollInterval,
+			newAdapter: func(interval time.Duration) adapter.Adapter {
+				return sidekiqadapter.New(sidekiqadapter.Config{RedisAddr: cfg.Adapters.Sidekiq.RedisAddr, RedisPassword: cfg.Adapters.Sidekiq.RedisPassword, RedisDB: cfg.Adapters.Sidekiq.RedisDB, RedisTLS: cfg.Adapters.Sidekiq.RedisTLS, Namespace: cfg.Adapters.Sidekiq.Namespace, PollInterval: interval, WorkspaceID: cfg.Adapters.Sidekiq.WorkspaceID, DemoMode: cfg.Adapters.Sidekiq.DemoMode})
+			},
+		},
+		{
+			name: "celery", enabled: cfg.Adapters.Celery.Enabled,
+			pollInterval: cfg.Adapters.Celery.PollInterval,
+			newAdapter: func(interval time.Duration) adapter.Adapter {
+				return celeryadapter.New(celeryadapter.Config{BrokerURL: cfg.Adapters.Celery.BrokerURL, ResultBackend: cfg.Adapters.Celery.ResultBackend, PollInterval: interval, WorkspaceID: cfg.Adapters.Celery.WorkspaceID})
+			},
+		},
+		{
+			name: "bullmq", enabled: cfg.Adapters.BullMQ.Enabled,
+			pollInterval: cfg.Adapters.BullMQ.PollInterval,
+			newAdapter: func(interval time.Duration) adapter.Adapter {
+				return bullmqadapter.New(bullmqadapter.Config{RedisAddr: cfg.Adapters.BullMQ.RedisAddr, RedisPassword: cfg.Adapters.BullMQ.RedisPassword, RedisDB: cfg.Adapters.BullMQ.RedisDB, RedisTLS: cfg.Adapters.BullMQ.RedisTLS, QueuePrefix: cfg.Adapters.BullMQ.QueuePrefix, QueueNames: cfg.Adapters.BullMQ.QueueNames, PollInterval: interval, WorkspaceID: cfg.Adapters.BullMQ.WorkspaceID, DemoMode: cfg.Adapters.BullMQ.DemoMode})
+			},
+		},
+		{
+			name: "kubernetes", enabled: cfg.Adapters.Kubernetes.Enabled,
+			pollInterval: cfg.Adapters.Kubernetes.PollInterval,
+			newAdapter: func(interval time.Duration) adapter.Adapter {
+				return k8sadapter.New(k8sadapter.Config{APIServer: cfg.Adapters.Kubernetes.APIServer, BearerToken: cfg.Adapters.Kubernetes.BearerToken, Namespace: cfg.Adapters.Kubernetes.Namespace, PollInterval: interval, WorkspaceID: cfg.Adapters.Kubernetes.WorkspaceID, Insecure: cfg.Adapters.Kubernetes.Insecure})
+			},
+		},
+		{
+			name: "temporal", enabled: cfg.Adapters.Temporal.Enabled,
+			pollInterval: cfg.Adapters.Temporal.PollInterval,
+			newAdapter: func(interval time.Duration) adapter.Adapter {
+				return temporaladapter.New(temporaladapter.Config{HostPort: cfg.Adapters.Temporal.HostPort, Namespace: cfg.Adapters.Temporal.Namespace, PollInterval: interval, WorkspaceID: cfg.Adapters.Temporal.WorkspaceID, DemoMode: cfg.Adapters.Temporal.DemoMode, APIURL: cfg.Adapters.Temporal.APIURL})
+			},
+		},
+		{
+			name: "sqs", enabled: cfg.Adapters.SQS.Enabled,
+			pollInterval: cfg.Adapters.SQS.PollInterval,
+			newAdapter: func(interval time.Duration) adapter.Adapter {
+				return sqsadapter.New(sqsadapter.Config{Region: cfg.Adapters.SQS.Region, QueueURLs: cfg.Adapters.SQS.QueueURLs, PollInterval: interval, WorkspaceID: cfg.Adapters.SQS.WorkspaceID, DemoMode: cfg.Adapters.SQS.DemoMode, Endpoint: cfg.Adapters.SQS.Endpoint})
+			},
+		},
+		{
+			name: "kafka", enabled: cfg.Adapters.Kafka.Enabled,
+			pollInterval: cfg.Adapters.Kafka.PollInterval,
+			newAdapter: func(interval time.Duration) adapter.Adapter {
+				return kafkaadapter.New(kafkaadapter.Config{Brokers: cfg.Adapters.Kafka.Brokers, GroupID: cfg.Adapters.Kafka.GroupID, Topics: cfg.Adapters.Kafka.Topics, PollInterval: interval, WorkspaceID: cfg.Adapters.Kafka.WorkspaceID, DemoMode: cfg.Adapters.Kafka.DemoMode, AdminURL: cfg.Adapters.Kafka.AdminURL})
+			},
+		},
 	}
-	if cfg.Adapters.Celery.Enabled {
-		if err := registerAdapter("celery", cfg.Adapters.Celery.PollInterval, registry, &registered, func(interval time.Duration) adapter.Adapter {
-			return celeryadapter.New(celeryadapter.Config{BrokerURL: cfg.Adapters.Celery.BrokerURL, ResultBackend: cfg.Adapters.Celery.ResultBackend, PollInterval: interval, WorkspaceID: cfg.Adapters.Celery.WorkspaceID})
-		}); err != nil {
-			return nil, err
+	for _, d := range descriptors {
+		if !d.enabled {
+			continue
 		}
-	}
-	if cfg.Adapters.BullMQ.Enabled {
-		if err := registerAdapter("bullmq", cfg.Adapters.BullMQ.PollInterval, registry, &registered, func(interval time.Duration) adapter.Adapter {
-			return bullmqadapter.New(bullmqadapter.Config{RedisAddr: cfg.Adapters.BullMQ.RedisAddr, RedisPassword: cfg.Adapters.BullMQ.RedisPassword, RedisDB: cfg.Adapters.BullMQ.RedisDB, RedisTLS: cfg.Adapters.BullMQ.RedisTLS, QueuePrefix: cfg.Adapters.BullMQ.QueuePrefix, QueueNames: cfg.Adapters.BullMQ.QueueNames, PollInterval: interval, WorkspaceID: cfg.Adapters.BullMQ.WorkspaceID, DemoMode: cfg.Adapters.BullMQ.DemoMode})
-		}); err != nil {
-			return nil, err
-		}
-	}
-	if cfg.Adapters.Kubernetes.Enabled {
-		if err := registerAdapter("kubernetes", cfg.Adapters.Kubernetes.PollInterval, registry, &registered, func(interval time.Duration) adapter.Adapter {
-			return k8sadapter.New(k8sadapter.Config{
-				APIServer:    cfg.Adapters.Kubernetes.APIServer,
-				BearerToken:  cfg.Adapters.Kubernetes.BearerToken,
-				Namespace:    cfg.Adapters.Kubernetes.Namespace,
-				PollInterval: interval,
-				WorkspaceID:  cfg.Adapters.Kubernetes.WorkspaceID,
-				Insecure:     cfg.Adapters.Kubernetes.Insecure,
-			})
-		}); err != nil {
-			return nil, err
-		}
-	}
-	if cfg.Adapters.Temporal.Enabled {
-		if err := registerAdapter("temporal", cfg.Adapters.Temporal.PollInterval, registry, &registered, func(interval time.Duration) adapter.Adapter {
-			return temporaladapter.New(temporaladapter.Config{
-				HostPort:     cfg.Adapters.Temporal.HostPort,
-				Namespace:    cfg.Adapters.Temporal.Namespace,
-				PollInterval: interval,
-				WorkspaceID:  cfg.Adapters.Temporal.WorkspaceID,
-				DemoMode:     cfg.Adapters.Temporal.DemoMode,
-				APIURL:       cfg.Adapters.Temporal.APIURL,
-			})
-		}); err != nil {
-			return nil, err
-		}
-	}
-	if cfg.Adapters.SQS.Enabled {
-		if err := registerAdapter("sqs", cfg.Adapters.SQS.PollInterval, registry, &registered, func(interval time.Duration) adapter.Adapter {
-			return sqsadapter.New(sqsadapter.Config{
-				Region:       cfg.Adapters.SQS.Region,
-				QueueURLs:    cfg.Adapters.SQS.QueueURLs,
-				PollInterval: interval,
-				WorkspaceID:  cfg.Adapters.SQS.WorkspaceID,
-				DemoMode:     cfg.Adapters.SQS.DemoMode,
-				Endpoint:     cfg.Adapters.SQS.Endpoint,
-			})
-		}); err != nil {
-			return nil, err
-		}
-	}
-	if cfg.Adapters.Kafka.Enabled {
-		if err := registerAdapter("kafka", cfg.Adapters.Kafka.PollInterval, registry, &registered, func(interval time.Duration) adapter.Adapter {
-			return kafkaadapter.New(kafkaadapter.Config{
-				Brokers:      cfg.Adapters.Kafka.Brokers,
-				GroupID:      cfg.Adapters.Kafka.GroupID,
-				Topics:       cfg.Adapters.Kafka.Topics,
-				PollInterval: interval,
-				WorkspaceID:  cfg.Adapters.Kafka.WorkspaceID,
-				DemoMode:     cfg.Adapters.Kafka.DemoMode,
-				AdminURL:     cfg.Adapters.Kafka.AdminURL,
-			})
-		}); err != nil {
+		if err := registerAdapter(d.name, d.pollInterval, registry, &registered, d.newAdapter); err != nil {
 			return nil, err
 		}
 	}
 	return registered, nil
 }
 
-func startPolling(ctx context.Context, candidate adapter.Adapter, interval time.Duration, eventBus *bus.EventBus, logger *slog.Logger) {
+func startPolling(ctx context.Context, candidate adapter.Adapter, interval time.Duration, eventBus *bus.EventBus, logger *slog.Logger, wg *sync.WaitGroup) {
+	if wg != nil {
+		wg.Add(1)
+	}
 	go func() {
+		if wg != nil {
+			defer wg.Done()
+		}
 		var since time.Time
 		poll := func() {
 			envelopes, err := candidate.Poll(ctx, since)
@@ -465,9 +463,16 @@ func maskDSN(dsn string) string {
 
 // safeGo runs fn in a goroutine with panic recovery so that a panic in a
 // background goroutine does not crash the entire server process.
-func safeGo(name string, fn func()) {
+// If wg is non-nil, it is used to track the goroutine's lifecycle.
+func safeGo(name string, wg *sync.WaitGroup, fn func()) {
+	if wg != nil {
+		wg.Add(1)
+	}
 	go func() {
 		defer func() {
+			if wg != nil {
+				wg.Done()
+			}
 			if r := recover(); r != nil {
 				slog.Error("panic recovered in background goroutine", "goroutine", name, "error", r)
 			}

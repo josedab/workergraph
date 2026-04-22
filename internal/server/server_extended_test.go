@@ -171,7 +171,7 @@ func TestStartPolling(t *testing.T) {
 	}
 
 	sub := eventBus.Subscribe()
-	startPolling(ctx, adapters[0].adapter, 50*time.Millisecond, eventBus, logger)
+	startPolling(ctx, adapters[0].adapter, 50*time.Millisecond, eventBus, logger, nil)
 
 	// Wait for at least one event
 	select {
@@ -226,7 +226,7 @@ func TestBuildSharedMiddleware_AuthEnabled(t *testing.T) {
 
 func TestSafeGo_PanicRecovery(t *testing.T) {
 	done := make(chan struct{})
-	safeGo("test-panic", func() {
+	safeGo("test-panic", nil, func() {
 		defer close(done)
 		panic("test panic")
 	})
