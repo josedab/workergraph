@@ -2,6 +2,7 @@ package notify
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -13,7 +14,7 @@ import (
 
 func TestWebhookSubscriber(t *testing.T) {
 	var received WebhookPayload
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Content-Type") != "application/json" {
 			t.Error("expected application/json content type")
 		}
@@ -28,6 +29,14 @@ func TestWebhookSubscriber(t *testing.T) {
 		URL:     server.URL,
 		Timeout: 5 * time.Second,
 	})
+	// Use the test server's TLS client to trust its self-signed cert
+	sub.client = &http.Client{
+		Timeout: 5 * time.Second,
+		Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+		},
+	}
+	sub.skipIPCheck = true // loopback is expected in tests
 
 	ch := make(chan domain.Envelope, 2)
 	ch <- domain.Envelope{

@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/workergraph/workergraph/internal/domain"
@@ -22,8 +24,9 @@ type WebhookConfig struct {
 // WebhookSubscriber listens on an event bus subscription channel and POSTs
 // incident-related events to a configurable webhook URL.
 type WebhookSubscriber struct {
-	cfg    WebhookConfig
-	client *http.Client
+	cfg           WebhookConfig
+	client        *http.Client
+	skipIPCheck   bool // for testing only
 }
 
 // WebhookPayload is the JSON body sent to the webhook endpoint.
@@ -51,6 +54,9 @@ func NewWebhookSubscriber(cfg WebhookConfig) *WebhookSubscriber {
 func (w *WebhookSubscriber) Run(ctx context.Context, subscription <-chan domain.Envelope) error {
 	if w.cfg.URL == "" {
 		return fmt.Errorf("notify: webhook URL is required")
+	}
+	if err := validateWebhookURLScheme(w.cfg.URL); err != nil {
+		return fmt.Errorf("notify: %w", err)
 	}
 
 	for {
@@ -94,6 +100,14 @@ func (w *WebhookSubscriber) send(ctx context.Context, envelope domain.Envelope) 
 	if err != nil {
 		return fmt.Errorf("notify: create request: %w", err)
 	}
+
+	// SSRF protection: resolve and validate destination IP before sending
+	if !w.skipIPCheck {
+		if err := validateWebhookDestinationIP(w.cfg.URL); err != nil {
+			return fmt.Errorf("notify: %w", err)
+		}
+	}
+
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "WorkerGraph-Webhook/1.0")
 	for k, v := range w.cfg.Headers {
@@ -111,5 +125,43 @@ func (w *WebhookSubscriber) send(ctx context.Context, envelope domain.Envelope) 
 	}
 
 	slog.Debug("webhook notification sent", "event_id", envelope.EventID, "url", w.cfg.URL, "status", resp.StatusCode)
+	return nil
+}
+
+// validateWebhookURLScheme ensures the URL uses https.
+func validateWebhookURLScheme(rawURL string) error {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return fmt.Errorf("invalid webhook URL: %w", err)
+	}
+	if u.Scheme != "https" {
+		return fmt.Errorf("webhook URL must use https scheme, got %q", u.Scheme)
+	}
+	return nil
+}
+
+// validateWebhookDestinationIP resolves the webhook URL hostname and rejects
+// private, loopback, or link-local IP addresses (SSRF protection).
+func validateWebhookDestinationIP(rawURL string) error {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return fmt.Errorf("invalid webhook URL: %w", err)
+	}
+
+	host := u.Hostname()
+	ips, err := net.LookupHost(host)
+	if err != nil {
+		return fmt.Errorf("webhook URL host resolution failed: %w", err)
+	}
+
+	for _, ipStr := range ips {
+		ip := net.ParseIP(ipStr)
+		if ip == nil {
+			continue
+		}
+		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() {
+			return fmt.Errorf("webhook URL resolves to disallowed IP %s", ipStr)
+		}
+	}
 	return nil
 }
