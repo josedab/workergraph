@@ -32,3 +32,6 @@ Thumbs.db
 # Config
 *.local.yaml
 /server
+.env
+.env.local
+.env.*
