@@ -23,6 +23,8 @@ func (h *Handler) ListSLOs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	wsID := callerWorkspaceID(r.Context())
+
 	type sloWithStatus struct {
 		domain.SLO
 		SLI    *domain.SLI         `json:"sli,omitempty"`
@@ -31,6 +33,9 @@ func (h *Handler) ListSLOs(w http.ResponseWriter, r *http.Request) {
 
 	results := make([]sloWithStatus, 0, len(slos))
 	for _, s := range slos {
+		if wsID != "" && s.WorkspaceID != wsID {
+			continue
+		}
 		item := sloWithStatus{SLO: s}
 		if h.sloComputer != nil {
 			if sli, ok := h.sloComputer.GetSLI(s.ID); ok {
@@ -97,6 +102,10 @@ func (h *Handler) GetSLO(w http.ResponseWriter, r *http.Request) {
 		h.writeStoreError(w, err, "SLO not found")
 		return
 	}
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" && s.WorkspaceID != wsID {
+		writeError(w, http.StatusNotFound, "SLO not found")
+		return
+	}
 	response := map[string]any{"data": s}
 	if h.sloComputer != nil {
 		if sli, ok := h.sloComputer.GetSLI(sloID); ok {
@@ -122,6 +131,18 @@ func (h *Handler) DeleteSLO(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := storeCtx(r)
 	defer cancel()
+
+	// Verify workspace ownership before deleting
+	s, err := h.sloStore.GetSLO(ctx, sloID)
+	if err != nil {
+		h.writeStoreError(w, err, "failed to delete SLO")
+		return
+	}
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" && s.WorkspaceID != wsID {
+		writeError(w, http.StatusNotFound, "failed to delete SLO")
+		return
+	}
+
 	if err := h.sloStore.DeleteSLO(ctx, sloID); err != nil {
 		h.writeStoreError(w, err, "failed to delete SLO")
 		return
