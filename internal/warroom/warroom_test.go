@@ -2,6 +2,7 @@ package warroom
 
 import (
 	"testing"
+	"time"
 )
 
 func TestRoomLifecycle(t *testing.T) {
@@ -103,6 +104,8 @@ func TestCursorUpdate(t *testing.T) {
 func TestResolveAndReport(t *testing.T) {
 	store := NewRoomStore()
 	room, _ := store.CreateRoom("inc-1", "Test", "user-1")
+	// Set CreatedAt to a fixed time in the past to avoid zero-duration race.
+	room.CreatedAt = time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
 	_ = store.JoinRoom(room.ID, "user-1", "Alice", "commander")
 	_, _ = store.AddAnnotation(room.ID, "user-1", "Found issue", "finding")
 	item, _ := store.AddChecklistItem(room.ID, "Verify fix")
