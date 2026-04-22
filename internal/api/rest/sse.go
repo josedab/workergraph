@@ -4,23 +4,32 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/workergraph/workergraph/internal/bus"
 	"github.com/workergraph/workergraph/internal/domain"
 )
 
+const (
+	maxSSEConnectionDuration = 30 * time.Minute
+	maxSSEConnectionsPerIP   = 5
+)
+
 // SSEHandler manages Server-Sent Events connections and fans out EventBus
 // envelopes to connected HTTP clients with optional filtering.
 type SSEHandler struct {
-	bus *bus.EventBus
+	bus       *bus.EventBus
+	ipConns   map[string]int
+	ipConnsMu sync.Mutex
 }
 
 // NewSSEHandler creates a new SSE handler backed by the given event bus.
 func NewSSEHandler(eventBus *bus.EventBus) *SSEHandler {
-	return &SSEHandler{bus: eventBus}
+	return &SSEHandler{bus: eventBus, ipConns: make(map[string]int)}
 }
 
 // ServeHTTP handles GET /v1/stream with text/event-stream content type.
@@ -37,6 +46,25 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "streaming not supported", http.StatusInternalServerError)
 		return
 	}
+
+	// Per-IP connection limit
+	clientIP := extractIP(r)
+	h.ipConnsMu.Lock()
+	if h.ipConns[clientIP] >= maxSSEConnectionsPerIP {
+		h.ipConnsMu.Unlock()
+		http.Error(w, "too many SSE connections from this IP", http.StatusTooManyRequests)
+		return
+	}
+	h.ipConns[clientIP]++
+	h.ipConnsMu.Unlock()
+	defer func() {
+		h.ipConnsMu.Lock()
+		h.ipConns[clientIP]--
+		if h.ipConns[clientIP] <= 0 {
+			delete(h.ipConns, clientIP)
+		}
+		h.ipConnsMu.Unlock()
+	}()
 
 	entityType := r.URL.Query().Get("entity_type")
 	queueID := r.URL.Query().Get("queue_id")
@@ -55,6 +83,9 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	heartbeat := time.NewTicker(15 * time.Second)
 	defer heartbeat.Stop()
 
+	maxDuration := time.NewTimer(maxSSEConnectionDuration)
+	defer maxDuration.Stop()
+
 	// Send initial connection event
 	fmt.Fprintf(w, "event: connected\ndata: {\"status\":\"connected\"}\n\n")
 	flusher.Flush()
@@ -62,6 +93,10 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case <-ctx.Done():
+			return
+		case <-maxDuration.C:
+			fmt.Fprintf(w, "event: timeout\ndata: {\"reason\":\"max connection duration reached\"}\n\n")
+			flusher.Flush()
 			return
 		case <-heartbeat.C:
 			fmt.Fprintf(w, ": heartbeat\n\n")
@@ -117,4 +152,17 @@ func matchesFilter(envelope domain.Envelope, entityType, queueID, severity strin
 		}
 	}
 	return true
+}
+
+func extractIP(r *http.Request) string {
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		if ip := strings.TrimSpace(strings.SplitN(xff, ",", 2)[0]); ip != "" {
+			return ip
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }
