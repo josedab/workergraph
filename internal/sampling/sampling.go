@@ -3,7 +3,7 @@ package sampling
 import (
 	"encoding/json"
 	"fmt"
-	"math/rand"
+	"math/rand/v2"
 	"regexp"
 	"sort"
 	"strings"
@@ -60,7 +60,6 @@ type Engine struct {
 	schemas    map[string]map[string]*SchemaVersion // queueID -> hash -> version
 	sizes      map[string][]int                     // queueID -> sizes
 	redactor   *PIIRedactor
-	rng        *rand.Rand
 	seq        int64
 }
 
@@ -72,7 +71,6 @@ func NewEngine() *Engine {
 		schemas:    make(map[string]map[string]*SchemaVersion),
 		sizes:      make(map[string][]int),
 		redactor:   NewPIIRedactor(),
-		rng:        rand.New(rand.NewSource(time.Now().UnixNano())),
 	}
 }
 
@@ -104,7 +102,7 @@ func (e *Engine) Sample(queueID, jobID, jobType string, payload map[string]inter
 	}
 
 	// Probabilistic sampling
-	if e.rng.Float64() > cfg.SampleRate {
+	if rand.Float64() > cfg.SampleRate {
 		return nil
 	}
 
@@ -152,7 +150,7 @@ func (e *Engine) Sample(queueID, jobID, jobType string, payload map[string]inter
 	if len(reservoir) < cfg.ReservoirSize {
 		e.reservoirs[queueID] = append(reservoir, sample)
 	} else {
-		j := e.rng.Intn(int(e.seq))
+		j := rand.IntN(int(e.seq))
 		if j < cfg.ReservoirSize {
 			e.reservoirs[queueID][j] = sample
 		}
