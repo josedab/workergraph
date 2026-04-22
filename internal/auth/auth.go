@@ -57,6 +57,12 @@ var RolePermissions = map[domain.Role][]Permission{
 		{Method: "POST", PathPrefix: "/v1/federation/clusters"},
 		{Method: "POST", PathPrefix: "/v1/federation/snapshots"},
 		{Method: "POST", PathPrefix: "/v1/federation/heartbeat"},
+		{Method: "POST", PathPrefix: "/v1/playbooks"},
+		{Method: "POST", PathPrefix: "/v1/slos"},
+		{Method: "DELETE", PathPrefix: "/v1/slos"},
+		{Method: "POST", PathPrefix: "/v1/incidents"},
+		{Method: "POST", PathPrefix: "/v1/deployments"},
+		{Method: "POST", PathPrefix: "/v1/query"},
 	},
 	domain.RoleAdmin: {
 		{Method: "*", PathPrefix: "/"},
@@ -185,7 +191,15 @@ func CheckPermission(role domain.Role, method, path string) bool {
 }
 
 func hasPrefix(s, prefix string) bool {
-	return len(s) >= len(prefix) && s[:len(prefix)] == prefix
+	if len(s) < len(prefix) || s[:len(prefix)] != prefix {
+		return false
+	}
+	// If prefix ends with '/' or is exactly '/', it's already a boundary
+	if prefix[len(prefix)-1] == '/' {
+		return true
+	}
+	// Ensure match ends at a path boundary
+	return len(s) == len(prefix) || s[len(prefix)] == '/' || s[len(prefix)] == '?'
 }
 
 func generateKey() (string, error) {
