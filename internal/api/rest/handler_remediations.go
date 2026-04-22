@@ -43,6 +43,10 @@ func (h *Handler) PlanRemediation(w http.ResponseWriter, r *http.Request) {
 		h.writeStoreError(w, err, "incident not found")
 		return
 	}
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" && incident.WorkspaceID != wsID {
+		writeError(w, http.StatusForbidden, "access denied: workspace mismatch")
+		return
+	}
 	evidence := make([]string, 0)
 	for _, finding := range incident.Findings {
 		if finding.Summary != "" {
@@ -90,6 +94,10 @@ func (h *Handler) ApproveRemediation(w http.ResponseWriter, r *http.Request) {
 	}
 	if !ok {
 		h.writeStoreError(w, store.ErrNotFound, "remediation plan not found")
+		return
+	}
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" && plan.WorkspaceID != wsID {
+		writeError(w, http.StatusForbidden, "access denied: workspace mismatch")
 		return
 	}
 	plan.Status = "approved"

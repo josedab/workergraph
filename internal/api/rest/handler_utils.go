@@ -15,8 +15,18 @@ import (
 
 	"github.com/workergraph/workergraph/internal/adapter"
 	"github.com/workergraph/workergraph/internal/domain"
+	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
 	"github.com/workergraph/workergraph/internal/store"
 )
+
+// callerWorkspaceID returns the WorkspaceID from the authenticated API key
+// context. Returns empty string when RBAC is not active.
+func callerWorkspaceID(ctx context.Context) string {
+	if key := apimiddleware.GetAPIKey(ctx); key != nil {
+		return key.WorkspaceID
+	}
+	return ""
+}
 
 func writeJSON(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json")

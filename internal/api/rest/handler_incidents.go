@@ -30,7 +30,8 @@ func (h *Handler) ListIncidents(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := storeCtx(r)
 	defer cancel()
-	incidents, err := h.incidents.ListIncidents(ctx, domain.IncidentFilters{Status: incStatus, Severity: incSeverity, QueueID: r.URL.Query().Get("queue_id"), Limit: limit, Offset: offset})
+	wsID := callerWorkspaceID(r.Context())
+	incidents, err := h.incidents.ListIncidents(ctx, domain.IncidentFilters{Status: incStatus, Severity: incSeverity, QueueID: r.URL.Query().Get("queue_id"), WorkspaceID: wsID, Limit: limit, Offset: offset})
 	if err != nil {
 		h.writeStoreError(w, err, "failed to list incidents")
 		return
@@ -51,6 +52,10 @@ func (h *Handler) GetIncident(w http.ResponseWriter, r *http.Request) {
 	incident, err := h.incidents.GetIncident(ctx, incidentID)
 	if err != nil {
 		h.writeStoreError(w, err, "incident not found")
+		return
+	}
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" && incident.WorkspaceID != wsID {
+		writeError(w, http.StatusForbidden, "access denied: workspace mismatch")
 		return
 	}
 	response := map[string]any{"data": incident}
@@ -133,6 +138,10 @@ func (h *Handler) IncidentAction(w http.ResponseWriter, r *http.Request) {
 	incident, err := h.incidents.GetIncident(ctx, incidentID)
 	if err != nil {
 		h.writeStoreError(w, err, "incident not found")
+		return
+	}
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" && incident.WorkspaceID != wsID {
+		writeError(w, http.StatusForbidden, "access denied: workspace mismatch")
 		return
 	}
 
