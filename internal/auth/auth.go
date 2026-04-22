@@ -176,6 +176,33 @@ func (s *KeyStore) ListKeys(_ context.Context) []*APIKey {
 	return keys
 }
 
+// ListKeysByWorkspace returns API keys belonging to the given workspace.
+func (s *KeyStore) ListKeysByWorkspace(_ context.Context, workspaceID string) []*APIKey {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	keys := make([]*APIKey, 0)
+	for _, key := range s.keys {
+		if key.WorkspaceID == workspaceID {
+			keys = append(keys, key)
+		}
+	}
+	return keys
+}
+
+// GetKeyByID returns the API key with the given ID, or nil if not found.
+func (s *KeyStore) GetKeyByID(_ context.Context, keyID string) *APIKey {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	for _, key := range s.keys {
+		if key.ID == keyID {
+			return key
+		}
+	}
+	return nil
+}
+
 // CheckPermission verifies if a role has permission for the given method and path.
 func CheckPermission(role domain.Role, method, path string) bool {
 	perms, ok := RolePermissions[role]
