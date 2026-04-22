@@ -2,6 +2,7 @@ package rest
 
 import (
 	"io"
+	"log/slog"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -34,7 +35,7 @@ func (h *Handler) GetPlugin(w http.ResponseWriter, r *http.Request) {
 	}
 	manifest, err := pluginRegistry.Get(name, version)
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		writeError(w, http.StatusNotFound, "plugin not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": manifest})
@@ -51,12 +52,13 @@ func (h *Handler) InstallPlugin(w http.ResponseWriter, r *http.Request) {
 
 	manifest, err := plugin.ParseManifest(body)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeError(w, http.StatusBadRequest, "invalid plugin manifest")
 		return
 	}
 
 	if err := pluginRegistry.Install(manifest, nil); err != nil {
-		writeError(w, http.StatusConflict, err.Error())
+		slog.Error("plugin install failed", "error", err)
+		writeError(w, http.StatusConflict, "plugin installation failed")
 		return
 	}
 
@@ -72,7 +74,7 @@ func (h *Handler) RemovePlugin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := pluginRegistry.Remove(name, version); err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		writeError(w, http.StatusNotFound, "plugin not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "removed"})

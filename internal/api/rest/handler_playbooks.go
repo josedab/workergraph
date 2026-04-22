@@ -2,6 +2,7 @@ package rest
 
 import (
 	"io"
+	"log/slog"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -46,7 +47,8 @@ func (h *Handler) RegisterPlaybook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.playbookEngine.Register(pb); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		slog.Error("playbook registration failed", "error", err)
+		writeError(w, http.StatusBadRequest, "playbook registration failed")
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"data": pb})
@@ -83,7 +85,7 @@ func (h *Handler) GetPlaybookExecution(w http.ResponseWriter, r *http.Request) {
 	}
 	exec, err := h.playbookEngine.GetExecution(execID)
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		writeError(w, http.StatusNotFound, "execution not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": exec})
@@ -116,7 +118,8 @@ func (h *Handler) ApprovePlaybookExecution(w http.ResponseWriter, r *http.Reques
 	defer cancel()
 	exec, err := h.playbookEngine.ApproveExecution(ctx, execID, req.Approver)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		slog.Error("playbook approval failed", "error", err, "exec_id", execID)
+		writeError(w, http.StatusBadRequest, "approval failed")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": exec})
@@ -148,7 +151,8 @@ func (h *Handler) RejectPlaybookExecution(w http.ResponseWriter, r *http.Request
 
 	exec, err := h.playbookEngine.RejectExecution(execID, req.Rejector, req.Reason)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		slog.Error("playbook rejection failed", "error", err, "exec_id", execID)
+		writeError(w, http.StatusBadRequest, "rejection failed")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": exec})
@@ -181,7 +185,8 @@ func (h *Handler) RollbackPlaybookExecution(w http.ResponseWriter, r *http.Reque
 	defer cancel()
 	exec, err := h.playbookEngine.RollbackExecution(ctx, execID, req.Actor)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		slog.Error("playbook rollback failed", "error", err, "exec_id", execID)
+		writeError(w, http.StatusBadRequest, "rollback failed")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": exec})

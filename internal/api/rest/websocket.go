@@ -154,7 +154,8 @@ func (h *WebSocketHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	conn, bufrw, err := hj.Hijack()
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		slog.Error("ws: hijack failed", "error", err)
+		http.Error(w, "websocket upgrade failed", http.StatusInternalServerError)
 		return
 	}
 	defer conn.Close()
