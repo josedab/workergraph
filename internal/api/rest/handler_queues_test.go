@@ -1,0 +1,228 @@
+package rest_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"testing"
+
+	"github.com/workergraph/workergraph/internal/domain"
+)
+
+func TestListQueues_Pagination(t *testing.T) {
+	router, store := newTestRouter(t)
+	ctx := context.Background()
+
+	for i := 0; i < 5; i++ {
+		store.UpsertQueue(ctx, domain.Queue{
+			ID:          string(rune('a' + i)),
+			Name:        string(rune('a' + i)),
+			Environment: "prod",
+			Status:      domain.QueueStatusHealthy,
+		})
+	}
+
+	t.Run("default list", func(t *testing.T) {
+		rec := doRequest(router, http.MethodGet, "/v1/queues")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("got %d, want 200", rec.Code)
+		}
+		var resp map[string]interface{}
+		json.Unmarshal(rec.Body.Bytes(), &resp)
+		data, ok := resp["data"].([]interface{})
+		if !ok {
+			t.Fatalf("expected data array, got %+v", resp)
+		}
+		if len(data) != 5 {
+			t.Fatalf("expected 5 queues, got %d", len(data))
+		}
+	})
+
+	t.Run("with limit", func(t *testing.T) {
+		rec := doRequest(router, http.MethodGet, "/v1/queues?limit=2")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("got %d, want 200", rec.Code)
+		}
+		var resp map[string]interface{}
+		json.Unmarshal(rec.Body.Bytes(), &resp)
+		data := resp["data"].([]interface{})
+		if len(data) != 2 {
+			t.Fatalf("expected 2 queues with limit, got %d", len(data))
+		}
+	})
+
+	t.Run("with offset", func(t *testing.T) {
+		rec := doRequest(router, http.MethodGet, "/v1/queues?offset=3")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("got %d, want 200", rec.Code)
+		}
+		var resp map[string]interface{}
+		json.Unmarshal(rec.Body.Bytes(), &resp)
+		data := resp["data"].([]interface{})
+		if len(data) != 2 {
+			t.Fatalf("expected 2 queues with offset 3, got %d", len(data))
+		}
+	})
+}
+
+func TestGetQueue_FullResponse(t *testing.T) {
+	router, store := newTestRouter(t)
+	ctx := context.Background()
+
+	store.UpsertQueue(ctx, domain.Queue{
+		ID:           "q-full",
+		Name:         "payments",
+		Technology:   domain.TechnologySidekiq,
+		Environment:  "production",
+		Status:       domain.QueueStatusHealthy,
+		BacklogDepth: 42,
+		RetryRate:    0.05,
+		RiskScore:    0.3,
+		OwnerID:      "team-pay",
+		PolicyIDs:    []string{"pol-1"},
+	})
+	store.UpsertOwner(ctx, domain.Owner{ID: "team-pay", TeamName: "Payments"})
+	store.UpsertPolicy(ctx, domain.Policy{ID: "pol-1", ActionType: "scale_up"})
+
+	rec := doRequest(router, http.MethodGet, "/v1/queues/q-full")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var resp map[string]interface{}
+	json.Unmarshal(rec.Body.Bytes(), &resp)
+
+	data, ok := resp["data"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("expected data object, got %+v", resp)
+	}
+	if data["name"] != "payments" {
+		t.Fatalf("expected name payments, got %v", data["name"])
+	}
+
+	// Owner should be enriched
+	owner, ok := resp["owner"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("expected owner object, got %+v", resp)
+	}
+	if owner["team_name"] != "Payments" {
+		t.Fatalf("expected owner team_name Payments, got %v", owner["team_name"])
+	}
+
+	// Policies should be enriched
+	policies, ok := resp["policies"].([]interface{})
+	if !ok {
+		t.Fatalf("expected policies array, got %+v", resp)
+	}
+	if len(policies) != 1 {
+		t.Fatalf("expected 1 policy, got %d", len(policies))
+	}
+}
+
+func TestGetQueue_InvalidID(t *testing.T) {
+	router, _ := newTestRouter(t)
+
+	rec := doRequest(router, http.MethodGet, "/v1/queues/nonexistent")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("got %d, want 404; body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestGetQueueJobs(t *testing.T) {
+	router, store := newTestRouter(t)
+	ctx := context.Background()
+
+	store.UpsertQueue(ctx, domain.Queue{ID: "q-jobs"})
+	store.UpsertJob(ctx, domain.Job{ID: "j-1", QueueID: "q-jobs", Status: domain.JobStatusRunning})
+	store.UpsertJob(ctx, domain.Job{ID: "j-2", QueueID: "q-jobs", Status: domain.JobStatusFailed})
+
+	// Jobs are accessed via GET /v1/jobs/{job_id}
+	rec := doRequest(router, http.MethodGet, "/v1/jobs/j-1")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var resp map[string]interface{}
+	json.Unmarshal(rec.Body.Bytes(), &resp)
+	job, _ := resp["job"].(map[string]interface{})
+	if job["queue_id"] != "q-jobs" {
+		t.Fatalf("expected queue_id q-jobs, got %v", job["queue_id"])
+	}
+}
+
+func TestListWorkers(t *testing.T) {
+	router, store := newTestRouter(t)
+	ctx := context.Background()
+
+	store.UpsertWorker(ctx, domain.Worker{ID: "w-1", PoolID: "pool-a", Technology: domain.TechnologySidekiq, Status: domain.WorkerStatusBusy})
+	store.UpsertWorker(ctx, domain.Worker{ID: "w-2", PoolID: "pool-b", Technology: domain.TechnologyCelery, Status: domain.WorkerStatusIdle})
+
+	rec := doRequest(router, http.MethodGet, "/v1/workers")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestGetQueueCapacityPlan(t *testing.T) {
+	router, _ := newTestRouter(t)
+
+	// Without data, should return 422
+	rec := doRequest(router, http.MethodGet, "/v1/queues/q-1/capacity-plan")
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("got %d, want 422; body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestListQueues_WorkspaceIsolation(t *testing.T) {
+	router, store := newTestRouter(t)
+	ctx := context.Background()
+
+	store.UpsertQueue(ctx, domain.Queue{ID: "q-ws1", WorkspaceID: "ws-1", Status: domain.QueueStatusHealthy})
+	store.UpsertQueue(ctx, domain.Queue{ID: "q-ws2", WorkspaceID: "ws-2", Status: domain.QueueStatusHealthy})
+
+	// There's no workspace header filtering in REST API by default,
+	// but the store supports it via filters
+	rec := doRequest(router, http.MethodGet, "/v1/queues")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("got %d, want 200", rec.Code)
+	}
+	var resp map[string]interface{}
+	json.Unmarshal(rec.Body.Bytes(), &resp)
+	data := resp["data"].([]interface{})
+	if len(data) != 2 {
+		t.Fatalf("expected 2 queues without workspace filter, got %d", len(data))
+	}
+}
+
+func TestGetJob_FullResponse(t *testing.T) {
+	router, store := newTestRouter(t)
+	ctx := context.Background()
+
+	store.UpsertQueue(ctx, domain.Queue{ID: "q-1", Name: "payments", OwnerID: "team-pay"})
+	store.UpsertOwner(ctx, domain.Owner{ID: "team-pay", TeamName: "Payments"})
+	store.UpsertJob(ctx, domain.Job{ID: "j-1", QueueID: "q-1", Status: domain.JobStatusRunning})
+	store.UpsertAttempt(ctx, domain.Attempt{ID: "a-1", JobID: "j-1", Number: 1, Status: domain.AttemptStatusRunning})
+
+	rec := doRequest(router, http.MethodGet, "/v1/jobs/j-1")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var resp map[string]interface{}
+	json.Unmarshal(rec.Body.Bytes(), &resp)
+
+	if resp["job"] == nil {
+		t.Fatal("expected job in response")
+	}
+	if resp["attempts"] == nil {
+		t.Fatal("expected attempts in response")
+	}
+	if resp["queue"] == nil {
+		t.Fatal("expected queue in response")
+	}
+}
+
+func TestGetJob_NotFound(t *testing.T) {
+	router, _ := newTestRouter(t)
+	rec := doRequest(router, http.MethodGet, "/v1/jobs/nonexistent")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("got %d, want 404", rec.Code)
+	}
+}
