@@ -29,7 +29,7 @@ func RBACAuth(keyStore *auth.KeyStore, exemptPaths ...string) func(http.Handler)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			// Check exempt paths
 			for path := range exempt {
-				if strings.HasPrefix(r.URL.Path, path) {
+				if r.URL.Path == path || strings.HasPrefix(r.URL.Path, path+"/") {
 					next.ServeHTTP(w, r)
 					return
 				}
