@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -61,6 +62,9 @@ func New(cfg Config) *KubernetesAdapter {
 
 	transport := &http.Transport{
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: cfg.Insecure},
+	}
+	if cfg.Insecure {
+		slog.Warn("kubernetes adapter: TLS verification disabled (InsecureSkipVerify=true), vulnerable to MITM attacks against the Kubernetes API server")
 	}
 
 	return &KubernetesAdapter{
