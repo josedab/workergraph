@@ -47,6 +47,18 @@ go run ./cmd/cli mcp
 make dashboard-dev
 ```
 
+## `pkg/` vs `internal/` Boundary
+
+WorkerGraph follows Go's standard module layout:
+
+- **`pkg/`** — Public importable packages. Code here is part of the library's external API surface. External consumers (e.g., the Go SDK at `sdks/go/`) depend on `pkg/sdk/`. Changes to `pkg/` types are breaking changes for downstream users and must be made carefully.
+- **`internal/`** — Private implementation packages. Code here is only importable by packages within this module. Adapters, store implementations, API handlers, detection engines, and server wiring all live in `internal/` because they are not meant for external consumption.
+
+**Decision guide:**
+- If a type or function is needed by external Go programs importing WorkerGraph as a library → `pkg/`
+- If a type or function is only used by the server, CLI, or other internal packages → `internal/`
+- Domain types (`internal/domain/`) are internal but are serialized to JSON for the REST/GraphQL APIs. They are not directly importable by external Go code; the SDK in `pkg/sdk/` provides the public Go API.
+
 ## Code Organization
 
 ```text
@@ -136,11 +148,13 @@ make build
 | --- | --- |
 | `build` | Build all binaries |
 | `test` | Run tests with race detection |
+| `test-all` | Run all tests (Go + dashboard) |
 | `test-integration` | Run integration tests |
 | `test-single` | Run a single test (`TEST=TestName PKG=./internal/...`) |
 | `test-coverage` | Generate HTML coverage report |
 | `test-dashboard` | Run dashboard tests |
 | `lint` | Run golangci-lint |
+| `lint-all` | Run all linters (Go + dashboard) |
 | `fmt` | Format Go source files |
 | `vet` | Run go vet |
 | `check` | Run format check, vet, and tests |
