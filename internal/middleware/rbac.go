@@ -2,10 +2,12 @@ package middleware
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"strings"
 
 	"github.com/workergraph/workergraph/internal/auth"
+	"github.com/workergraph/workergraph/internal/domain"
 )
 
 type contextKey string
@@ -48,6 +50,11 @@ func RBACAuth(keyStore *auth.KeyStore, exemptPaths ...string) func(http.Handler)
 			if !auth.CheckPermission(apiKey.Role, r.Method, r.URL.Path) {
 				http.Error(w, `{"code":403,"message":"insufficient permissions"}`, http.StatusForbidden)
 				return
+			}
+
+			if apiKey.WorkspaceID == "" && apiKey.Role != domain.RoleAdmin {
+				slog.Warn("API key with empty WorkspaceID used; request has cross-tenant access",
+					"key_id", apiKey.ID, "role", apiKey.Role, "path", r.URL.Path)
 			}
 
 			ctx := context.WithValue(r.Context(), roleContextKey, apiKey.Role)
