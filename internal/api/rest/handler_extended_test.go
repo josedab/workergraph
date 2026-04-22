@@ -52,6 +52,7 @@ func doJSONRequest(handler http.Handler, method, target string, body interface{}
 }
 
 func TestCreateWorkspace(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 
 	t.Run("valid workspace", func(t *testing.T) {
@@ -70,6 +71,7 @@ func TestCreateWorkspace(t *testing.T) {
 }
 
 func TestListWorkspaces(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 	rec := doRequest(router, http.MethodGet, "/v1/workspaces")
 	if rec.Code != http.StatusOK {
@@ -78,6 +80,7 @@ func TestListWorkspaces(t *testing.T) {
 }
 
 func TestInviteToWorkspace(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 
 	t.Run("valid invitation", func(t *testing.T) {
@@ -96,6 +99,7 @@ func TestInviteToWorkspace(t *testing.T) {
 }
 
 func TestCreateDeployment(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 
 	t.Run("valid deployment", func(t *testing.T) {
@@ -123,6 +127,7 @@ func TestCreateDeployment(t *testing.T) {
 }
 
 func TestListDeployments(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 	rec := doRequest(router, http.MethodGet, "/v1/deployments")
 	if rec.Code != http.StatusOK {
@@ -131,6 +136,7 @@ func TestListDeployments(t *testing.T) {
 }
 
 func TestSLOCRUD(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 
 	// Create SLO
@@ -162,6 +168,7 @@ func TestSLOCRUD(t *testing.T) {
 }
 
 func TestListIncidentClusters(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 	rec := doRequest(router, http.MethodGet, "/v1/incidents/clusters")
 	if rec.Code != http.StatusOK {
@@ -170,6 +177,7 @@ func TestListIncidentClusters(t *testing.T) {
 }
 
 func TestIncidentAction(t *testing.T) {
+	t.Parallel()
 	router, store := newTestRouter(t)
 	ctx := t
 	_ = ctx
@@ -222,6 +230,7 @@ func TestIncidentAction(t *testing.T) {
 }
 
 func TestGetIncidentCorrelations(t *testing.T) {
+	t.Parallel()
 	router, store := newTestRouter(t)
 	inc := domain.Incident{
 		ID: "inc-1", WorkspaceID: "ws-1", IncType: domain.IncidentTypeRetryStorm,
@@ -237,6 +246,7 @@ func TestGetIncidentCorrelations(t *testing.T) {
 }
 
 func TestGetIncidentRootCause(t *testing.T) {
+	t.Parallel()
 	router, store := newTestRouter(t)
 	inc := domain.Incident{
 		ID: "inc-1", WorkspaceID: "ws-1", IncType: domain.IncidentTypeRetryStorm,
@@ -253,6 +263,7 @@ func TestGetIncidentRootCause(t *testing.T) {
 }
 
 func TestQueryNLQ(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 
 	t.Run("valid query", func(t *testing.T) {
@@ -271,6 +282,7 @@ func TestQueryNLQ(t *testing.T) {
 }
 
 func TestQuerySuggestions(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 	rec := doRequest(router, http.MethodGet, "/v1/query/suggestions?q=show")
 	if rec.Code != http.StatusOK {
@@ -279,6 +291,7 @@ func TestQuerySuggestions(t *testing.T) {
 }
 
 func TestGraphQuery(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 
 	t.Run("valid graph query", func(t *testing.T) {
@@ -302,6 +315,7 @@ func TestGraphQuery(t *testing.T) {
 }
 
 func TestGetSnapshot(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 
 	t.Run("valid timestamp", func(t *testing.T) {
@@ -328,6 +342,7 @@ func TestGetSnapshot(t *testing.T) {
 }
 
 func TestGetSnapshotDiff(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 
 	t.Run("valid params", func(t *testing.T) {
@@ -348,10 +363,12 @@ func TestGetSnapshotDiff(t *testing.T) {
 }
 
 func TestCostEndpoints(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 
 	for _, path := range []string{"/v1/cost/queues", "/v1/cost/owners", "/v1/cost/anomalies"} {
 		t.Run("GET "+path, func(t *testing.T) {
+			t.Parallel()
 			rec := doRequest(router, http.MethodGet, path)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("got %d, want 200", rec.Code)
@@ -361,6 +378,7 @@ func TestCostEndpoints(t *testing.T) {
 }
 
 func TestFederationEndpoints(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 
 	t.Run("list clusters", func(t *testing.T) {
@@ -395,6 +413,7 @@ func TestFederationEndpoints(t *testing.T) {
 }
 
 func TestQueueMetrics(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 	rec := doRequest(router, http.MethodGet, "/v1/queues/q-1/metrics")
 	if rec.Code != http.StatusOK {
@@ -403,6 +422,7 @@ func TestQueueMetrics(t *testing.T) {
 }
 
 func TestQueueForecast(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 	// Without enough data points, should return 422
 	rec := doRequest(router, http.MethodGet, "/v1/queues/q-1/forecast")
@@ -412,6 +432,7 @@ func TestQueueForecast(t *testing.T) {
 }
 
 func TestValidatePlaybook(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 
 	t.Run("valid playbook", func(t *testing.T) {
@@ -444,6 +465,7 @@ steps:
 }
 
 func TestListPlaybookExecutions(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 	rec := doRequest(router, http.MethodGet, "/v1/playbooks/executions")
 	if rec.Code != http.StatusOK {
@@ -452,6 +474,7 @@ func TestListPlaybookExecutions(t *testing.T) {
 }
 
 func TestGetSLO(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 
 	// Create an SLO first
@@ -482,6 +505,7 @@ func TestGetSLO(t *testing.T) {
 }
 
 func TestDeleteSLO(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 
 	// Create an SLO first
@@ -506,6 +530,7 @@ func TestDeleteSLO(t *testing.T) {
 }
 
 func TestMetricsEndpoint(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 	rec := doRequest(router, http.MethodGet, "/metrics")
 	if rec.Code != http.StatusOK {
@@ -521,6 +546,7 @@ func TestMetricsEndpoint(t *testing.T) {
 }
 
 func TestPushFederationSnapshot(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 
 	// Register a cluster first
@@ -550,6 +576,7 @@ func TestPushFederationSnapshot(t *testing.T) {
 }
 
 func TestFederationHeartbeat(t *testing.T) {
+	t.Parallel()
 	router, _ := newTestRouter(t)
 
 	// Register a cluster first

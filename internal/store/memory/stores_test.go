@@ -14,6 +14,7 @@ import (
 // --- Worker Store ---
 
 func TestWorkerStoreCRUD(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 	now := time.Now().UTC()
@@ -37,6 +38,7 @@ func TestWorkerStoreCRUD(t *testing.T) {
 }
 
 func TestWorkerStoreEmptyID(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 	err := store.UpsertWorker(ctx, domain.Worker{ID: ""})
@@ -46,6 +48,7 @@ func TestWorkerStoreEmptyID(t *testing.T) {
 }
 
 func TestWorkerStorePoolIDFiltering(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 
@@ -73,6 +76,7 @@ func TestWorkerStorePoolIDFiltering(t *testing.T) {
 // --- Attempt Store ---
 
 func TestAttemptStoreCRUD(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 	now := time.Now().UTC()
@@ -106,6 +110,7 @@ func TestAttemptStoreCRUD(t *testing.T) {
 }
 
 func TestAttemptStoreJobIDFiltering(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 
@@ -124,6 +129,7 @@ func TestAttemptStoreJobIDFiltering(t *testing.T) {
 }
 
 func TestAttemptStoreEmptyID(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 	err := store.UpsertAttempt(ctx, domain.Attempt{ID: ""})
@@ -135,6 +141,7 @@ func TestAttemptStoreEmptyID(t *testing.T) {
 // --- Incident Store ---
 
 func TestIncidentStoreCRUD(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 	now := time.Now().UTC()
@@ -167,6 +174,7 @@ func TestIncidentStoreCRUD(t *testing.T) {
 }
 
 func TestIncidentStoreSeverityFiltering(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 	now := time.Now().UTC()
@@ -185,6 +193,7 @@ func TestIncidentStoreSeverityFiltering(t *testing.T) {
 }
 
 func TestIncidentStoreEmptyID(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 	err := store.UpsertIncident(ctx, domain.Incident{ID: ""})
@@ -196,6 +205,7 @@ func TestIncidentStoreEmptyID(t *testing.T) {
 // --- Policy Store ---
 
 func TestPolicyStoreCRUD(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 
@@ -220,6 +230,7 @@ func TestPolicyStoreCRUD(t *testing.T) {
 }
 
 func TestPolicyStoreEmptyID(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 	err := store.UpsertPolicy(ctx, domain.Policy{ID: ""})
@@ -229,6 +240,7 @@ func TestPolicyStoreEmptyID(t *testing.T) {
 }
 
 func TestPolicyStoreSorted(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 
@@ -245,6 +257,7 @@ func TestPolicyStoreSorted(t *testing.T) {
 // --- Owner Store ---
 
 func TestOwnerStoreCRUD(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 
@@ -276,6 +289,7 @@ func TestOwnerStoreCRUD(t *testing.T) {
 }
 
 func TestOwnerStoreEmptyID(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 	err := store.UpsertOwner(ctx, domain.Owner{ID: ""})
@@ -287,6 +301,7 @@ func TestOwnerStoreEmptyID(t *testing.T) {
 // --- SLO Store ---
 
 func TestSLOStoreCRUD(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 	sloStore := store.SLOs()
@@ -329,6 +344,7 @@ func TestSLOStoreCRUD(t *testing.T) {
 }
 
 func TestSLOStoreEmptyID(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 	err := store.SLOs().UpsertSLO(ctx, domain.SLO{ID: ""})
@@ -340,6 +356,7 @@ func TestSLOStoreEmptyID(t *testing.T) {
 // --- Remediation Store ---
 
 func TestRemediationStoreCRUD(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 	now := time.Now().UTC()
@@ -369,6 +386,7 @@ func TestRemediationStoreCRUD(t *testing.T) {
 }
 
 func TestRemediationStoreEmptyID(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 	err := store.UpsertRemediationPlan(ctx, domain.RemediationPlan{ID: ""})
@@ -380,6 +398,7 @@ func TestRemediationStoreEmptyID(t *testing.T) {
 // --- Deployment Store ---
 
 func TestDeploymentStoreCRUD(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 	now := time.Now().UTC()
@@ -399,6 +418,7 @@ func TestDeploymentStoreCRUD(t *testing.T) {
 }
 
 func TestDeploymentStoreEmptyID(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 	err := store.UpsertDeployment(ctx, domain.Deployment{ID: ""})
@@ -410,6 +430,7 @@ func TestDeploymentStoreEmptyID(t *testing.T) {
 // --- Maintenance Window Store ---
 
 func TestMaintenanceWindowStoreCRUD(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 	mwStore := store.MaintenanceWindows()
@@ -464,6 +485,7 @@ func TestMaintenanceWindowStoreCRUD(t *testing.T) {
 }
 
 func TestMaintenanceWindowStoreEmptyID(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 	err := store.MaintenanceWindows().UpsertMaintenanceWindow(ctx, domain.MaintenanceWindow{ID: ""})
@@ -475,6 +497,7 @@ func TestMaintenanceWindowStoreEmptyID(t *testing.T) {
 // --- Worker Pool Store ---
 
 func TestWorkerPoolStoreCRUD(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 
@@ -506,6 +529,7 @@ func TestWorkerPoolStoreCRUD(t *testing.T) {
 }
 
 func TestWorkerPoolStoreEmptyID(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 	err := store.UpsertWorkerPool(ctx, domain.WorkerPool{ID: ""})
@@ -517,6 +541,7 @@ func TestWorkerPoolStoreEmptyID(t *testing.T) {
 // --- Context Cancellation ---
 
 func TestStoresCancelledContext(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	store := memory.NewStore()
@@ -536,6 +561,7 @@ func TestStoresCancelledContext(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			if err := tt.fn(); err == nil {
 				t.Fatal("expected context error")
 			}

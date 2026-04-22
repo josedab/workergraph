@@ -17,6 +17,7 @@ import (
 )
 
 func TestVerifyHMAC_Valid(t *testing.T) {
+	t.Parallel()
 	secret := []byte("my-secret")
 	payload := []byte(`{"event":"test"}`)
 	mac := hmac.New(sha256.New, secret)
@@ -29,6 +30,7 @@ func TestVerifyHMAC_Valid(t *testing.T) {
 }
 
 func TestVerifyHMAC_WrongSignature(t *testing.T) {
+	t.Parallel()
 	secret := []byte("my-secret")
 	payload := []byte(`{"event":"test"}`)
 	if verifyHMAC(secret, payload, "sha256=0000000000000000000000000000000000000000000000000000000000000000") {
@@ -37,18 +39,21 @@ func TestVerifyHMAC_WrongSignature(t *testing.T) {
 }
 
 func TestVerifyHMAC_EmptySignature(t *testing.T) {
+	t.Parallel()
 	if verifyHMAC([]byte("secret"), []byte("body"), "") {
 		t.Fatal("expected false for empty signature")
 	}
 }
 
 func TestVerifyHMAC_MalformedHex(t *testing.T) {
+	t.Parallel()
 	if verifyHMAC([]byte("secret"), []byte("body"), "sha256=notahexstring") {
 		t.Fatal("expected false for malformed hex")
 	}
 }
 
 func TestVerifyHMAC_MissingPrefix(t *testing.T) {
+	t.Parallel()
 	secret := []byte("secret")
 	payload := []byte("body")
 	mac := hmac.New(sha256.New, secret)
@@ -61,6 +66,7 @@ func TestVerifyHMAC_MissingPrefix(t *testing.T) {
 }
 
 func TestServeHTTP_WithWebhookSecret_ValidHMAC(t *testing.T) {
+	t.Parallel()
 	secret := "test-secret"
 	a := New(Config{WorkspaceID: "ws", WebhookSecret: secret})
 
@@ -81,6 +87,7 @@ func TestServeHTTP_WithWebhookSecret_ValidHMAC(t *testing.T) {
 }
 
 func TestServeHTTP_WithWebhookSecret_InvalidHMAC(t *testing.T) {
+	t.Parallel()
 	a := New(Config{WorkspaceID: "ws", WebhookSecret: "secret"})
 
 	req := httptest.NewRequest(http.MethodPost, "/ingest", strings.NewReader(`{"event_type":"test"}`))
@@ -95,6 +102,7 @@ func TestServeHTTP_WithWebhookSecret_InvalidHMAC(t *testing.T) {
 }
 
 func TestServeHTTP_WithWebhookSecret_NoSignatureHeader(t *testing.T) {
+	t.Parallel()
 	a := New(Config{WorkspaceID: "ws", WebhookSecret: "secret"})
 
 	req := httptest.NewRequest(http.MethodPost, "/ingest", strings.NewReader(`{"event_type":"test"}`))
@@ -108,6 +116,7 @@ func TestServeHTTP_WithWebhookSecret_NoSignatureHeader(t *testing.T) {
 }
 
 func TestServeHTTP_BatchOverflow(t *testing.T) {
+	t.Parallel()
 	a := New(Config{WorkspaceID: "ws"})
 
 	// Create batch with 501 envelopes
@@ -128,6 +137,7 @@ func TestServeHTTP_BatchOverflow(t *testing.T) {
 }
 
 func TestWorkspaceID_Default(t *testing.T) {
+	t.Parallel()
 	a := New(Config{})
 	if a.workspaceID() != "default-workspace" {
 		t.Fatalf("expected default-workspace, got %s", a.workspaceID())
@@ -135,6 +145,7 @@ func TestWorkspaceID_Default(t *testing.T) {
 }
 
 func TestWorkspaceID_Custom(t *testing.T) {
+	t.Parallel()
 	a := New(Config{WorkspaceID: "my-ws"})
 	if a.workspaceID() != "my-ws" {
 		t.Fatalf("expected my-ws, got %s", a.workspaceID())
@@ -142,6 +153,7 @@ func TestWorkspaceID_Custom(t *testing.T) {
 }
 
 func TestListenAddr_Default(t *testing.T) {
+	t.Parallel()
 	a := New(Config{})
 	if a.listenAddr() != ":8080" {
 		t.Fatalf("expected :8080, got %s", a.listenAddr())
@@ -149,6 +161,7 @@ func TestListenAddr_Default(t *testing.T) {
 }
 
 func TestListenAddr_Custom(t *testing.T) {
+	t.Parallel()
 	a := New(Config{ListenAddr: ":9090"})
 	if a.listenAddr() != ":9090" {
 		t.Fatalf("expected :9090, got %s", a.listenAddr())
@@ -156,6 +169,7 @@ func TestListenAddr_Custom(t *testing.T) {
 }
 
 func TestNextEventID_Uniqueness(t *testing.T) {
+	t.Parallel()
 	ids := make(map[string]bool, 100)
 	for i := 0; i < 100; i++ {
 		id := nextEventID("test")
@@ -167,6 +181,7 @@ func TestNextEventID_Uniqueness(t *testing.T) {
 }
 
 func TestStream_ContextCancellation(t *testing.T) {
+	t.Parallel()
 	a := New(Config{WorkspaceID: "ws"})
 	ctx, cancel := context.WithCancel(context.Background())
 	sink := make(chan domain.Envelope, 100)
@@ -188,6 +203,7 @@ func TestStream_ContextCancellation(t *testing.T) {
 }
 
 func TestStream_EnvelopeDelivery(t *testing.T) {
+	t.Parallel()
 	a := New(Config{WorkspaceID: "ws"})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
