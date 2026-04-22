@@ -37,7 +37,7 @@ func (h *Handler) ListQueues(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := storeCtx(r)
 	defer cancel()
-	queues, err := h.queues.ListQueues(ctx, domain.QueueFilters{Environment: r.URL.Query().Get("environment"), RiskLevel: riskLevel, Status: status, OwnerID: r.URL.Query().Get("owner_id"), Technology: technology, Limit: limit, Offset: offset})
+	queues, err := h.queues.ListQueues(ctx, domain.QueueFilters{WorkspaceID: callerWorkspaceID(r.Context()), Environment: r.URL.Query().Get("environment"), RiskLevel: riskLevel, Status: status, OwnerID: r.URL.Query().Get("owner_id"), Technology: technology, Limit: limit, Offset: offset})
 	if err != nil {
 		h.writeStoreError(w, err, "failed to list queues")
 		return
@@ -58,6 +58,10 @@ func (h *Handler) GetQueue(w http.ResponseWriter, r *http.Request) {
 	queue, err := h.queues.GetQueue(ctx, queueID)
 	if err != nil {
 		h.writeStoreError(w, err, "queue not found")
+		return
+	}
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" && queue.WorkspaceID != wsID {
+		writeError(w, http.StatusNotFound, "queue not found")
 		return
 	}
 	response := map[string]any{"data": queue}
@@ -96,6 +100,10 @@ func (h *Handler) GetJob(w http.ResponseWriter, r *http.Request) {
 	job, err := h.jobs.GetJob(ctx, jobID)
 	if err != nil {
 		h.writeStoreError(w, err, "job not found")
+		return
+	}
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" && job.WorkspaceID != wsID {
+		writeError(w, http.StatusNotFound, "job not found")
 		return
 	}
 	attempts, err := h.findAttemptsByJob(ctx, job.ID)
