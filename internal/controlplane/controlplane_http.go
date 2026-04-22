@@ -29,6 +29,7 @@ func (cp *ControlPlane) handleListPlans(w http.ResponseWriter, _ *http.Request) 
 }
 
 func (cp *ControlPlane) handleCreateSubscription(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req struct {
 		WorkspaceID string `json:"workspace_id"`
 		PlanID      string `json:"plan_id"`
@@ -39,13 +40,15 @@ func (cp *ControlPlane) handleCreateSubscription(w http.ResponseWriter, r *http.
 	}
 	sub, err := cp.CreateSubscription(req.WorkspaceID, req.PlanID)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		slog.Error("controlplane: create subscription failed", "error", err)
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "failed to create subscription"})
 		return
 	}
 	writeJSON(w, http.StatusCreated, sub)
 }
 
 func (cp *ControlPlane) handleIssueAgentToken(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req struct {
 		WorkspaceID string `json:"workspace_id"`
 		Name        string `json:"name"`
@@ -56,7 +59,8 @@ func (cp *ControlPlane) handleIssueAgentToken(w http.ResponseWriter, r *http.Req
 	}
 	token, err := cp.IssueAgentToken(req.WorkspaceID, req.Name)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		slog.Error("controlplane: issue agent token failed", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to issue agent token"})
 		return
 	}
 	writeJSON(w, http.StatusCreated, token)
@@ -80,13 +84,15 @@ func (cp *ControlPlane) handleOAuthLogin(w http.ResponseWriter, r *http.Request)
 	}
 	url, err := cp.OAuthLoginURL(r.Context(), provider)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		slog.Error("controlplane: OAuth login URL failed", "error", err)
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "failed to generate login URL"})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"login_url": url})
 }
 
 func (cp *ControlPlane) handleCreateUser(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req struct {
 		Email       string `json:"email"`
 		Name        string `json:"name"`
@@ -113,7 +119,8 @@ func (cp *ControlPlane) handleCreateUser(w http.ResponseWriter, r *http.Request)
 		Role:        req.Role,
 	}
 	if err := cp.CreateUser(user); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		slog.Error("controlplane: create user failed", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to create user"})
 		return
 	}
 	writeJSON(w, http.StatusCreated, user)
@@ -127,7 +134,8 @@ func (cp *ControlPlane) handleGetUser(w http.ResponseWriter, r *http.Request) {
 	}
 	user, err := cp.GetUser(userID)
 	if err != nil {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+		slog.Error("controlplane: get user failed", "error", err, "user_id", userID)
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": user})
@@ -147,6 +155,7 @@ func (cp *ControlPlane) handleListSubscriptions(w http.ResponseWriter, r *http.R
 }
 
 func (cp *ControlPlane) handleRevokeAgentToken(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req struct {
 		Token string `json:"token"`
 	}
@@ -226,6 +235,7 @@ func (cp *ControlPlane) handleUsageDetails(w http.ResponseWriter, r *http.Reques
 }
 
 func (cp *ControlPlane) handleProvisionWorkspace(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req ProvisionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
@@ -233,7 +243,8 @@ func (cp *ControlPlane) handleProvisionWorkspace(w http.ResponseWriter, r *http.
 	}
 	result, err := cp.ProvisionWorkspace(req)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		slog.Error("controlplane: provision workspace failed", "error", err)
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "failed to provision workspace"})
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"data": result})
