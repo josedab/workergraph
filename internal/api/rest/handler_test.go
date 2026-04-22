@@ -3,7 +3,6 @@ package rest_test
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -336,27 +335,4 @@ func TestRESTHandlers(t *testing.T) {
 			t.Fatalf("expected 200, got %d", recorder.Code)
 		}
 	})
-}
-
-func performRequest(handler http.Handler, method, target string) *httptest.ResponseRecorder {
-	recorder := httptest.NewRecorder()
-	req := httptest.NewRequest(method, target, nil)
-	handler.ServeHTTP(recorder, req)
-	return recorder
-}
-
-func performJSONRequest(handler http.Handler, method, target string, body interface{}) *httptest.ResponseRecorder {
-	data, _ := json.Marshal(body)
-	recorder := httptest.NewRecorder()
-	req := httptest.NewRequest(method, target, bytes.NewReader(data))
-	req.Header.Set("Content-Type", "application/json")
-	handler.ServeHTTP(recorder, req)
-	return recorder
-}
-
-func decodeJSON(t *testing.T, payload []byte, target any) {
-	t.Helper()
-	if err := json.Unmarshal(payload, target); err != nil {
-		t.Fatalf("decode json: %v", err)
-	}
 }

@@ -23,7 +23,7 @@ func TestListQueues_Pagination(t *testing.T) {
 	}
 
 	t.Run("default list", func(t *testing.T) {
-		rec := doRequest(router, http.MethodGet, "/v1/queues")
+		rec := performRequest(router, http.MethodGet, "/v1/queues")
 		if rec.Code != http.StatusOK {
 			t.Fatalf("got %d, want 200", rec.Code)
 		}
@@ -39,7 +39,7 @@ func TestListQueues_Pagination(t *testing.T) {
 	})
 
 	t.Run("with limit", func(t *testing.T) {
-		rec := doRequest(router, http.MethodGet, "/v1/queues?limit=2")
+		rec := performRequest(router, http.MethodGet, "/v1/queues?limit=2")
 		if rec.Code != http.StatusOK {
 			t.Fatalf("got %d, want 200", rec.Code)
 		}
@@ -52,7 +52,7 @@ func TestListQueues_Pagination(t *testing.T) {
 	})
 
 	t.Run("with offset", func(t *testing.T) {
-		rec := doRequest(router, http.MethodGet, "/v1/queues?offset=3")
+		rec := performRequest(router, http.MethodGet, "/v1/queues?offset=3")
 		if rec.Code != http.StatusOK {
 			t.Fatalf("got %d, want 200", rec.Code)
 		}
@@ -84,7 +84,7 @@ func TestGetQueue_FullResponse(t *testing.T) {
 	store.UpsertOwner(ctx, domain.Owner{ID: "team-pay", TeamName: "Payments"})
 	store.UpsertPolicy(ctx, domain.Policy{ID: "pol-1", ActionType: "scale_up"})
 
-	rec := doRequest(router, http.MethodGet, "/v1/queues/q-full")
+	rec := performRequest(router, http.MethodGet, "/v1/queues/q-full")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}
@@ -121,7 +121,7 @@ func TestGetQueue_FullResponse(t *testing.T) {
 func TestGetQueue_InvalidID(t *testing.T) {
 	router, _ := newTestRouter(t)
 
-	rec := doRequest(router, http.MethodGet, "/v1/queues/nonexistent")
+	rec := performRequest(router, http.MethodGet, "/v1/queues/nonexistent")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("got %d, want 404; body=%s", rec.Code, rec.Body.String())
 	}
@@ -136,7 +136,7 @@ func TestGetQueueJobs(t *testing.T) {
 	store.UpsertJob(ctx, domain.Job{ID: "j-2", QueueID: "q-jobs", Status: domain.JobStatusFailed})
 
 	// Jobs are accessed via GET /v1/jobs/{job_id}
-	rec := doRequest(router, http.MethodGet, "/v1/jobs/j-1")
+	rec := performRequest(router, http.MethodGet, "/v1/jobs/j-1")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}
@@ -155,7 +155,7 @@ func TestListWorkers(t *testing.T) {
 	store.UpsertWorker(ctx, domain.Worker{ID: "w-1", PoolID: "pool-a", Technology: domain.TechnologySidekiq, Status: domain.WorkerStatusBusy})
 	store.UpsertWorker(ctx, domain.Worker{ID: "w-2", PoolID: "pool-b", Technology: domain.TechnologyCelery, Status: domain.WorkerStatusIdle})
 
-	rec := doRequest(router, http.MethodGet, "/v1/workers")
+	rec := performRequest(router, http.MethodGet, "/v1/workers")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}
@@ -165,7 +165,7 @@ func TestGetQueueCapacityPlan(t *testing.T) {
 	router, _ := newTestRouter(t)
 
 	// Without data, should return 422
-	rec := doRequest(router, http.MethodGet, "/v1/queues/q-1/capacity-plan")
+	rec := performRequest(router, http.MethodGet, "/v1/queues/q-1/capacity-plan")
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("got %d, want 422; body=%s", rec.Code, rec.Body.String())
 	}
@@ -180,7 +180,7 @@ func TestListQueues_WorkspaceIsolation(t *testing.T) {
 
 	// There's no workspace header filtering in REST API by default,
 	// but the store supports it via filters
-	rec := doRequest(router, http.MethodGet, "/v1/queues")
+	rec := performRequest(router, http.MethodGet, "/v1/queues")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("got %d, want 200", rec.Code)
 	}
@@ -201,7 +201,7 @@ func TestGetJob_FullResponse(t *testing.T) {
 	store.UpsertJob(ctx, domain.Job{ID: "j-1", QueueID: "q-1", Status: domain.JobStatusRunning})
 	store.UpsertAttempt(ctx, domain.Attempt{ID: "a-1", JobID: "j-1", Number: 1, Status: domain.AttemptStatusRunning})
 
-	rec := doRequest(router, http.MethodGet, "/v1/jobs/j-1")
+	rec := performRequest(router, http.MethodGet, "/v1/jobs/j-1")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}
@@ -221,7 +221,7 @@ func TestGetJob_FullResponse(t *testing.T) {
 
 func TestGetJob_NotFound(t *testing.T) {
 	router, _ := newTestRouter(t)
-	rec := doRequest(router, http.MethodGet, "/v1/jobs/nonexistent")
+	rec := performRequest(router, http.MethodGet, "/v1/jobs/nonexistent")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("got %d, want 404", rec.Code)
 	}

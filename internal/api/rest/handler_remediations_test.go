@@ -24,7 +24,7 @@ func TestPlanRemediation(t *testing.T) {
 	store.UpsertIncident(ctx, inc)
 
 	t.Run("valid plan", func(t *testing.T) {
-		rec := doJSONRequest(router, http.MethodPost, "/v1/remediations/plan", map[string]interface{}{
+		rec := performJSONRequest(router, http.MethodPost, "/v1/remediations/plan", map[string]interface{}{
 			"incident_id": "inc-rem-1",
 			"requested_actions": []map[string]interface{}{
 				{"type": "pause_queue", "target": "q-1", "parameters": map[string]interface{}{"reason": "high retries"}},
@@ -44,7 +44,7 @@ func TestPlanRemediation(t *testing.T) {
 	})
 
 	t.Run("missing incident returns 404", func(t *testing.T) {
-		rec := doJSONRequest(router, http.MethodPost, "/v1/remediations/plan", map[string]interface{}{
+		rec := performJSONRequest(router, http.MethodPost, "/v1/remediations/plan", map[string]interface{}{
 			"incident_id": "nonexistent",
 			"requested_actions": []map[string]interface{}{
 				{"type": "pause_queue", "target": "q-1", "parameters": map[string]interface{}{"reason": "test"}},
@@ -56,7 +56,7 @@ func TestPlanRemediation(t *testing.T) {
 	})
 
 	t.Run("missing incident_id returns 400", func(t *testing.T) {
-		rec := doJSONRequest(router, http.MethodPost, "/v1/remediations/plan", map[string]interface{}{
+		rec := performJSONRequest(router, http.MethodPost, "/v1/remediations/plan", map[string]interface{}{
 			"requested_actions": []map[string]interface{}{
 				{"type": "pause_queue", "target": "q-1", "parameters": map[string]interface{}{}},
 			},
@@ -67,7 +67,7 @@ func TestPlanRemediation(t *testing.T) {
 	})
 
 	t.Run("missing requested_actions returns 400", func(t *testing.T) {
-		rec := doJSONRequest(router, http.MethodPost, "/v1/remediations/plan", map[string]interface{}{
+		rec := performJSONRequest(router, http.MethodPost, "/v1/remediations/plan", map[string]interface{}{
 			"incident_id": "inc-rem-1",
 		})
 		if rec.Code != http.StatusBadRequest {
@@ -76,14 +76,14 @@ func TestPlanRemediation(t *testing.T) {
 	})
 
 	t.Run("malformed JSON returns 400", func(t *testing.T) {
-		rec := doJSONRequest(router, http.MethodPost, "/v1/remediations/plan", "not json{{{")
+		rec := performJSONRequest(router, http.MethodPost, "/v1/remediations/plan", "not json{{{")
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("got %d, want 400; body=%s", rec.Code, rec.Body.String())
 		}
 	})
 
 	t.Run("invalid action params returns 400", func(t *testing.T) {
-		rec := doJSONRequest(router, http.MethodPost, "/v1/remediations/plan", map[string]interface{}{
+		rec := performJSONRequest(router, http.MethodPost, "/v1/remediations/plan", map[string]interface{}{
 			"incident_id": "inc-rem-1",
 			"requested_actions": []map[string]interface{}{
 				{"type": "pause_queue", "target": "q-1", "parameters": map[string]interface{}{"bad_param": "value"}},
@@ -109,7 +109,7 @@ func TestApproveRemediation(t *testing.T) {
 	store.UpsertIncident(ctx, inc)
 
 	// Create a plan
-	rec := doJSONRequest(router, http.MethodPost, "/v1/remediations/plan", map[string]interface{}{
+	rec := performJSONRequest(router, http.MethodPost, "/v1/remediations/plan", map[string]interface{}{
 		"incident_id": "inc-approve-1",
 		"requested_actions": []map[string]interface{}{
 			{"type": "pause_queue", "target": "q-1", "parameters": map[string]interface{}{"reason": "test"}},
@@ -123,7 +123,7 @@ func TestApproveRemediation(t *testing.T) {
 	planID, _ := planResp["id"].(string)
 
 	t.Run("approve existing plan", func(t *testing.T) {
-		rec := doJSONRequest(router, http.MethodPost, "/v1/remediations/"+planID+"/approve", nil)
+		rec := performJSONRequest(router, http.MethodPost, "/v1/remediations/"+planID+"/approve", nil)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
 		}
@@ -135,7 +135,7 @@ func TestApproveRemediation(t *testing.T) {
 	})
 
 	t.Run("unknown plan ID returns 404", func(t *testing.T) {
-		rec := doJSONRequest(router, http.MethodPost, "/v1/remediations/nonexistent/approve", nil)
+		rec := performJSONRequest(router, http.MethodPost, "/v1/remediations/nonexistent/approve", nil)
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("got %d, want 404; body=%s", rec.Code, rec.Body.String())
 		}
