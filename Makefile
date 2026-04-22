@@ -1,4 +1,4 @@
-.PHONY: build test test-integration lint run clean docker docker-up docker-down fmt vet dashboard-dev test-dashboard run-dashboard run-all seed check test-coverage dev install-hooks doctor setup test-single help
+.PHONY: build test test-all test-integration lint lint-all run clean docker docker-up docker-down fmt vet dashboard-dev test-dashboard run-dashboard run-all seed check test-coverage dev install-hooks doctor setup test-single help
 
 VERSION ?= 0.1.0
 BIN_DIR ?= bin
@@ -18,13 +18,18 @@ build: ## Build all binaries
 	go build $(LDFLAGS) -o $(BIN_DIR)/workergraph-adapter-bullmq ./cmd/adapters/bullmq
 
 test: ## Run tests with race detection
-	go test -race -cover ./...
+	go test -race -cover $$(go list ./... | grep -v /node_modules/)
+
+test-all: test test-dashboard ## Run all tests (Go + dashboard)
 
 test-integration: ## Run integration tests
 	go test -race -tags=integration ./internal/integration/...
 
 lint: ## Run golangci-lint
 	golangci-lint run
+
+lint-all: lint ## Run all linters (Go + dashboard)
+	cd $(DASHBOARD_DIR) && npm run lint
 
 fmt: ## Format Go source files
 	gofmt -s -w .
@@ -95,11 +100,11 @@ check: ## Run format check, vet, and tests
 	@echo "==> Running vet..."
 	go vet ./...
 	@echo "==> Running tests..."
-	go test -race ./...
+	go test -race $$(go list ./... | grep -v /node_modules/)
 	@echo "==> All checks passed."
 
 test-coverage: ## Generate HTML coverage report
-	go test -coverprofile=coverage.out ./...
+	go test -coverprofile=coverage.out $$(go list ./... | grep -v /node_modules/)
 	go tool cover -html=coverage.out -o coverage.html
 	@echo "Coverage report: coverage.html"
 
