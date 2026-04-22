@@ -1,0 +1,28 @@
+# Celery Adapter Example
+#
+# Runs WorkerGraph with the Celery adapter in demo mode.
+#
+# Usage:
+#   docker compose up
+#
+# Then open http://localhost:8080
+
+services:
+  workergraph:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - WG_DATABASE_DRIVER=memory
+      - WG_SERVER_HTTP_ADDR=:8080
+      - WG_SERVER_DEV_MODE=true
+      - WG_ADAPTERS_CELERY_ENABLED=true
+      - WG_ADAPTERS_CELERY_POLL_INTERVAL=5s
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
