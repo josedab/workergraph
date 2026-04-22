@@ -16,8 +16,8 @@ func (s *Store) UpsertRemediationPlan(ctx context.Context, plan domain.Remediati
 		return storepkg.ErrEmptyID
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.muRemediations.Lock()
+	defer s.muRemediations.Unlock()
 
 	s.remediations[plan.ID] = cloneRemediationPlan(plan)
 	return nil
@@ -28,8 +28,8 @@ func (s *Store) ListRemediationPlans(ctx context.Context) ([]domain.RemediationP
 		return nil, err
 	}
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.muRemediations.RLock()
+	defer s.muRemediations.RUnlock()
 
 	items := make([]domain.RemediationPlan, 0, len(s.remediations))
 	for _, plan := range s.remediations {

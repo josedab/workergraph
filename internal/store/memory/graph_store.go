@@ -11,8 +11,17 @@ func (s *Store) QueryGraph(ctx context.Context, query domain.GraphQuery) (domain
 		return domain.GraphResponse{}, err
 	}
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	// Acquire all needed read locks in alphabetical order to prevent deadlocks.
+	s.muAttempts.RLock()
+	s.muJobs.RLock()
+	s.muPools.RLock()
+	s.muQueues.RLock()
+	s.muWorkers.RLock()
+	defer s.muWorkers.RUnlock()
+	defer s.muQueues.RUnlock()
+	defer s.muPools.RUnlock()
+	defer s.muJobs.RUnlock()
+	defer s.muAttempts.RUnlock()
 
 	response := domain.GraphResponse{}
 	for _, queue := range s.queues {

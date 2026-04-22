@@ -16,8 +16,8 @@ func (s *Store) UpsertIncident(ctx context.Context, incident domain.Incident) er
 		return storepkg.ErrEmptyID
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.muIncidents.Lock()
+	defer s.muIncidents.Unlock()
 
 	s.incidents[incident.ID] = cloneIncident(incident)
 	return nil
@@ -28,8 +28,8 @@ func (s *Store) ListIncidents(ctx context.Context, filters domain.IncidentFilter
 		return nil, err
 	}
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.muIncidents.RLock()
+	defer s.muIncidents.RUnlock()
 
 	items := make([]domain.Incident, 0, len(s.incidents))
 	for _, incident := range s.incidents {
@@ -62,8 +62,8 @@ func (s *Store) GetIncident(ctx context.Context, id string) (domain.Incident, er
 		return domain.Incident{}, err
 	}
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.muIncidents.RLock()
+	defer s.muIncidents.RUnlock()
 
 	incident, ok := s.incidents[id]
 	if !ok {

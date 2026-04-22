@@ -18,8 +18,8 @@ func (s *Store) AppendAuditEntry(ctx context.Context, entry domain.AuditEntry) e
 		return storepkg.ErrEmptyID
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.muAudit.Lock()
+	defer s.muAudit.Unlock()
 
 	s.audit = append(s.audit, cloneAuditEntry(entry))
 	if len(s.audit) > maxAuditEntries {
@@ -33,8 +33,8 @@ func (s *Store) ListAuditEntries(ctx context.Context) ([]domain.AuditEntry, erro
 		return nil, err
 	}
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.muAudit.RLock()
+	defer s.muAudit.RUnlock()
 
 	entries := make([]domain.AuditEntry, len(s.audit))
 	for i, e := range s.audit {

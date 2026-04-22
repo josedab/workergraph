@@ -16,8 +16,8 @@ func (s *Store) UpsertDeployment(ctx context.Context, deployment domain.Deployme
 		return storepkg.ErrEmptyID
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.muDeployments.Lock()
+	defer s.muDeployments.Unlock()
 
 	s.deployments[deployment.ID] = cloneDeployment(deployment)
 	return nil
@@ -28,8 +28,8 @@ func (s *Store) ListDeployments(ctx context.Context) ([]domain.Deployment, error
 		return nil, err
 	}
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.muDeployments.RLock()
+	defer s.muDeployments.RUnlock()
 
 	items := make([]domain.Deployment, 0, len(s.deployments))
 	for _, deployment := range s.deployments {

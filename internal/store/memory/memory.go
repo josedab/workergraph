@@ -9,9 +9,23 @@ import (
 )
 
 // Store is an in-memory implementation of all store interfaces.
+// Each entity type has its own RWMutex so unrelated operations don't block each other.
+// When multiple locks are needed, acquire in alphabetical order to prevent deadlocks.
 type Store struct {
-	mu           sync.RWMutex
-	queues       map[string]domain.Queue
+	muQueues             sync.RWMutex
+	muJobs               sync.RWMutex
+	muAttempts           sync.RWMutex
+	muWorkers            sync.RWMutex
+	muPools              sync.RWMutex
+	muIncidents          sync.RWMutex
+	muPolicies           sync.RWMutex
+	muRemediations       sync.RWMutex
+	muDeployments        sync.RWMutex
+	muOwners             sync.RWMutex
+	muAudit              sync.RWMutex
+	muSlos               sync.RWMutex
+	muMaintenanceWindows sync.RWMutex
+	queues               map[string]domain.Queue
 	jobs         map[string]domain.Job
 	attempts     map[string]domain.Attempt
 	workers      map[string]domain.Worker

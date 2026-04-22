@@ -16,8 +16,8 @@ func (s *Store) UpsertPolicy(ctx context.Context, policy domain.Policy) error {
 		return storepkg.ErrEmptyID
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.muPolicies.Lock()
+	defer s.muPolicies.Unlock()
 
 	s.policies[policy.ID] = clonePolicy(policy)
 	return nil
@@ -28,8 +28,8 @@ func (s *Store) ListPolicies(ctx context.Context) ([]domain.Policy, error) {
 		return nil, err
 	}
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.muPolicies.RLock()
+	defer s.muPolicies.RUnlock()
 
 	items := make([]domain.Policy, 0, len(s.policies))
 	for _, policy := range s.policies {

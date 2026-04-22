@@ -26,8 +26,8 @@ func (ms *MaintenanceWindowStore) UpsertMaintenanceWindow(ctx context.Context, m
 		return storepkg.ErrEmptyID
 	}
 
-	ms.parent.mu.Lock()
-	defer ms.parent.mu.Unlock()
+	ms.parent.muMaintenanceWindows.Lock()
+	defer ms.parent.muMaintenanceWindows.Unlock()
 
 	if ms.parent.maintenanceWindows == nil {
 		ms.parent.maintenanceWindows = make(map[string]domain.MaintenanceWindow)
@@ -41,8 +41,8 @@ func (ms *MaintenanceWindowStore) GetMaintenanceWindow(ctx context.Context, id s
 		return domain.MaintenanceWindow{}, err
 	}
 
-	ms.parent.mu.RLock()
-	defer ms.parent.mu.RUnlock()
+	ms.parent.muMaintenanceWindows.RLock()
+	defer ms.parent.muMaintenanceWindows.RUnlock()
 
 	mw, ok := ms.parent.maintenanceWindows[id]
 	if !ok {
@@ -56,8 +56,8 @@ func (ms *MaintenanceWindowStore) ListMaintenanceWindows(ctx context.Context) ([
 		return nil, err
 	}
 
-	ms.parent.mu.RLock()
-	defer ms.parent.mu.RUnlock()
+	ms.parent.muMaintenanceWindows.RLock()
+	defer ms.parent.muMaintenanceWindows.RUnlock()
 
 	items := make([]domain.MaintenanceWindow, 0, len(ms.parent.maintenanceWindows))
 	for _, mw := range ms.parent.maintenanceWindows {
@@ -72,8 +72,8 @@ func (ms *MaintenanceWindowStore) DeleteMaintenanceWindow(ctx context.Context, i
 		return err
 	}
 
-	ms.parent.mu.Lock()
-	defer ms.parent.mu.Unlock()
+	ms.parent.muMaintenanceWindows.Lock()
+	defer ms.parent.muMaintenanceWindows.Unlock()
 
 	if _, ok := ms.parent.maintenanceWindows[id]; !ok {
 		return storepkg.ErrNotFound
@@ -87,8 +87,8 @@ func (ms *MaintenanceWindowStore) ListActiveWindows(ctx context.Context, now tim
 		return nil, err
 	}
 
-	ms.parent.mu.RLock()
-	defer ms.parent.mu.RUnlock()
+	ms.parent.muMaintenanceWindows.RLock()
+	defer ms.parent.muMaintenanceWindows.RUnlock()
 
 	var active []domain.MaintenanceWindow
 	for _, mw := range ms.parent.maintenanceWindows {

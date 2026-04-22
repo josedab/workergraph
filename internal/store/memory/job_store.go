@@ -16,8 +16,8 @@ func (s *Store) UpsertJob(ctx context.Context, job domain.Job) error {
 		return storepkg.ErrEmptyID
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.muJobs.Lock()
+	defer s.muJobs.Unlock()
 
 	now := nowUTC()
 	if existing, ok := s.jobs[job.ID]; ok && !existing.CreatedAt.IsZero() {
@@ -36,8 +36,8 @@ func (s *Store) ListJobs(ctx context.Context, filters domain.JobFilters) ([]doma
 		return nil, err
 	}
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.muJobs.RLock()
+	defer s.muJobs.RUnlock()
 
 	items := make([]domain.Job, 0, len(s.jobs))
 	for _, job := range s.jobs {
@@ -68,8 +68,8 @@ func (s *Store) GetJob(ctx context.Context, id string) (domain.Job, error) {
 		return domain.Job{}, err
 	}
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.muJobs.RLock()
+	defer s.muJobs.RUnlock()
 
 	job, ok := s.jobs[id]
 	if !ok {

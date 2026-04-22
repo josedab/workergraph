@@ -16,8 +16,8 @@ func (s *Store) UpsertQueue(ctx context.Context, queue domain.Queue) error {
 		return storepkg.ErrEmptyID
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.muQueues.Lock()
+	defer s.muQueues.Unlock()
 
 	now := nowUTC()
 	if existing, ok := s.queues[queue.ID]; ok && !existing.CreatedAt.IsZero() {
@@ -36,8 +36,8 @@ func (s *Store) ListQueues(ctx context.Context, filters domain.QueueFilters) ([]
 		return nil, err
 	}
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.muQueues.RLock()
+	defer s.muQueues.RUnlock()
 
 	items := make([]domain.Queue, 0, len(s.queues))
 	for _, queue := range s.queues {
@@ -71,8 +71,8 @@ func (s *Store) GetQueue(ctx context.Context, id string) (domain.Queue, error) {
 		return domain.Queue{}, err
 	}
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.muQueues.RLock()
+	defer s.muQueues.RUnlock()
 
 	queue, ok := s.queues[id]
 	if !ok {

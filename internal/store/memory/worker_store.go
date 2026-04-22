@@ -16,8 +16,10 @@ func (s *Store) UpsertWorker(ctx context.Context, worker domain.Worker) error {
 		return storepkg.ErrEmptyID
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.muPools.Lock()
+	s.muWorkers.Lock()
+	defer s.muWorkers.Unlock()
+	defer s.muPools.Unlock()
 
 	if worker.LastHeartbeatAt.IsZero() {
 		worker.LastHeartbeatAt = nowUTC()
@@ -47,8 +49,8 @@ func (s *Store) ListWorkers(ctx context.Context, filters domain.WorkerFilters) (
 		return nil, err
 	}
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.muWorkers.RLock()
+	defer s.muWorkers.RUnlock()
 
 	items := make([]domain.Worker, 0, len(s.workers))
 	for _, worker := range s.workers {
@@ -79,8 +81,8 @@ func (s *Store) ListWorkersByPoolIDs(ctx context.Context, poolIDs []string, tech
 		return nil, err
 	}
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.muWorkers.RLock()
+	defer s.muWorkers.RUnlock()
 
 	poolSet := make(map[string]struct{}, len(poolIDs))
 	for _, id := range poolIDs {
@@ -107,8 +109,8 @@ func (s *Store) GetWorker(ctx context.Context, id string) (domain.Worker, error)
 		return domain.Worker{}, err
 	}
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.muWorkers.RLock()
+	defer s.muWorkers.RUnlock()
 
 	worker, ok := s.workers[id]
 	if !ok {
@@ -129,8 +131,8 @@ func (s *Store) UpsertWorkerPool(ctx context.Context, pool domain.WorkerPool) er
 		return storepkg.ErrEmptyID
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.muPools.Lock()
+	defer s.muPools.Unlock()
 
 	s.pools[pool.ID] = pool
 	return nil
@@ -141,8 +143,8 @@ func (s *Store) ListWorkerPools(ctx context.Context) ([]domain.WorkerPool, error
 		return nil, err
 	}
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.muPools.RLock()
+	defer s.muPools.RUnlock()
 
 	items := make([]domain.WorkerPool, 0, len(s.pools))
 	for _, pool := range s.pools {
@@ -158,8 +160,8 @@ func (s *Store) GetWorkerPool(ctx context.Context, id string) (domain.WorkerPool
 		return domain.WorkerPool{}, err
 	}
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.muPools.RLock()
+	defer s.muPools.RUnlock()
 
 	pool, ok := s.pools[id]
 	if !ok {

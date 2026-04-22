@@ -16,8 +16,8 @@ func (s *Store) UpsertAttempt(ctx context.Context, attempt domain.Attempt) error
 		return storepkg.ErrEmptyID
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.muAttempts.Lock()
+	defer s.muAttempts.Unlock()
 
 	s.attempts[attempt.ID] = cloneAttempt(attempt)
 	return nil
@@ -28,8 +28,10 @@ func (s *Store) ListAttempts(ctx context.Context, filters domain.JobFilters) ([]
 		return nil, err
 	}
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.muAttempts.RLock()
+	s.muJobs.RLock()
+	defer s.muJobs.RUnlock()
+	defer s.muAttempts.RUnlock()
 
 	items := make([]domain.Attempt, 0, len(s.attempts))
 	for _, attempt := range s.attempts {
@@ -60,8 +62,8 @@ func (s *Store) GetAttempt(ctx context.Context, id string) (domain.Attempt, erro
 		return domain.Attempt{}, err
 	}
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.muAttempts.RLock()
+	defer s.muAttempts.RUnlock()
 
 	attempt, ok := s.attempts[id]
 	if !ok {

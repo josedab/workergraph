@@ -23,8 +23,8 @@ func (ss *SLOStore) UpsertSLO(ctx context.Context, slo domain.SLO) error {
 		return storepkg.ErrEmptyID
 	}
 
-	ss.parent.mu.Lock()
-	defer ss.parent.mu.Unlock()
+	ss.parent.muSlos.Lock()
+	defer ss.parent.muSlos.Unlock()
 
 	if ss.parent.slos == nil {
 		ss.parent.slos = make(map[string]domain.SLO)
@@ -38,8 +38,8 @@ func (ss *SLOStore) GetSLO(ctx context.Context, id string) (domain.SLO, error) {
 		return domain.SLO{}, err
 	}
 
-	ss.parent.mu.RLock()
-	defer ss.parent.mu.RUnlock()
+	ss.parent.muSlos.RLock()
+	defer ss.parent.muSlos.RUnlock()
 
 	slo, ok := ss.parent.slos[id]
 	if !ok {
@@ -53,8 +53,8 @@ func (ss *SLOStore) ListSLOs(ctx context.Context) ([]domain.SLO, error) {
 		return nil, err
 	}
 
-	ss.parent.mu.RLock()
-	defer ss.parent.mu.RUnlock()
+	ss.parent.muSlos.RLock()
+	defer ss.parent.muSlos.RUnlock()
 
 	items := make([]domain.SLO, 0, len(ss.parent.slos))
 	for _, slo := range ss.parent.slos {
@@ -69,8 +69,8 @@ func (ss *SLOStore) DeleteSLO(ctx context.Context, id string) error {
 		return err
 	}
 
-	ss.parent.mu.Lock()
-	defer ss.parent.mu.Unlock()
+	ss.parent.muSlos.Lock()
+	defer ss.parent.muSlos.Unlock()
 
 	if _, ok := ss.parent.slos[id]; !ok {
 		return storepkg.ErrNotFound
