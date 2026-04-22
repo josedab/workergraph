@@ -79,21 +79,35 @@ type StatusPageConfig struct {
 
 // Generator builds status pages from live queue and incident data.
 type Generator struct {
-	queues      store.QueueStore
-	incidents   store.IncidentStore
-	mu          sync.RWMutex
-	pages       map[string]*StatusPage
-	subscribers map[string][]Subscriber
-	subSeq      int
+	queues         store.QueueStore
+	incidents      store.IncidentStore
+	mu             sync.RWMutex
+	pages          map[string]*StatusPage
+	subscribers    map[string][]Subscriber
+	subSeq         int
+	allowedOrigins map[string]struct{}
 }
 
-// NewGenerator creates a status page generator.
+// NewGenerator creates a status page generator. Use SetAllowedOrigins to
+// configure CORS validation for the widget endpoint.
 func NewGenerator(queues store.QueueStore, incidents store.IncidentStore) *Generator {
 	return &Generator{
-		queues:      queues,
-		incidents:   incidents,
-		pages:       make(map[string]*StatusPage),
-		subscribers: make(map[string][]Subscriber),
+		queues:         queues,
+		incidents:      incidents,
+		pages:          make(map[string]*StatusPage),
+		subscribers:    make(map[string][]Subscriber),
+		allowedOrigins: make(map[string]struct{}),
+	}
+}
+
+// SetAllowedOrigins configures the origins permitted for widget CORS requests.
+// If no origins are set, the widget endpoint rejects cross-origin requests.
+func (g *Generator) SetAllowedOrigins(origins []string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.allowedOrigins = make(map[string]struct{}, len(origins))
+	for _, o := range origins {
+		g.allowedOrigins[o] = struct{}{}
 	}
 }
 
@@ -270,8 +284,16 @@ type WidgetData struct {
 // WidgetHandler serves embeddable widget data as JSON with CORS headers.
 func (g *Generator) WidgetHandler(pageID string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Set CORS and framing headers for widget embedding
-		w.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
+		// Validate Origin against allowlist before echoing it back
+		origin := r.Header.Get("Origin")
+		if origin != "" {
+			g.mu.RLock()
+			_, allowed := g.allowedOrigins[origin]
+			g.mu.RUnlock()
+			if allowed {
+				w.Header().Set("Access-Control-Allow-Origin", origin)
+			}
+		}
 		w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("X-Frame-Options", "SAMEORIGIN")

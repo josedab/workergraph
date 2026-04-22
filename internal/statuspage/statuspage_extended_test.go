@@ -49,6 +49,7 @@ func TestQueueToComponentStatus_Unknown(t *testing.T) {
 func TestWidgetHandler_ValidPage(t *testing.T) {
 	gen := NewGenerator(nil, nil)
 	gen.CreatePage("main", StatusPageConfig{Title: "Test Status"})
+	gen.SetAllowedOrigins([]string{"https://example.com"})
 
 	handler := gen.WidgetHandler("main")
 	req := httptest.NewRequest(http.MethodGet, "/widget", nil)
