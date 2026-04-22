@@ -9,20 +9,16 @@ import (
 	"github.com/workergraph/workergraph/internal/plugin"
 )
 
-// pluginRegistry is the server-level plugin registry.
-var pluginRegistry = plugin.NewRegistry()
-var marketplaceClient = plugin.NewMarketplaceClient("")
-
 // ListPlugins handles GET /v1/plugins. Returns all installed plugins.
 func (h *Handler) ListPlugins(w http.ResponseWriter, r *http.Request) {
 	pluginType := plugin.PluginType(r.URL.Query().Get("type"))
 	keyword := r.URL.Query().Get("q")
 	if pluginType != "" || keyword != "" {
-		results := pluginRegistry.Search(pluginType, keyword)
+		results := h.pluginRegistry.Search(pluginType, keyword)
 		writeJSON(w, http.StatusOK, map[string]any{"data": results})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": pluginRegistry.List()})
+	writeJSON(w, http.StatusOK, map[string]any{"data": h.pluginRegistry.List()})
 }
 
 // GetPlugin handles GET /v1/plugins/{name}/{version}.
@@ -33,7 +29,7 @@ func (h *Handler) GetPlugin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "name and version are required")
 		return
 	}
-	manifest, err := pluginRegistry.Get(name, version)
+	manifest, err := h.pluginRegistry.Get(name, version)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "plugin not found")
 		return
@@ -56,7 +52,7 @@ func (h *Handler) InstallPlugin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := pluginRegistry.Install(manifest, nil); err != nil {
+	if err := h.pluginRegistry.Install(manifest, nil); err != nil {
 		slog.Error("plugin install failed", "error", err)
 		writeError(w, http.StatusConflict, "plugin installation failed")
 		return
@@ -73,7 +69,7 @@ func (h *Handler) RemovePlugin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "name and version are required")
 		return
 	}
-	if err := pluginRegistry.Remove(name, version); err != nil {
+	if err := h.pluginRegistry.Remove(name, version); err != nil {
 		writeError(w, http.StatusNotFound, "plugin not found")
 		return
 	}
@@ -85,7 +81,7 @@ func (h *Handler) SearchMarketplace(w http.ResponseWriter, r *http.Request) {
 	pluginType := r.URL.Query().Get("type")
 	keyword := r.URL.Query().Get("q")
 
-	results, err := marketplaceClient.Search(pluginType, keyword)
+	results, err := h.marketplaceClient.Search(pluginType, keyword)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, "marketplace unavailable")
 		return

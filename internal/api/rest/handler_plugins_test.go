@@ -19,8 +19,15 @@ func newChiContext(params map[string]string) context.Context {
 	return context.WithValue(context.Background(), chi.RouteCtxKey, rctx)
 }
 
+func newPluginHandler() *Handler {
+	return &Handler{
+		pluginRegistry:    plugin.NewRegistry(),
+		marketplaceClient: plugin.NewMarketplaceClient(""),
+	}
+}
+
 func TestListPlugins_Empty(t *testing.T) {
-	h := &Handler{}
+	h := newPluginHandler()
 	req := httptest.NewRequest(http.MethodGet, "/v1/plugins", nil)
 	rr := httptest.NewRecorder()
 	h.ListPlugins(rr, req)
@@ -34,7 +41,7 @@ func TestListPlugins_Empty(t *testing.T) {
 }
 
 func TestInstallPlugin_ValidManifest(t *testing.T) {
-	h := &Handler{}
+	h := newPluginHandler()
 	manifest := `
 name: test-adapter
 version: "1.0.0"
@@ -49,13 +56,10 @@ author: tester
 	if rr.Code != http.StatusCreated {
 		t.Fatalf("expected 201, got %d: %s", rr.Code, rr.Body.String())
 	}
-
-	// Clean up: remove from global registry
-	pluginRegistry.Remove("test-adapter", "1.0.0")
 }
 
 func TestInstallPlugin_InvalidManifest(t *testing.T) {
-	h := &Handler{}
+	h := newPluginHandler()
 	req := httptest.NewRequest(http.MethodPost, "/v1/plugins", strings.NewReader("not yaml: ["))
 	rr := httptest.NewRecorder()
 	h.InstallPlugin(rr, req)
@@ -66,7 +70,7 @@ func TestInstallPlugin_InvalidManifest(t *testing.T) {
 }
 
 func TestInstallPlugin_MissingRequiredFields(t *testing.T) {
-	h := &Handler{}
+	h := newPluginHandler()
 	manifest := `
 name: ""
 version: "1.0.0"
@@ -82,7 +86,7 @@ version: "1.0.0"
 }
 
 func TestGetPlugin_NotFound(t *testing.T) {
-	h := &Handler{}
+	h := newPluginHandler()
 	req := httptest.NewRequest(http.MethodGet, "/v1/plugins/nonexistent/1.0.0", nil)
 	rr := httptest.NewRecorder()
 
@@ -97,7 +101,7 @@ func TestGetPlugin_NotFound(t *testing.T) {
 }
 
 func TestPluginSDKInfo(t *testing.T) {
-	h := &Handler{}
+	h := newPluginHandler()
 	req := httptest.NewRequest(http.MethodGet, "/v1/plugins/sdk-info", nil)
 	rr := httptest.NewRecorder()
 	h.PluginSDKInfo(rr, req)
@@ -115,6 +119,7 @@ func TestPluginSDKInfo(t *testing.T) {
 }
 
 func TestListPlugins_Search(t *testing.T) {
+	h := newPluginHandler()
 	// Install a test plugin first
 	manifest := &plugin.Manifest{
 		Name:    "search-test-plugin",
@@ -122,10 +127,8 @@ func TestListPlugins_Search(t *testing.T) {
 		Type:    plugin.PluginTypeDetector,
 		Author:  "tester",
 	}
-	pluginRegistry.Install(manifest, nil)
-	defer pluginRegistry.Remove("search-test-plugin", "1.0.0")
+	h.pluginRegistry.Install(manifest, nil)
 
-	h := &Handler{}
 	req := httptest.NewRequest(http.MethodGet, "/v1/plugins?type=detector", nil)
 	rr := httptest.NewRecorder()
 	h.ListPlugins(rr, req)

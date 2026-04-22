@@ -21,6 +21,7 @@ import (
 	"github.com/workergraph/workergraph/internal/metrics"
 	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
 	"github.com/workergraph/workergraph/internal/playbook"
+	"github.com/workergraph/workergraph/internal/plugin"
 	"github.com/workergraph/workergraph/internal/slo"
 	"github.com/workergraph/workergraph/internal/store"
 	"github.com/workergraph/workergraph/internal/store/replay"
@@ -59,6 +60,8 @@ type Handler struct {
 	federationHub    *federation.Hub
 	queryParser      *chatops.Parser
 	cascadeEngine    *detect.CorrelationEngine
+	pluginRegistry   *plugin.Registry
+	marketplaceClient *plugin.MarketplaceClient
 }
 
 type remediationActionRequest struct {
@@ -109,7 +112,7 @@ func NewHandler(
 	fedHub := federation.NewHub()
 	qParser := chatops.NewParser(queues, incidents, workers)
 	cascadeEng := detect.NewCorrelationEngine(queues, incidents, workers)
-	return &Handler{queues: queues, jobs: jobs, attempts: attempts, workers: workers, pools: pools, incidents: incidents, policies: policies, remediations: remediations, deployments: deployments, owners: owners, audit: audit, graph: graphStore, adapters: adapters, bus: bus, metrics: metricsStore, correlator: correlator, workspaces: tenant.NewWorkspaceStore(), playbookEngine: playbook.NewEngine(nil), clusterEngine: ce, changeCorrelator: cc, sloStore: sloStore, sloComputer: sc, eventLog: eventLog, replayEngine: re, costEngine: costEng, adapterMetrics: adapterMet, federationHub: fedHub, queryParser: qParser, cascadeEngine: cascadeEng}
+	return &Handler{queues: queues, jobs: jobs, attempts: attempts, workers: workers, pools: pools, incidents: incidents, policies: policies, remediations: remediations, deployments: deployments, owners: owners, audit: audit, graph: graphStore, adapters: adapters, bus: bus, metrics: metricsStore, correlator: correlator, workspaces: tenant.NewWorkspaceStore(), playbookEngine: playbook.NewEngine(nil), clusterEngine: ce, changeCorrelator: cc, sloStore: sloStore, sloComputer: sc, eventLog: eventLog, replayEngine: re, costEngine: costEng, adapterMetrics: adapterMet, federationHub: fedHub, queryParser: qParser, cascadeEngine: cascadeEng, pluginRegistry: plugin.NewRegistry(), marketplaceClient: plugin.NewMarketplaceClient("")}
 }
 
 // CreateWorkspace handles POST /v1/workspaces.
