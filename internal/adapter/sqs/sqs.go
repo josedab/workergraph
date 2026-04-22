@@ -157,13 +157,28 @@ func (a *SQSAdapter) getQueueAttributes(ctx context.Context, queueURL string) (*
 func parseXMLAttributes(body string) *sqsQueueAttributes {
 	attrs := &sqsQueueAttributes{}
 	if v := extractXMLValue(body, "ApproximateNumberOfMessages"); v != "" {
-		attrs.ApproximateNumberOfMessages, _ = strconv.Atoi(v)
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			slog.Warn("sqs: failed to parse ApproximateNumberOfMessages", "value", v, "error", err)
+		} else {
+			attrs.ApproximateNumberOfMessages = n
+		}
 	}
 	if v := extractXMLValue(body, "ApproximateNumberOfMessagesNotVisible"); v != "" {
-		attrs.ApproximateNumberOfMessagesNotVisible, _ = strconv.Atoi(v)
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			slog.Warn("sqs: failed to parse ApproximateNumberOfMessagesNotVisible", "value", v, "error", err)
+		} else {
+			attrs.ApproximateNumberOfMessagesNotVisible = n
+		}
 	}
 	if v := extractXMLValue(body, "ApproximateNumberOfMessagesDelayed"); v != "" {
-		attrs.ApproximateNumberOfMessagesDelayed, _ = strconv.Atoi(v)
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			slog.Warn("sqs: failed to parse ApproximateNumberOfMessagesDelayed", "value", v, "error", err)
+		} else {
+			attrs.ApproximateNumberOfMessagesDelayed = n
+		}
 	}
 	return attrs
 }
