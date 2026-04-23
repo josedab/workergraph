@@ -180,3 +180,26 @@ Environment variables override YAML values. After loading `workergraph.yaml`, th
 | `WG_ADAPTERS_BULLMQ_QUEUE_PREFIX` | string | `bull` | BullMQ queue key prefix |
 | `WG_ADAPTERS_BULLMQ_POLL_INTERVAL` | string | `25s` | poll interval (Go duration) |
 | `WG_ADAPTERS_BULLMQ_WORKSPACE_ID` | string | `demo-bullmq` | workspace scope for emitted entities |
+| `WG_OTEL_ENABLED` | bool | `false` | enable OpenTelemetry tracing (`true`/`false`) |
+| `WG_OTEL_ENDPOINT` | string | `""` | OpenTelemetry collector endpoint (e.g., `localhost:4317`) |
+| `WG_OTEL_SERVICE_NAME` | string | `""` | service name reported to the OpenTelemetry collector |
+
+:::info Config-only fields
+
+The following fields are available in the YAML configuration but do not currently have environment variable overrides. Set them in `workergraph.yaml` directly.
+
+| YAML path | Type | Default | Description |
+| --- | --- | --- | --- |
+| `server.mcp_addr` | string | `:8080` | reserved MCP listen address |
+| `opentelemetry.sample_rate` | float | `0` | trace sampling rate (`0.0` to `1.0`) |
+| `adapters.sidekiq.redis_password` | string | `""` | Redis authentication password for Sidekiq |
+| `adapters.sidekiq.redis_db` | int | `0` | Redis database number for Sidekiq |
+| `adapters.sidekiq.redis_tls` | bool | `false` | enable TLS for Sidekiq Redis connection |
+| `adapters.sidekiq.demo_mode` | bool | `false` | generate synthetic data for demos |
+| `adapters.bullmq.redis_password` | string | `""` | Redis authentication password for BullMQ |
+| `adapters.bullmq.redis_db` | int | `0` | Redis database number for BullMQ |
+| `adapters.bullmq.redis_tls` | bool | `false` | enable TLS for BullMQ Redis connection |
+| `adapters.bullmq.demo_mode` | bool | `false` | generate synthetic data for demos |
+| `adapters.bullmq.queue_names` | string[] | `[]` | explicit BullMQ queue names to monitor |
+
+:::
