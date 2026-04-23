@@ -77,7 +77,7 @@ func TestStream_DeliversEnvelopes(t *testing.T) {
 	defer cancel()
 
 	sink := make(chan domain.Envelope, 100)
-	if err := a.Stream(ctx, sink); err != nil {
+	if _, err := a.Stream(ctx, sink); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 

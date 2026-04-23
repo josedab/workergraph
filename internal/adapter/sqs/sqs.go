@@ -281,8 +281,10 @@ func (a *SQSAdapter) demoPoll(_ context.Context, _ time.Time) ([]domain.Envelope
 	return envelopes, nil
 }
 
-func (a *SQSAdapter) Stream(ctx context.Context, sink chan<- domain.Envelope) error {
+func (a *SQSAdapter) Stream(ctx context.Context, sink chan<- domain.Envelope) (<-chan struct{}, error) {
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		ticker := time.NewTicker(a.cfg.PollInterval)
 		defer ticker.Stop()
 		var since time.Time
@@ -305,7 +307,7 @@ func (a *SQSAdapter) Stream(ctx context.Context, sink chan<- domain.Envelope) er
 			}
 		}
 	}()
-	return nil
+	return done, nil
 }
 
 func (a *SQSAdapter) Health(_ context.Context) (adapter.HealthStatus, error) {

@@ -173,8 +173,10 @@ func (a *OTelAdapter) Poll(_ context.Context, _ time.Time) ([]domain.Envelope, e
 	return envelopes, nil
 }
 
-func (a *OTelAdapter) Stream(ctx context.Context, sink chan<- domain.Envelope) error {
+func (a *OTelAdapter) Stream(ctx context.Context, sink chan<- domain.Envelope) (<-chan struct{}, error) {
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		ticker := time.NewTicker(5 * time.Second)
 		defer ticker.Stop()
 		for {
@@ -193,7 +195,7 @@ func (a *OTelAdapter) Stream(ctx context.Context, sink chan<- domain.Envelope) e
 			}
 		}
 	}()
-	return nil
+	return done, nil
 }
 
 func (a *OTelAdapter) Health(_ context.Context) (adapter.HealthStatus, error) {

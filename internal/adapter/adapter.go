@@ -23,7 +23,8 @@ type Adapter interface {
 	// Poll fetches envelopes produced since the given time.
 	Poll(ctx context.Context, since time.Time) ([]domain.Envelope, error)
 	// Stream continuously pushes envelopes into the provided sink channel.
-	Stream(ctx context.Context, sink chan<- domain.Envelope) error
+	// It returns a done channel that is closed when the streaming goroutine exits.
+	Stream(ctx context.Context, sink chan<- domain.Envelope) (<-chan struct{}, error)
 	// Health reports the current health status of the adapter's upstream connection.
 	Health(ctx context.Context) (HealthStatus, error)
 }

@@ -23,7 +23,11 @@ func (s *stubAdapter) Kind() string { return s.kind }
 func (s *stubAdapter) Poll(_ context.Context, _ time.Time) ([]domain.Envelope, error) {
 	return nil, nil
 }
-func (s *stubAdapter) Stream(_ context.Context, _ chan<- domain.Envelope) error { return nil }
+func (s *stubAdapter) Stream(_ context.Context, _ chan<- domain.Envelope) (<-chan struct{}, error) {
+	done := make(chan struct{})
+	close(done)
+	return done, nil
+}
 func (s *stubAdapter) Health(_ context.Context) (HealthStatus, error) {
 	if s.err != nil {
 		return HealthStatus{}, s.err

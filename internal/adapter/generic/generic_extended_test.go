@@ -187,7 +187,7 @@ func TestStream_ContextCancellation(t *testing.T) {
 	sink := make(chan domain.Envelope, 100)
 
 	a.Ingest(domain.Envelope{EntityType: "queue", EntityID: "q1"})
-	a.Stream(ctx, sink)
+	_, _ = a.Stream(ctx, sink)
 
 	select {
 	case e := <-sink:
@@ -208,7 +208,7 @@ func TestStream_EnvelopeDelivery(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	sink := make(chan domain.Envelope, 100)
-	a.Stream(ctx, sink)
+	_, _ = a.Stream(ctx, sink)
 
 	// Ingest after stream starts
 	a.Ingest(domain.Envelope{EntityType: "queue", EntityID: "q2"})

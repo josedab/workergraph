@@ -204,7 +204,7 @@ func TestStream(t *testing.T) {
 	defer cancel()
 
 	sink := make(chan domain.Envelope, 100)
-	if err := a.Stream(ctx, sink); err != nil {
+	if _, err := a.Stream(ctx, sink); err != nil {
 		t.Fatalf("stream: %v", err)
 	}
 
@@ -386,7 +386,7 @@ func TestStream_ContextCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	sink := make(chan domain.Envelope, 100)
 
-	if err := a.Stream(ctx, sink); err != nil {
+	if _, err := a.Stream(ctx, sink); err != nil {
 		t.Fatalf("stream: %v", err)
 	}
 

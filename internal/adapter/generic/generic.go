@@ -112,8 +112,10 @@ func (a *GenericAdapter) Poll(ctx context.Context, since time.Time) ([]domain.En
 	return events, nil
 }
 
-func (a *GenericAdapter) Stream(ctx context.Context, sink chan<- domain.Envelope) error {
+func (a *GenericAdapter) Stream(ctx context.Context, sink chan<- domain.Envelope) (<-chan struct{}, error) {
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		flush := func() bool {
 			events, err := a.Poll(ctx, time.Time{})
 			if err != nil {
@@ -154,7 +156,7 @@ func (a *GenericAdapter) Stream(ctx context.Context, sink chan<- domain.Envelope
 		}
 	}()
 
-	return nil
+	return done, nil
 }
 
 func (a *GenericAdapter) Health(ctx context.Context) (adapter.HealthStatus, error) {

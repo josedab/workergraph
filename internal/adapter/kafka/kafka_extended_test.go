@@ -66,7 +66,7 @@ func TestStream_ContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	sink := make(chan domain.Envelope, 100)
 
-	a.Stream(ctx, sink)
+	_, _ = a.Stream(ctx, sink)
 	select {
 	case <-sink:
 	case <-time.After(2 * time.Second):

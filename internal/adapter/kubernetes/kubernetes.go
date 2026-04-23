@@ -213,8 +213,10 @@ func (a *KubernetesAdapter) Poll(ctx context.Context, since time.Time) ([]domain
 	return envelopes, nil
 }
 
-func (a *KubernetesAdapter) Stream(ctx context.Context, sink chan<- domain.Envelope) error {
+func (a *KubernetesAdapter) Stream(ctx context.Context, sink chan<- domain.Envelope) (<-chan struct{}, error) {
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		ticker := time.NewTicker(a.cfg.PollInterval)
 		defer ticker.Stop()
 		var since time.Time
@@ -237,7 +239,7 @@ func (a *KubernetesAdapter) Stream(ctx context.Context, sink chan<- domain.Envel
 			}
 		}
 	}()
-	return nil
+	return done, nil
 }
 
 func (a *KubernetesAdapter) Health(ctx context.Context) (adapter.HealthStatus, error) {

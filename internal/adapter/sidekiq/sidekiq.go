@@ -321,8 +321,10 @@ func (a *SidekiqAdapter) demoPoll(_ context.Context, _ time.Time) ([]domain.Enve
 	}, nil
 }
 
-func (a *SidekiqAdapter) Stream(ctx context.Context, sink chan<- domain.Envelope) error {
+func (a *SidekiqAdapter) Stream(ctx context.Context, sink chan<- domain.Envelope) (<-chan struct{}, error) {
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		ticker := time.NewTicker(a.cfg.PollInterval)
 		defer ticker.Stop()
 		var since time.Time
@@ -345,7 +347,7 @@ func (a *SidekiqAdapter) Stream(ctx context.Context, sink chan<- domain.Envelope
 			}
 		}
 	}()
-	return nil
+	return done, nil
 }
 
 func (a *SidekiqAdapter) Health(ctx context.Context) (adapter.HealthStatus, error) {
