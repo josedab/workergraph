@@ -18,6 +18,7 @@ type Playbook struct {
 	Name        string      `yaml:"name" json:"name"`
 	Description string      `yaml:"description" json:"description"`
 	Version     string      `yaml:"version" json:"version"`
+	WorkspaceID string      `yaml:"-" json:"workspace_id,omitempty"`
 	Trigger     Trigger     `yaml:"trigger" json:"trigger"`
 	Conditions  []Condition `yaml:"conditions" json:"conditions"`
 	Actions     []Action    `yaml:"actions" json:"actions"`
@@ -56,6 +57,7 @@ type Escalation struct {
 // Execution tracks the runtime state of a playbook execution.
 type Execution struct {
 	ID           string         `json:"id"`
+	WorkspaceID  string         `json:"workspace_id,omitempty"`
 	PlaybookName string         `json:"playbook_name"`
 	IncidentID   string         `json:"incident_id"`
 	Status       string         `json:"status"` // running, completed, failed, waiting_approval, rolled_back
@@ -247,6 +249,7 @@ func (e *Engine) execute(ctx context.Context, pb *Playbook, incident domain.Inci
 	execID := fmt.Sprintf("exec_%s_%d", pb.Name, e.seqCounter)
 	exec := &Execution{
 		ID:           execID,
+		WorkspaceID:  pb.WorkspaceID,
 		PlaybookName: pb.Name,
 		IncidentID:   incident.ID,
 		Status:       "running",

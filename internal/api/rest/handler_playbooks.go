@@ -46,6 +46,7 @@ func (h *Handler) RegisterPlaybook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid playbook syntax")
 		return
 	}
+	pb.WorkspaceID = callerWorkspaceID(r.Context())
 	if err := h.playbookEngine.Register(pb); err != nil {
 		slog.Error("playbook registration failed", "error", err)
 		writeError(w, http.StatusBadRequest, "playbook registration failed")
@@ -60,7 +61,18 @@ func (h *Handler) ListPlaybooks(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"data": []interface{}{}})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": h.playbookEngine.List()})
+	all := h.playbookEngine.List()
+	wsID := callerWorkspaceID(r.Context())
+	if wsID != "" {
+		filtered := make([]*playbook.Playbook, 0, len(all))
+		for _, pb := range all {
+			if pb.WorkspaceID == wsID {
+				filtered = append(filtered, pb)
+			}
+		}
+		all = filtered
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": all})
 }
 
 // ListPlaybookExecutions handles GET /v1/playbooks/executions.
@@ -69,7 +81,18 @@ func (h *Handler) ListPlaybookExecutions(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusOK, map[string]any{"data": []interface{}{}})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": h.playbookEngine.ListExecutions()})
+	all := h.playbookEngine.ListExecutions()
+	wsID := callerWorkspaceID(r.Context())
+	if wsID != "" {
+		filtered := make([]*playbook.Execution, 0, len(all))
+		for _, exec := range all {
+			if exec.WorkspaceID == wsID {
+				filtered = append(filtered, exec)
+			}
+		}
+		all = filtered
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": all})
 }
 
 // GetPlaybookExecution handles GET /v1/playbooks/executions/{exec_id}.
@@ -88,6 +111,10 @@ func (h *Handler) GetPlaybookExecution(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "execution not found")
 		return
 	}
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" && exec.WorkspaceID != wsID {
+		writeError(w, http.StatusNotFound, "execution not found")
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": exec})
 }
 
@@ -101,6 +128,14 @@ func (h *Handler) ApprovePlaybookExecution(w http.ResponseWriter, r *http.Reques
 	if h.playbookEngine == nil {
 		writeError(w, http.StatusServiceUnavailable, "playbook engine not available")
 		return
+	}
+
+	// Verify workspace isolation before mutation
+	if existing, err := h.playbookEngine.GetExecution(execID); err == nil {
+		if wsID := callerWorkspaceID(r.Context()); wsID != "" && existing.WorkspaceID != wsID {
+			writeError(w, http.StatusNotFound, "execution not found")
+			return
+		}
 	}
 
 	var req struct {
@@ -137,6 +172,14 @@ func (h *Handler) RejectPlaybookExecution(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	// Verify workspace isolation before mutation
+	if existing, err := h.playbookEngine.GetExecution(execID); err == nil {
+		if wsID := callerWorkspaceID(r.Context()); wsID != "" && existing.WorkspaceID != wsID {
+			writeError(w, http.StatusNotFound, "execution not found")
+			return
+		}
+	}
+
 	var req struct {
 		Rejector string `json:"rejector"`
 		Reason   string `json:"reason"`
@@ -168,6 +211,14 @@ func (h *Handler) RollbackPlaybookExecution(w http.ResponseWriter, r *http.Reque
 	if h.playbookEngine == nil {
 		writeError(w, http.StatusServiceUnavailable, "playbook engine not available")
 		return
+	}
+
+	// Verify workspace isolation before mutation
+	if existing, err := h.playbookEngine.GetExecution(execID); err == nil {
+		if wsID := callerWorkspaceID(r.Context()); wsID != "" && existing.WorkspaceID != wsID {
+			writeError(w, http.StatusNotFound, "execution not found")
+			return
+		}
 	}
 
 	var req struct {
