@@ -2,7 +2,6 @@ package middleware
 
 import (
 	"context"
-	"log/slog"
 	"net/http"
 	"strings"
 
@@ -53,8 +52,8 @@ func RBACAuth(keyStore *auth.KeyStore, exemptPaths ...string) func(http.Handler)
 			}
 
 			if apiKey.WorkspaceID == "" && apiKey.Role != domain.RoleAdmin {
-				slog.Warn("API key with empty WorkspaceID used; request has cross-tenant access",
-					"key_id", apiKey.ID, "role", apiKey.Role, "path", r.URL.Path)
+				http.Error(w, `{"code":403,"message":"API key must be scoped to a workspace"}`, http.StatusForbidden)
+				return
 			}
 
 			ctx := context.WithValue(r.Context(), roleContextKey, apiKey.Role)
