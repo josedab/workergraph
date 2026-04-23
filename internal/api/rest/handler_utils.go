@@ -130,16 +130,14 @@ func (h *Handler) findOwner(ctx context.Context, ownerID string) (domain.Owner, 
 }
 
 func (h *Handler) findRemediationPlan(ctx context.Context, planID string) (domain.RemediationPlan, bool, error) {
-	plans, err := h.remediations.ListRemediationPlans(ctx)
+	plan, err := h.remediations.GetRemediationPlan(ctx, planID)
 	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return domain.RemediationPlan{}, false, nil
+		}
 		return domain.RemediationPlan{}, false, err
 	}
-	for _, plan := range plans {
-		if plan.ID == planID {
-			return plan, true, nil
-		}
-	}
-	return domain.RemediationPlan{}, false, nil
+	return plan, true, nil
 }
 
 func (h *Handler) findRemediationPlans(ctx context.Context, incidentID string) ([]domain.RemediationPlan, error) {
@@ -157,24 +155,7 @@ func (h *Handler) findRemediationPlans(ctx context.Context, incidentID string) (
 }
 
 func (h *Handler) findAuditEntries(ctx context.Context, targetType, targetID string, limit int) ([]domain.AuditEntry, error) {
-	entries, err := h.audit.ListAuditEntries(ctx)
-	if err != nil {
-		return nil, err
-	}
-	items := make([]domain.AuditEntry, 0)
-	for _, entry := range entries {
-		if targetType != "" && entry.TargetType != targetType {
-			continue
-		}
-		if targetID != "" && entry.TargetID != targetID {
-			continue
-		}
-		items = append(items, entry)
-	}
-	if limit > 0 && len(items) > limit {
-		items = items[:limit]
-	}
-	return items, nil
+	return h.audit.ListAuditEntriesFiltered(ctx, targetType, targetID, limit)
 }
 
 func newID(prefix string) string {

@@ -49,6 +49,36 @@ func (s *Store) ListAuditEntries(ctx context.Context) ([]domain.AuditEntry, erro
 	return entries, nil
 }
 
+func (s *Store) ListAuditEntriesFiltered(ctx context.Context, targetType, targetID string, limit int) ([]domain.AuditEntry, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	s.muAudit.RLock()
+	defer s.muAudit.RUnlock()
+
+	items := make([]domain.AuditEntry, 0)
+	for _, e := range s.audit {
+		if targetType != "" && e.TargetType != targetType {
+			continue
+		}
+		if targetID != "" && e.TargetID != targetID {
+			continue
+		}
+		items = append(items, cloneAuditEntry(e))
+	}
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].CreatedAt.Equal(items[j].CreatedAt) {
+			return items[i].ID < items[j].ID
+		}
+		return items[i].CreatedAt.After(items[j].CreatedAt)
+	})
+	if limit > 0 && len(items) > limit {
+		items = items[:limit]
+	}
+	return items, nil
+}
+
 func cloneAuditEntry(entry domain.AuditEntry) domain.AuditEntry {
 	if entry.Detail != nil {
 		detail := make(map[string]interface{}, len(entry.Detail))

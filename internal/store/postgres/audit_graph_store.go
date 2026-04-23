@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/workergraph/workergraph/internal/domain"
@@ -28,6 +29,43 @@ func (s *Store) AppendAuditEntry(ctx context.Context, entry domain.AuditEntry) e
 
 func (s *Store) ListAuditEntries(ctx context.Context) ([]domain.AuditEntry, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, workspace_id, action, actor, target_type, target_id, detail, created_at FROM audit_entries ORDER BY created_at DESC, id`)
+	if err != nil {
+		return nil, wrapErr(err)
+	}
+	defer rows.Close()
+	var items []domain.AuditEntry
+	for rows.Next() {
+		var e domain.AuditEntry
+		var detail []byte
+		if err := rows.Scan(&e.ID, &e.WorkspaceID, &e.Action, &e.Actor, &e.TargetType, &e.TargetID, &detail, &e.CreatedAt); err != nil {
+			return nil, wrapErr(err)
+		}
+		json.Unmarshal(detail, &e.Detail)
+		items = append(items, e)
+	}
+	return items, rows.Err()
+}
+
+func (s *Store) ListAuditEntriesFiltered(ctx context.Context, targetType, targetID string, limit int) ([]domain.AuditEntry, error) {
+	query := `SELECT id, workspace_id, action, actor, target_type, target_id, detail, created_at FROM audit_entries WHERE 1=1`
+	args := []any{}
+	argIdx := 1
+	if targetType != "" {
+		query += fmt.Sprintf(` AND target_type = $%d`, argIdx)
+		args = append(args, targetType)
+		argIdx++
+	}
+	if targetID != "" {
+		query += fmt.Sprintf(` AND target_id = $%d`, argIdx)
+		args = append(args, targetID)
+		argIdx++
+	}
+	query += ` ORDER BY created_at DESC, id`
+	if limit > 0 {
+		query += fmt.Sprintf(` LIMIT $%d`, argIdx)
+		args = append(args, limit)
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, wrapErr(err)
 	}

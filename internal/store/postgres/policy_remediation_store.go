@@ -98,6 +98,23 @@ func (s *Store) ListRemediationPlans(ctx context.Context) ([]domain.RemediationP
 	return items, rows.Err()
 }
 
+func (s *Store) GetRemediationPlan(ctx context.Context, id string) (domain.RemediationPlan, error) {
+	var p domain.RemediationPlan
+	var riskLevel string
+	var approvals, steps, rollback, evidence []byte
+	err := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, incident_id, risk_level, status, summary, required_approvals, steps, rollback, evidence, created_by, created_at FROM remediation_plans WHERE id = $1`, id).
+		Scan(&p.ID, &p.WorkspaceID, &p.IncidentID, &riskLevel, &p.Status, &p.Summary, &approvals, &steps, &rollback, &evidence, &p.CreatedBy, &p.CreatedAt)
+	if err != nil {
+		return domain.RemediationPlan{}, wrapErr(err)
+	}
+	p.RiskLevel = domain.RiskLevel(riskLevel)
+	json.Unmarshal(approvals, &p.RequiredApprovals)
+	json.Unmarshal(steps, &p.Steps)
+	json.Unmarshal(rollback, &p.Rollback)
+	json.Unmarshal(evidence, &p.Evidence)
+	return p, nil
+}
+
 func (s *Store) UpsertDeployment(ctx context.Context, deployment domain.Deployment) error {
 	if deployment.ID == "" {
 		return storepkg.ErrEmptyID

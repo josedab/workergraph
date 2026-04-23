@@ -66,6 +66,7 @@ type PolicyStore interface {
 // RemediationStore provides persistence operations for RemediationPlan entities.
 type RemediationStore interface {
 	UpsertRemediationPlan(context.Context, domain.RemediationPlan) error
+	GetRemediationPlan(context.Context, string) (domain.RemediationPlan, error)
 	ListRemediationPlans(context.Context) ([]domain.RemediationPlan, error)
 }
 
@@ -86,6 +87,7 @@ type OwnerStore interface {
 type AuditStore interface {
 	AppendAuditEntry(context.Context, domain.AuditEntry) error
 	ListAuditEntries(context.Context) ([]domain.AuditEntry, error)
+	ListAuditEntriesFiltered(ctx context.Context, targetType, targetID string, limit int) ([]domain.AuditEntry, error)
 }
 
 // MaintenanceWindowStore provides persistence for MaintenanceWindow entities.

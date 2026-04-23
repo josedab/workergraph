@@ -23,6 +23,21 @@ func (s *Store) UpsertRemediationPlan(ctx context.Context, plan domain.Remediati
 	return nil
 }
 
+func (s *Store) GetRemediationPlan(ctx context.Context, id string) (domain.RemediationPlan, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.RemediationPlan{}, err
+	}
+
+	s.muRemediations.RLock()
+	defer s.muRemediations.RUnlock()
+
+	plan, ok := s.remediations[id]
+	if !ok {
+		return domain.RemediationPlan{}, storepkg.ErrNotFound
+	}
+	return cloneRemediationPlan(plan), nil
+}
+
 func (s *Store) ListRemediationPlans(ctx context.Context) ([]domain.RemediationPlan, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
