@@ -3,9 +3,16 @@ server:
   cors_origins:
     - "http://localhost:3000"
     - "http://localhost:8080"
+  # dev_mode: false
+  # api_key: "your-secret-key"
+  # rate_limit: 120
+  # auth:
+  #   enabled: false
 
 database:
   driver: memory
+  # driver: postgres
+  # dsn: "postgres://user:pass@localhost:5432/workergraph?sslmode=disable"
 
 adapters:
   sidekiq:
@@ -14,6 +21,10 @@ adapters:
     namespace: "default"
     poll_interval: "10s"
     workspace_id: "demo"
+    # redis_password: ""
+    # redis_db: 0
+    # redis_tls: false
+    # demo_mode: false
   celery:
     enabled: true
     broker_url: "redis://localhost:6379/0"
@@ -26,6 +37,74 @@ adapters:
     queue_prefix: "bull"
     poll_interval: "10s"
     workspace_id: "demo"
+    # redis_password: ""
+    # redis_db: 0
+    # redis_tls: false
+    # queue_names: []
+    # demo_mode: false
+  # kubernetes:
+  #   enabled: false
+  #   api_server: "https://kubernetes.default.svc"
+  #   bearer_token: ""
+  #   namespace: "default"
+  #   poll_interval: "30s"
+  #   workspace_id: "k8s"
+  #   insecure: false
+  # temporal:
+  #   enabled: false
+  #   host_port: "localhost:7233"
+  #   namespace: "default"
+  #   poll_interval: "15s"
+  #   workspace_id: "temporal"
+  #   api_url: ""
+  #   demo_mode: false
+  # sqs:
+  #   enabled: false
+  #   region: "us-east-1"
+  #   queue_urls: []
+  #   poll_interval: "15s"
+  #   workspace_id: "sqs"
+  #   endpoint: ""
+  #   demo_mode: false
+  # kafka:
+  #   enabled: false
+  #   brokers:
+  #     - "localhost:9092"
+  #   group_id: "workergraph"
+  #   topics:
+  #     - "jobs"
+  #   poll_interval: "10s"
+  #   workspace_id: "kafka"
+  #   admin_url: ""
+  #   demo_mode: false
+
+# notifications:
+#   slack:
+#     enabled: false
+#     webhook_url: "https://hooks.slack.com/services/T00/B00/xxx"
+#     channel: "#ops-alerts"
+#     bot_token: ""
+#   pagerduty:
+#     enabled: false
+#     routing_key: "your-pagerduty-routing-key"
+#   webhook:
+#     enabled: false
+#     url: "https://example.com/webhook"
+#     headers:
+#       Authorization: "Bearer token"
+#   routing:
+#     - severity: sev1
+#       channels: [pagerduty, slack]
+#     - severity: sev2
+#       channels: [slack]
+#     - severity: sev3
+#       channels: [slack]
+
+# opentelemetry:
+#   enabled: false
+#   endpoint: "localhost:4317"
+#   service_name: "workergraph"
+#   sample_rate: 1.0
 
 log:
   level: info
