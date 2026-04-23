@@ -15,6 +15,7 @@ import (
 // ClusterInfo represents a registered cluster in the federation.
 type ClusterInfo struct {
 	ID            string    `json:"id"`
+	WorkspaceID   string    `json:"workspace_id,omitempty"`
 	Name          string    `json:"name"`
 	Endpoint      string    `json:"endpoint"`
 	Region        string    `json:"region"`
