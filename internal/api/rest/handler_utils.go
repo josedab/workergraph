@@ -43,7 +43,7 @@ func writeJSON(w http.ResponseWriter, status int, data any) {
 }
 
 func writeError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, domain.ErrorResponse{Code: status, Message: message, Details: http.StatusText(status)})
+	writeJSON(w, status, domain.ErrorResponse{Code: status, Message: message})
 }
 
 func readJSON(r *http.Request, v any) error {
