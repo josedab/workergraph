@@ -863,6 +863,232 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
 
+  /v1/plugins:
+    get:
+      operationId: listPlugins
+      summary: List installed plugins
+      description: Returns all installed plugins with optional filtering by type and keyword search.
+      tags: [Plugins]
+      parameters:
+        - name: type
+          in: query
+          description: Filter by plugin type
+          schema:
+            $ref: "#/components/schemas/PluginType"
+        - name: q
+          in: query
+          description: Keyword search across plugin names and descriptions
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of plugins
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PluginManifest"
+    post:
+      operationId: installPlugin
+      summary: Install a plugin
+      description: Install a plugin from its manifest. Request body limit is 10 MB.
+      tags: [Plugins]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PluginManifest"
+      responses:
+        "201":
+          description: Plugin installed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/PluginManifest"
+                  status:
+                    type: string
+                    example: installed
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          description: Plugin installation conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /v1/plugins/{name}/{version}:
+    get:
+      operationId: getPlugin
+      summary: Get a plugin by name and version
+      tags: [Plugins]
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Plugin details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/PluginManifest"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: removePlugin
+      summary: Remove an installed plugin
+      tags: [Plugins]
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Plugin removed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: removed
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/plugins/sdk-info:
+    get:
+      operationId: pluginSDKInfo
+      summary: Get plugin SDK development info
+      description: Returns supported plugin types, manifest schema, available SDKs, interface contracts, and registry URL.
+      tags: [Plugins]
+      responses:
+        "200":
+          description: SDK information
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/PluginSDKInfo"
+
+  /v1/marketplace/plugins:
+    get:
+      operationId: searchMarketplace
+      summary: Search the community plugin registry
+      tags: [Plugins]
+      parameters:
+        - name: type
+          in: query
+          description: Filter by plugin type
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: Keyword search
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Marketplace search results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PluginManifest"
+        "503":
+          description: Marketplace unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /v1/playbooks:
+    post:
+      operationId: registerPlaybook
+      summary: Register a new playbook
+      description: Register a new playbook from a YAML definition. The playbook is parsed, validated, and stored in the engine.
+      tags: [Playbooks]
+      requestBody:
+        required: true
+        content:
+          application/yaml:
+            schema:
+              type: string
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlaybookDefinition"
+      responses:
+        "201":
+          description: Playbook registered
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/PlaybookDefinition"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "503":
+          description: Playbook engine not available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    get:
+      operationId: listPlaybooks
+      summary: List registered playbooks
+      description: Returns all registered playbooks, scoped to the caller's workspace.
+      tags: [Playbooks]
+      responses:
+        "200":
+          description: List of playbooks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PlaybookDefinition"
+
   /v1/playbooks/validate:
     post:
       operationId: validatePlaybook
@@ -896,6 +1122,229 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PlaybookExecution"
+
+  /v1/playbooks/executions/{exec_id}:
+    get:
+      operationId: getPlaybookExecution
+      summary: Get a playbook execution by ID
+      tags: [Playbooks]
+      parameters:
+        - name: exec_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Playbook execution details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/PlaybookExecution"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/playbooks/executions/{exec_id}/approve:
+    post:
+      operationId: approvePlaybookExecution
+      summary: Approve a waiting playbook execution
+      description: Resumes a playbook execution that is in waiting_approval status. The execution continues from the next step.
+      tags: [Playbooks]
+      parameters:
+        - name: exec_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                approver:
+                  type: string
+                  description: Identity of the approver (defaults to "system")
+      responses:
+        "200":
+          description: Execution approved and resumed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/PlaybookExecution"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/playbooks/executions/{exec_id}/reject:
+    post:
+      operationId: rejectPlaybookExecution
+      summary: Reject a waiting playbook execution
+      description: Rejects a playbook execution that is in waiting_approval status. The execution is stopped with a failure status.
+      tags: [Playbooks]
+      parameters:
+        - name: exec_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                rejector:
+                  type: string
+                  description: Identity of the rejector (defaults to "system")
+                reason:
+                  type: string
+                  description: Reason for rejection
+      responses:
+        "200":
+          description: Execution rejected
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/PlaybookExecution"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/playbooks/executions/{exec_id}/rollback:
+    post:
+      operationId: rollbackPlaybookExecution
+      summary: Rollback a playbook execution
+      description: Reverses completed steps of a playbook execution in reverse order. Supports rollback of completed and failed executions.
+      tags: [Playbooks]
+      parameters:
+        - name: exec_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                actor:
+                  type: string
+                  description: Identity of the actor requesting rollback (defaults to "system")
+      responses:
+        "200":
+          description: Execution rolled back
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/PlaybookExecution"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/incidents/{incident_id}/cascade:
+    get:
+      operationId: getCascadeAnalysis
+      summary: Analyze cascading failures for an incident
+      description: Returns root cause analysis and cascade chain for the specified incident.
+      tags: [Incidents]
+      parameters:
+        - name: incident_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Cascade analysis result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/RootCauseResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          description: Cascade analysis engine not available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /v1/correlations/cascades:
+    get:
+      operationId: listCascadeCorrelations
+      summary: List cascade correlations across all incidents
+      description: Analyzes all current incidents for cascading failure patterns.
+      tags: [Incidents]
+      responses:
+        "200":
+          description: List of cascade correlations
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CascadeCorrelation"
+
+  /v1/ws:
+    get:
+      operationId: websocketStream
+      summary: WebSocket event stream
+      description: Bidirectional WebSocket endpoint for real-time event streaming with dynamic filter updates and ping/pong keepalive.
+      tags: [Streaming]
+      parameters:
+        - name: entity_type
+          in: query
+          description: Filter by entity type
+          schema:
+            type: string
+        - name: queue_id
+          in: query
+          description: Filter events for a specific queue
+          schema:
+            type: string
+        - name: severity
+          in: query
+          description: Filter by incident severity
+          schema:
+            type: string
+      responses:
+        "101":
+          description: WebSocket upgrade successful
 
   /v1/api-keys:
     post:
@@ -1498,3 +1947,253 @@ components:
     Technology:
       type: string
       enum: [sidekiq, celery, bullmq, temporal, sqs, kafka, kubernetes_job, generic]
+
+    PluginType:
+      type: string
+      enum: [adapter, detector, notifier, playbook]
+
+    PluginManifest:
+      type: object
+      required: [name, version, type, author]
+      properties:
+        name:
+          type: string
+        version:
+          type: string
+          description: Semantic version
+        type:
+          $ref: "#/components/schemas/PluginType"
+        description:
+          type: string
+        author:
+          type: string
+        license:
+          type: string
+        repository:
+          type: string
+          description: Git repository URL
+        homepage:
+          type: string
+        min_version:
+          type: string
+          description: Minimum required WorkerGraph version
+        compatibility:
+          type: array
+          items:
+            type: string
+        checksum:
+          type: string
+          description: SHA256 hash of plugin binary
+        verified:
+          type: boolean
+        installed_at:
+          type: string
+          format: date-time
+
+    PluginSDKInfo:
+      type: object
+      properties:
+        plugin_types:
+          type: array
+          items:
+            type: string
+        manifest_schema:
+          type: object
+          description: Field names mapped to their type descriptions
+        sdks:
+          type: object
+          description: Available SDKs keyed by language (go, node, python, ruby)
+        interfaces:
+          type: object
+          description: Interface contracts per plugin type
+        registry_url:
+          type: string
+
+    PlaybookDefinition:
+      type: object
+      required: [name, trigger, actions]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        version:
+          type: string
+        workspace_id:
+          type: string
+        trigger:
+          $ref: "#/components/schemas/PlaybookTrigger"
+        conditions:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlaybookCondition"
+        actions:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlaybookAction"
+        escalation:
+          $ref: "#/components/schemas/PlaybookEscalation"
+
+    PlaybookTrigger:
+      type: object
+      properties:
+        incident_type:
+          type: string
+        min_severity:
+          type: string
+        queue_pattern:
+          type: string
+
+    PlaybookCondition:
+      type: object
+      properties:
+        field:
+          type: string
+        operator:
+          type: string
+        value:
+          type: string
+
+    PlaybookAction:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [pause_queue, resume_queue, scale_workers, restart_workers, notify_slack, notify_pagerduty, wait_for_approval, run_diagnostic, create_incident, resolve_incident]
+        target:
+          type: string
+        parameters:
+          type: object
+        wait_for:
+          type: string
+
+    PlaybookEscalation:
+      type: object
+      properties:
+        after:
+          type: string
+          description: Duration before escalation (e.g., "15m")
+        channels:
+          type: array
+          items:
+            type: string
+        message:
+          type: string
+
+    PlaybookExecution:
+      type: object
+      properties:
+        id:
+          type: string
+        workspace_id:
+          type: string
+        playbook_name:
+          type: string
+        incident_id:
+          type: string
+        status:
+          type: string
+          enum: [running, completed, failed, waiting_approval, rolled_back]
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlaybookStepResult"
+        started_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+        error:
+          type: string
+        approved_by:
+          type: string
+        approved_at:
+          type: string
+          format: date-time
+        rolled_back_at:
+          type: string
+          format: date-time
+        rolled_back_by:
+          type: string
+        audit_log:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlaybookAuditEntry"
+
+    PlaybookStepResult:
+      type: object
+      properties:
+        step_index:
+          type: integer
+        action:
+          type: string
+        status:
+          type: string
+          enum: [pending, running, completed, failed, waiting_approval, rolled_back]
+        message:
+          type: string
+        started_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: string
+          format: date-time
+        rollback_info:
+          type: string
+
+    PlaybookAuditEntry:
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        actor:
+          type: string
+        action:
+          type: string
+        details:
+          type: string
+
+    RootCauseResult:
+      type: object
+      properties:
+        root_incident_id:
+          type: string
+        root_queue_ids:
+          type: array
+          items:
+            type: string
+        cascades:
+          type: array
+          items:
+            $ref: "#/components/schemas/CascadeCorrelation"
+        confidence:
+          type: number
+          format: double
+        summary:
+          type: string
+
+    CascadeCorrelation:
+      type: object
+      properties:
+        upstream_incident_id:
+          type: string
+        downstream_incident_id:
+          type: string
+        upstream_queue_ids:
+          type: array
+          items:
+            type: string
+        downstream_queue_ids:
+          type: array
+          items:
+            type: string
+        score:
+          type: number
+          format: double
+        cascade_type:
+          type: string
+        explanation:
+          type: string
