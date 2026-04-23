@@ -320,6 +320,7 @@ func TestHTTPHandler(t *testing.T) {
 
 	t.Run("GET returns snapshot", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/mcp", nil)
+		req.Header.Set("X-API-Key", "test-key")
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, req)
 		if w.Code != http.StatusOK {
@@ -332,6 +333,7 @@ func TestHTTPHandler(t *testing.T) {
 
 	t.Run("POST returns snapshot", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+		req.Header.Set("X-API-Key", "test-key")
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, req)
 		if w.Code != http.StatusOK {
@@ -345,6 +347,15 @@ func TestHTTPHandler(t *testing.T) {
 		handler.ServeHTTP(w, req)
 		if w.Code != http.StatusMethodNotAllowed {
 			t.Errorf("status = %d, want 405", w.Code)
+		}
+	})
+
+	t.Run("unauthenticated returns 401", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/mcp", nil)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if w.Code != http.StatusUnauthorized {
+			t.Errorf("status = %d, want 401", w.Code)
 		}
 	})
 }

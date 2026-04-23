@@ -46,10 +46,28 @@ func (s *Server) SetRemediationEngine(engine RemediationEngine) {
 // maxRequestBodySize limits the size of incoming MCP HTTP request bodies.
 const maxRequestBodySize = 1 << 20 // 1 MB
 
+// hasAuth checks whether the request carries authentication credentials
+// (via X-API-Key header or Authorization: Bearer token).
+func (s *Server) hasAuth(r *http.Request) bool {
+	if r.Header.Get("X-API-Key") != "" {
+		return true
+	}
+	if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+		return true
+	}
+	return false
+}
+
 func (s *Server) HTTPHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodPost {
 			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		// Defense-in-depth: reject unauthenticated requests even if
+		// the outer middleware stack has auth disabled.
+		if !s.hasAuth(r) {
+			http.Error(w, `{"code":401,"message":"MCP endpoint requires authentication"}`, http.StatusUnauthorized)
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodySize)
