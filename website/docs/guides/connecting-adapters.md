@@ -5,7 +5,7 @@ sidebar_position: 1
 
 # Connecting Adapters
 
-WorkerGraph loads Sidekiq, Celery, and BullMQ adapters from `workergraph.yaml`.
+WorkerGraph loads Sidekiq, Celery, BullMQ, Kubernetes, Temporal, SQS, and Kafka adapters from `workergraph.yaml`.
 
 ## Base pattern
 
@@ -31,6 +31,33 @@ adapters:
     queue_prefix: bull
     poll_interval: 25s
     workspace_id: demo-bullmq
+
+  kubernetes:
+    enabled: true
+    namespace: default
+    poll_interval: 10s
+    workspace_id: demo-kubernetes
+
+  temporal:
+    enabled: true
+    host_port: localhost:7233
+    namespace: default
+    poll_interval: 10s
+    workspace_id: demo-temporal
+
+  sqs:
+    enabled: true
+    region: us-east-1
+    poll_interval: 10s
+    workspace_id: demo-sqs
+
+  kafka:
+    enabled: true
+    brokers:
+      - localhost:9092
+    group_id: workergraph
+    poll_interval: 10s
+    workspace_id: demo-kafka
 ```
 
 ## Sidekiq
@@ -91,6 +118,108 @@ Verify:
 
 ```bash
 curl http://localhost:8080/v1/adapters/health | jq '.data.bullmq'
+```
+
+## Kubernetes
+
+Use when monitoring Kubernetes Jobs and CronJobs.
+
+```yaml
+adapters:
+  kubernetes:
+    enabled: true
+    api_server: https://kubernetes.default.svc
+    bearer_token: ""
+    namespace: default
+    poll_interval: 10s
+    workspace_id: prod-kubernetes
+    insecure: false
+```
+
+When running inside the cluster, leave `api_server` and `bearer_token` empty to use in-cluster config. Set `insecure: true` only for local development.
+
+Verify:
+
+```bash
+curl http://localhost:8080/v1/adapters/health | jq '.data.kubernetes'
+```
+
+## Temporal
+
+Use when monitoring Temporal workflows.
+
+```yaml
+adapters:
+  temporal:
+    enabled: true
+    host_port: temporal.internal:7233
+    namespace: default
+    poll_interval: 10s
+    workspace_id: prod-temporal
+```
+
+Verify:
+
+```bash
+curl http://localhost:8080/v1/adapters/health | jq '.data.temporal'
+```
+
+## SQS
+
+Use when monitoring AWS SQS queues.
+
+```yaml
+adapters:
+  sqs:
+    enabled: true
+    region: us-east-1
+    queue_urls:
+      - https://sqs.us-east-1.amazonaws.com/123456789/my-queue
+    poll_interval: 10s
+    workspace_id: prod-sqs
+```
+
+AWS credentials are resolved via the standard SDK chain (environment variables, instance profile, etc.). For local development with LocalStack, set `endpoint`:
+
+```yaml
+adapters:
+  sqs:
+    enabled: true
+    region: us-east-1
+    endpoint: http://localhost:4566
+    poll_interval: 5s
+    workspace_id: dev-sqs
+    demo_mode: true
+```
+
+Verify:
+
+```bash
+curl http://localhost:8080/v1/adapters/health | jq '.data.sqs'
+```
+
+## Kafka
+
+Use when monitoring Kafka consumer groups.
+
+```yaml
+adapters:
+  kafka:
+    enabled: true
+    brokers:
+      - kafka.internal:9092
+    group_id: workergraph
+    topics:
+      - orders
+      - payments
+    poll_interval: 10s
+    workspace_id: prod-kafka
+```
+
+Verify:
+
+```bash
+curl http://localhost:8080/v1/adapters/health | jq '.data.kafka'
 ```
 
 ## Generic adapter
