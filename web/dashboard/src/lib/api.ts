@@ -345,3 +345,43 @@ export async function fetchGraphQuery(query: Record<string, unknown>) {
     body: JSON.stringify(query),
   });
 }
+
+export interface TraceSpan {
+  span_id: string;
+  queue_id: string;
+  job_id: string;
+  status: string;
+  started_at: string;
+  ended_at?: string;
+  duration_ms?: number;
+}
+
+export interface Transaction {
+  correlation_id: string;
+  spans: TraceSpan[];
+  status: string;
+  started_at: string;
+  ended_at?: string;
+  total_duration_ms?: number;
+}
+
+export async function fetchTraces(limit?: number): Promise<string[]> {
+  const params: QueryParams = {};
+  if (limit !== undefined) params.limit = limit;
+  const payload = await request<unknown>("/v1/traces", undefined, params);
+
+  if (Array.isArray(payload)) return payload as string[];
+  if (payload && typeof payload === "object" && "data" in payload) {
+    return ((payload as { data?: string[] }).data ?? []) as string[];
+  }
+  return [];
+}
+
+export async function fetchTrace(correlationId: string): Promise<Transaction> {
+  const payload = await request<unknown>(`/v1/traces/${correlationId}`);
+
+  if (payload && typeof payload === "object" && "data" in payload) {
+    return (payload as { data: Transaction }).data;
+  }
+  return payload as Transaction;
+}
