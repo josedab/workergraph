@@ -54,6 +54,9 @@ func NewParser(queues store.QueueStore, incidents store.IncidentStore, workers s
 		{keywords: []string{"risk", "score", "risky"}, intent: "high_risk_queues", handler: handleHighRiskQueues},
 		{keywords: []string{"sev1", "critical", "p1"}, intent: "critical_incidents", handler: handleCriticalIncidents},
 		{keywords: []string{"summary", "overview", "dashboard"}, intent: "system_summary", handler: handleSystemSummary},
+		{keywords: []string{"production", "prod", "environment"}, intent: "production_queues", handler: handleProductionQueues},
+		{keywords: []string{"dead letter", "dlq", "dead_letter"}, intent: "dead_letter_queues", handler: handleDeadLetterQueues},
+		{keywords: []string{"capacity", "throughput", "drain"}, intent: "capacity_status", handler: handleCapacityStatus},
 	}
 
 	return p
@@ -122,6 +125,10 @@ func (p *Parser) Suggestions(prefix string) []string {
 		"show high risk queues",
 		"critical incidents",
 		"system summary",
+		"show degraded queues in production with retry rate above 20%",
+		"dead letter queues",
+		"production queue status",
+		"capacity and throughput overview",
 	}
 
 	if prefix == "" {
@@ -306,4 +313,102 @@ func handleSystemSummary(ctx context.Context, p *Parser, _ string) (*QueryResult
 		Data:    summary,
 		Summary: fmt.Sprintf("System: %d queues, %d workers, %d active incidents", len(queues), len(workers), len(incidents)),
 	}, nil
+}
+
+func handleProductionQueues(ctx context.Context, p *Parser, query string) (*QueryResult, error) {
+	queues, err := p.queues.ListQueues(ctx, domain.QueueFilters{})
+	if err != nil {
+		return nil, fmt.Errorf("chatops: list queues: %w", err)
+	}
+	var prodQueues []domain.Queue
+	for _, q := range queues {
+		if strings.EqualFold(q.Environment, "production") || strings.EqualFold(q.Environment, "prod") {
+			// Apply compound filters from query
+			if strings.Contains(query, "degraded") && q.Status != domain.QueueStatusDegraded {
+				continue
+			}
+			if strings.Contains(query, "retry") {
+				threshold := extractThreshold(query)
+				if threshold > 0 && q.RetryRate < threshold/100.0 {
+					continue
+				}
+			}
+			prodQueues = append(prodQueues, q)
+		}
+	}
+	return &QueryResult{
+		Data:    prodQueues,
+		Summary: fmt.Sprintf("Found %d production queue(s) matching criteria", len(prodQueues)),
+	}, nil
+}
+
+func handleDeadLetterQueues(ctx context.Context, p *Parser, _ string) (*QueryResult, error) {
+	queues, err := p.queues.ListQueues(ctx, domain.QueueFilters{})
+	if err != nil {
+		return nil, fmt.Errorf("chatops: list queues: %w", err)
+	}
+	type dlqInfo struct {
+		QueueID  string `json:"queue_id"`
+		Name     string `json:"name"`
+		DLQCount int    `json:"dlq_count"`
+	}
+	var results []dlqInfo
+	for _, q := range queues {
+		if meta := q.SourceMetadata; meta != nil {
+			if count, ok := meta["dead_lettered_count"]; ok {
+				if c, ok := count.(int); ok && c > 0 {
+					results = append(results, dlqInfo{QueueID: q.ID, Name: q.Name, DLQCount: c})
+				}
+			}
+		}
+	}
+	return &QueryResult{
+		Data:    results,
+		Summary: fmt.Sprintf("%d queue(s) with dead-lettered messages", len(results)),
+	}, nil
+}
+
+func handleCapacityStatus(ctx context.Context, p *Parser, _ string) (*QueryResult, error) {
+	queues, err := p.queues.ListQueues(ctx, domain.QueueFilters{})
+	if err != nil {
+		return nil, fmt.Errorf("chatops: list queues: %w", err)
+	}
+	type capacityInfo struct {
+		QueueID      string  `json:"queue_id"`
+		Name         string  `json:"name"`
+		BacklogDepth int     `json:"backlog_depth"`
+		DrainETA     int     `json:"drain_eta_seconds"`
+		RetryRate    float64 `json:"retry_rate"`
+	}
+	var results []capacityInfo
+	for _, q := range queues {
+		results = append(results, capacityInfo{
+			QueueID:      q.ID,
+			Name:         q.Name,
+			BacklogDepth: q.BacklogDepth,
+			DrainETA:     q.DrainETASeconds,
+			RetryRate:    q.RetryRate,
+		})
+	}
+	return &QueryResult{
+		Data:    results,
+		Summary: fmt.Sprintf("Capacity status for %d queue(s)", len(results)),
+	}, nil
+}
+
+// extractThreshold parses a numeric threshold from query strings like "above 20%" or "> 30".
+func extractThreshold(query string) float64 {
+	for _, prefix := range []string{"above ", "over ", "greater than ", "> "} {
+		idx := strings.Index(query, prefix)
+		if idx < 0 {
+			continue
+		}
+		numStr := query[idx+len(prefix):]
+		numStr = strings.TrimSuffix(strings.TrimSpace(strings.SplitN(numStr, " ", 2)[0]), "%")
+		var val float64
+		if _, err := fmt.Sscanf(numStr, "%f", &val); err == nil {
+			return val
+		}
+	}
+	return 0
 }
