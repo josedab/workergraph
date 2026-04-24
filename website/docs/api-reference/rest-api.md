@@ -613,6 +613,71 @@ curl -X POST http://localhost:8080/v1/workspaces/ws-1/invitations \
 
 ## Playbooks
 
+### POST /v1/playbooks
+
+Register a new playbook from a YAML definition.
+
+```bash
+curl -X POST http://localhost:8080/v1/playbooks \
+  -H 'Content-Type: application/yaml' \
+  -d 'name: restart-workers
+trigger:
+  incident_type: stalled_queue
+  min_severity: sev2
+actions:
+  - type: restart_workers
+    target: pool-1'
+```
+
+Returns the registered playbook:
+
+```json
+{
+  "data": {
+    "name": "restart-workers",
+    "description": "",
+    "version": "",
+    "workspace_id": "ws-1",
+    "trigger": {
+      "incident_type": "stalled_queue",
+      "min_severity": "sev2"
+    },
+    "conditions": [],
+    "actions": [
+      {"type": "restart_workers", "target": "pool-1"}
+    ]
+  }
+}
+```
+
+### GET /v1/playbooks
+
+List all registered playbooks. Results are scoped to the caller's workspace.
+
+```bash
+curl http://localhost:8080/v1/playbooks
+```
+
+```json
+{
+  "data": [
+    {
+      "name": "restart-workers",
+      "description": "Restart stalled workers",
+      "version": "1.0",
+      "trigger": {
+        "incident_type": "stalled_queue",
+        "min_severity": "sev2"
+      },
+      "conditions": [],
+      "actions": [
+        {"type": "restart_workers", "target": "pool-1"}
+      ]
+    }
+  ]
+}
+```
+
 ### POST /v1/playbooks/validate
 
 Validate a playbook definition without executing it.
@@ -625,10 +690,133 @@ curl -X POST http://localhost:8080/v1/playbooks/validate \
 
 ### GET /v1/playbooks/executions
 
-List playbook executions.
+List playbook executions. Results are scoped to the caller's workspace.
 
 ```bash
 curl http://localhost:8080/v1/playbooks/executions
+```
+
+```json
+{
+  "data": [
+    {
+      "id": "exec-1",
+      "playbook_name": "restart-workers",
+      "incident_id": "incident-1",
+      "status": "completed",
+      "steps": [
+        {
+          "step_index": 0,
+          "action": "restart_workers",
+          "status": "completed",
+          "message": "workers restarted"
+        }
+      ],
+      "started_at": "2025-05-02T16:00:00Z",
+      "completed_at": "2025-05-02T16:01:00Z",
+      "audit_log": []
+    }
+  ]
+}
+```
+
+### GET `/v1/playbooks/executions/{exec_id}`
+
+Get a single playbook execution by ID.
+
+```bash
+curl http://localhost:8080/v1/playbooks/executions/exec-1
+```
+
+```json
+{
+  "data": {
+    "id": "exec-1",
+    "playbook_name": "restart-workers",
+    "incident_id": "incident-1",
+    "status": "waiting_approval",
+    "steps": [
+      {
+        "step_index": 0,
+        "action": "pause_queue",
+        "status": "completed",
+        "message": "queue paused"
+      },
+      {
+        "step_index": 1,
+        "action": "wait_for_approval",
+        "status": "waiting_approval",
+        "message": ""
+      }
+    ],
+    "started_at": "2025-05-02T16:00:00Z",
+    "audit_log": [
+      {"timestamp": "2025-05-02T16:00:00Z", "actor": "engine", "action": "started", "details": "playbook execution started"}
+    ]
+  }
+}
+```
+
+### POST `/v1/playbooks/executions/{exec_id}/approve`
+
+Approve a playbook execution that is waiting for approval. The execution resumes from the next step.
+
+```bash
+curl -X POST http://localhost:8080/v1/playbooks/executions/exec-1/approve \
+  -H 'Content-Type: application/json' \
+  -d '{"approver": "ops-lead"}'
+```
+
+```json
+{
+  "data": {
+    "id": "exec-1",
+    "status": "running",
+    "approved_by": "ops-lead",
+    "approved_at": "2025-05-02T16:05:00Z"
+  }
+}
+```
+
+### POST `/v1/playbooks/executions/{exec_id}/reject`
+
+Reject a playbook execution that is waiting for approval. The execution is stopped.
+
+```bash
+curl -X POST http://localhost:8080/v1/playbooks/executions/exec-1/reject \
+  -H 'Content-Type: application/json' \
+  -d '{"rejector": "ops-lead", "reason": "not safe to proceed"}'
+```
+
+```json
+{
+  "data": {
+    "id": "exec-1",
+    "status": "failed",
+    "error": "rejected by ops-lead: not safe to proceed"
+  }
+}
+```
+
+### POST `/v1/playbooks/executions/{exec_id}/rollback`
+
+Rollback a completed or failed playbook execution. Reverses completed steps in reverse order.
+
+```bash
+curl -X POST http://localhost:8080/v1/playbooks/executions/exec-1/rollback \
+  -H 'Content-Type: application/json' \
+  -d '{"actor": "ops-lead"}'
+```
+
+```json
+{
+  "data": {
+    "id": "exec-1",
+    "status": "rolled_back",
+    "rolled_back_by": "ops-lead",
+    "rolled_back_at": "2025-05-02T16:10:00Z"
+  }
+}
 ```
 
 ---
@@ -663,6 +851,238 @@ curl -X DELETE http://localhost:8080/v1/api-keys/key-1
 
 ---
 
+## Plugins
+
+### GET /v1/plugins
+
+List all installed plugins. Supports optional filtering by type and keyword search.
+
+Query params:
+
+- `type` — plugin type filter (`adapter`, `detector`, `notifier`, `playbook`)
+- `q` — keyword search across plugin names and descriptions
+
+```bash
+curl "http://localhost:8080/v1/plugins?type=adapter"
+```
+
+```json
+{
+  "data": [
+    {
+      "name": "kafka-adapter",
+      "version": "1.0.0",
+      "type": "adapter",
+      "description": "Kafka consumer group adapter",
+      "author": "workergraph",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/workergraph/plugin-kafka",
+      "min_version": "1.0.0",
+      "installed_at": "2025-05-02T16:00:00Z"
+    }
+  ]
+}
+```
+
+### POST /v1/plugins
+
+Install a plugin from its manifest. Request body is a JSON plugin manifest (10 MB max).
+
+```bash
+curl -X POST http://localhost:8080/v1/plugins \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "name": "custom-detector",
+    "version": "1.0.0",
+    "type": "detector",
+    "description": "Custom anomaly detector",
+    "author": "my-team",
+    "license": "MIT",
+    "repository": "https://github.com/my-team/custom-detector",
+    "min_version": "1.0.0",
+    "checksum": "sha256:abc123..."
+  }'
+```
+
+```json
+{
+  "data": {
+    "name": "custom-detector",
+    "version": "1.0.0",
+    "type": "detector",
+    "description": "Custom anomaly detector",
+    "author": "my-team"
+  },
+  "status": "installed"
+}
+```
+
+### GET /v1/plugins/sdk-info
+
+Returns plugin SDK development information including supported plugin types, manifest schema, available SDKs, and interface contracts.
+
+```bash
+curl http://localhost:8080/v1/plugins/sdk-info
+```
+
+```json
+{
+  "data": {
+    "plugin_types": ["adapter", "detector", "notifier", "playbook"],
+    "manifest_schema": {
+      "name": "string (required)",
+      "version": "string (required, semver)",
+      "type": "string (required: adapter|detector|notifier|playbook)",
+      "description": "string",
+      "author": "string (required)",
+      "license": "string",
+      "repository": "string (git URL)",
+      "min_version": "string (minimum WorkerGraph version)",
+      "checksum": "string (SHA256 of plugin binary)"
+    },
+    "sdks": {
+      "go": {"package": "github.com/workergraph/workergraph/pkg/sdk", "docs": "https://docs.workergraph.dev/sdk/go"},
+      "node": {"package": "@workergraph/sdk", "docs": "https://docs.workergraph.dev/sdk/node"},
+      "python": {"package": "workergraph-sdk", "docs": "https://docs.workergraph.dev/sdk/python"},
+      "ruby": {"package": "workergraph-sdk", "docs": "https://docs.workergraph.dev/sdk/ruby"}
+    },
+    "interfaces": {
+      "adapter": "Adapter interface: Name(), Kind(), Poll(), Stream(), Health()",
+      "detector": "Detector interface: Name(), Detect(ctx, snapshot)",
+      "notifier": "Notifier interface: Name(), Send(ctx, notification)",
+      "playbook": "ActionExecutor: func(ctx, action) (string, error)"
+    },
+    "registry_url": "https://github.com/workergraph/plugin-registry"
+  }
+}
+```
+
+### GET `/v1/plugins/{name}/{version}`
+
+Get a specific installed plugin by name and version.
+
+```bash
+curl http://localhost:8080/v1/plugins/kafka-adapter/1.0.0
+```
+
+```json
+{
+  "data": {
+    "name": "kafka-adapter",
+    "version": "1.0.0",
+    "type": "adapter",
+    "description": "Kafka consumer group adapter",
+    "author": "workergraph",
+    "license": "Apache-2.0",
+    "repository": "https://github.com/workergraph/plugin-kafka",
+    "min_version": "1.0.0",
+    "installed_at": "2025-05-02T16:00:00Z"
+  }
+}
+```
+
+### DELETE `/v1/plugins/{name}/{version}`
+
+Remove an installed plugin.
+
+```bash
+curl -X DELETE http://localhost:8080/v1/plugins/kafka-adapter/1.0.0
+```
+
+```json
+{
+  "status": "removed"
+}
+```
+
+### GET /v1/marketplace/plugins
+
+Search the community plugin registry (marketplace). Returns matching plugins from the remote registry.
+
+Query params:
+
+- `type` — plugin type filter (`adapter`, `detector`, `notifier`, `playbook`)
+- `q` — keyword search
+
+```bash
+curl "http://localhost:8080/v1/marketplace/plugins?type=detector&q=anomaly"
+```
+
+```json
+{
+  "data": [
+    {
+      "name": "anomaly-detector-pro",
+      "version": "2.1.0",
+      "type": "detector",
+      "description": "Advanced anomaly detection with ML",
+      "author": "community",
+      "verified": true
+    }
+  ]
+}
+```
+
+---
+
+## Cascade Analysis
+
+### GET `/v1/incidents/{incident_id}/cascade`
+
+Analyze cascading failures for a specific incident. Returns the root cause and downstream cascade chain.
+
+```bash
+curl http://localhost:8080/v1/incidents/incident-1/cascade
+```
+
+```json
+{
+  "data": {
+    "root_incident_id": "incident-0",
+    "root_queue_ids": ["queue-upstream"],
+    "cascades": [
+      {
+        "upstream_incident_id": "incident-0",
+        "downstream_incident_id": "incident-1",
+        "upstream_queue_ids": ["queue-upstream"],
+        "downstream_queue_ids": ["queue-downstream"],
+        "score": 0.92,
+        "cascade_type": "dependency_failure",
+        "explanation": "Upstream queue stall propagated to downstream consumer"
+      }
+    ],
+    "confidence": 0.92,
+    "summary": "Root cause identified in upstream queue"
+  }
+}
+```
+
+### GET /v1/correlations/cascades
+
+Analyze all current incidents for cascading failure patterns.
+
+```bash
+curl http://localhost:8080/v1/correlations/cascades
+```
+
+```json
+{
+  "data": [
+    {
+      "upstream_incident_id": "incident-0",
+      "downstream_incident_id": "incident-1",
+      "upstream_queue_ids": ["queue-upstream"],
+      "downstream_queue_ids": ["queue-downstream"],
+      "score": 0.92,
+      "cascade_type": "dependency_failure",
+      "explanation": "Upstream queue stall propagated to downstream consumer"
+    }
+  ]
+}
+```
+
+---
+
 ## SSE Streaming
 
 ### GET /v1/stream
@@ -682,6 +1102,79 @@ data: {"id":"inc-1","type":"backlog_growth","severity":"sev2"}
 event: queue
 data: {"id":"queue-1","status":"degraded","backlog_depth":15000}
 ```
+
+---
+
+## WebSocket Streaming
+
+### GET /v1/ws
+
+WebSocket endpoint for real-time bidirectional event streaming. Provides the same events as the SSE endpoint but supports dynamic filter updates and ping/pong keepalive.
+
+**Connection:**
+
+```bash
+# Using websocat (or any WebSocket client)
+websocat ws://localhost:8080/v1/ws
+
+# With initial filters
+websocat "ws://localhost:8080/v1/ws?entity_type=incident&severity=sev1"
+```
+
+**Connection protocol:**
+
+1. Client sends HTTP upgrade request with `Upgrade: websocket` header
+2. Server responds with `101 Switching Protocols`
+3. Server sends a connected message: `{"type": "connected", "status": "ok"}`
+4. Server streams events as JSON text frames
+5. Server sends ping frames every 30 seconds for keepalive
+
+**Query params (initial filters):**
+
+- `entity_type` — filter by entity type (e.g., `incident`, `queue`, `worker`)
+- `queue_id` — filter events for a specific queue
+- `severity` — filter by incident severity (e.g., `sev1`, `sev2`)
+
+**Dynamic filter updates:**
+
+Send a JSON text frame to update filters at any time:
+
+```json
+{
+  "entity_type": "incident",
+  "queue_id": "queue-1",
+  "severity": "sev2"
+}
+```
+
+Server acknowledges with:
+
+```json
+{"type": "filter_updated", "status": "ok"}
+```
+
+**Event message format:**
+
+```json
+{
+  "type": "event",
+  "event_id": "evt-123",
+  "entity_type": "incident",
+  "entity_id": "incident-1",
+  "event_type": "created",
+  "occurred_at": "2025-05-02T16:00:00Z",
+  "data": {"severity": "sev2", "queue_id": "queue-1"}
+}
+```
+
+**Frame types:**
+
+| Opcode | Type | Direction | Description |
+| --- | --- | --- | --- |
+| 1 | Text | Both | JSON event data or filter updates |
+| 8 | Close | Both | Connection close |
+| 9 | Ping | Server→Client | Keepalive (every 30s) |
+| 10 | Pong | Client→Server | Keepalive response |
 
 ---
 
