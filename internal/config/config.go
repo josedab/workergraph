@@ -339,6 +339,97 @@ func applyEnvOverrides(cfg *Config) {
 	if v := os.Getenv("WG_ADAPTERS_BULLMQ_WORKSPACE_ID"); v != "" {
 		cfg.Adapters.BullMQ.WorkspaceID = v
 	}
+	// Kubernetes adapter overrides
+	if v := os.Getenv("WG_ADAPTERS_KUBERNETES_ENABLED"); v != "" {
+		cfg.Adapters.Kubernetes.Enabled = strings.EqualFold(v, "true")
+	}
+	if v := os.Getenv("WG_ADAPTERS_KUBERNETES_API_SERVER"); v != "" {
+		cfg.Adapters.Kubernetes.APIServer = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_KUBERNETES_BEARER_TOKEN"); v != "" {
+		cfg.Adapters.Kubernetes.BearerToken = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_KUBERNETES_NAMESPACE"); v != "" {
+		cfg.Adapters.Kubernetes.Namespace = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_KUBERNETES_POLL_INTERVAL"); v != "" {
+		cfg.Adapters.Kubernetes.PollInterval = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_KUBERNETES_WORKSPACE_ID"); v != "" {
+		cfg.Adapters.Kubernetes.WorkspaceID = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_KUBERNETES_INSECURE"); v != "" {
+		cfg.Adapters.Kubernetes.Insecure = strings.EqualFold(v, "true")
+	}
+	// Temporal adapter overrides
+	if v := os.Getenv("WG_ADAPTERS_TEMPORAL_ENABLED"); v != "" {
+		cfg.Adapters.Temporal.Enabled = strings.EqualFold(v, "true")
+	}
+	if v := os.Getenv("WG_ADAPTERS_TEMPORAL_HOST_PORT"); v != "" {
+		cfg.Adapters.Temporal.HostPort = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_TEMPORAL_NAMESPACE"); v != "" {
+		cfg.Adapters.Temporal.Namespace = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_TEMPORAL_POLL_INTERVAL"); v != "" {
+		cfg.Adapters.Temporal.PollInterval = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_TEMPORAL_WORKSPACE_ID"); v != "" {
+		cfg.Adapters.Temporal.WorkspaceID = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_TEMPORAL_DEMO_MODE"); v != "" {
+		cfg.Adapters.Temporal.DemoMode = strings.EqualFold(v, "true")
+	}
+	if v := os.Getenv("WG_ADAPTERS_TEMPORAL_API_URL"); v != "" {
+		cfg.Adapters.Temporal.APIURL = v
+	}
+	// SQS adapter overrides
+	if v := os.Getenv("WG_ADAPTERS_SQS_ENABLED"); v != "" {
+		cfg.Adapters.SQS.Enabled = strings.EqualFold(v, "true")
+	}
+	if v := os.Getenv("WG_ADAPTERS_SQS_REGION"); v != "" {
+		cfg.Adapters.SQS.Region = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_SQS_QUEUE_URLS"); v != "" {
+		cfg.Adapters.SQS.QueueURLs = strings.Split(v, ",")
+	}
+	if v := os.Getenv("WG_ADAPTERS_SQS_POLL_INTERVAL"); v != "" {
+		cfg.Adapters.SQS.PollInterval = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_SQS_WORKSPACE_ID"); v != "" {
+		cfg.Adapters.SQS.WorkspaceID = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_SQS_DEMO_MODE"); v != "" {
+		cfg.Adapters.SQS.DemoMode = strings.EqualFold(v, "true")
+	}
+	if v := os.Getenv("WG_ADAPTERS_SQS_ENDPOINT"); v != "" {
+		cfg.Adapters.SQS.Endpoint = v
+	}
+	// Kafka adapter overrides
+	if v := os.Getenv("WG_ADAPTERS_KAFKA_ENABLED"); v != "" {
+		cfg.Adapters.Kafka.Enabled = strings.EqualFold(v, "true")
+	}
+	if v := os.Getenv("WG_ADAPTERS_KAFKA_BROKERS"); v != "" {
+		cfg.Adapters.Kafka.Brokers = strings.Split(v, ",")
+	}
+	if v := os.Getenv("WG_ADAPTERS_KAFKA_GROUP_ID"); v != "" {
+		cfg.Adapters.Kafka.GroupID = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_KAFKA_TOPICS"); v != "" {
+		cfg.Adapters.Kafka.Topics = strings.Split(v, ",")
+	}
+	if v := os.Getenv("WG_ADAPTERS_KAFKA_POLL_INTERVAL"); v != "" {
+		cfg.Adapters.Kafka.PollInterval = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_KAFKA_WORKSPACE_ID"); v != "" {
+		cfg.Adapters.Kafka.WorkspaceID = v
+	}
+	if v := os.Getenv("WG_ADAPTERS_KAFKA_DEMO_MODE"); v != "" {
+		cfg.Adapters.Kafka.DemoMode = strings.EqualFold(v, "true")
+	}
+	if v := os.Getenv("WG_ADAPTERS_KAFKA_ADMIN_URL"); v != "" {
+		cfg.Adapters.Kafka.AdminURL = v
+	}
 	if v := os.Getenv("WG_OTEL_ENABLED"); v != "" {
 		cfg.OpenTelemetry.Enabled = strings.EqualFold(v, "true")
 	}
