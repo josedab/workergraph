@@ -25,12 +25,25 @@ type Server struct {
 	policies    store.PolicyStore
 	owners      store.OwnerStore
 	remEngine   RemediationEngine
+	traceAsm    TraceAssembler
+	replayProv  ReplayProvider
 }
 
 // RemediationEngine is an interface for the remediation engine used by MCP.
 type RemediationEngine interface {
 	ExecutePlan(ctx context.Context, plan domain.RemediationPlan, dryRun bool) error
 	ApprovePlan(ctx context.Context, planID, approver string) error
+}
+
+// TraceAssembler is an interface for transaction trace assembly used by MCP.
+type TraceAssembler interface {
+	AssembleTrace(ctx context.Context, correlationID string) (any, error)
+	ListTraces(ctx context.Context, limit int) ([]string, error)
+}
+
+// ReplayProvider is an interface for time-travel replay used by MCP.
+type ReplayProvider interface {
+	ReplayIncident(ctx context.Context, incidentID string, window time.Duration) (any, error)
 }
 
 // NewServer creates a new MCP Server backed by the provided stores.
@@ -41,6 +54,16 @@ func NewServer(queues store.QueueStore, jobs store.JobStore, attempts store.Atte
 // SetRemediationEngine sets the remediation engine for MCP tool calls.
 func (s *Server) SetRemediationEngine(engine RemediationEngine) {
 	s.remEngine = engine
+}
+
+// SetTraceAssembler sets the trace assembler for MCP tool calls.
+func (s *Server) SetTraceAssembler(asm TraceAssembler) {
+	s.traceAsm = asm
+}
+
+// SetReplayProvider sets the replay provider for MCP tool calls.
+func (s *Server) SetReplayProvider(rp ReplayProvider) {
+	s.replayProv = rp
 }
 
 // maxRequestBodySize limits the size of incoming MCP HTTP request bodies.
@@ -198,6 +221,21 @@ func (s *Server) toolsList() []map[string]any {
 			"description": "Approve a pending remediation plan for execution.",
 			"inputSchema": map[string]any{"type": "object", "required": []string{"plan_id"}, "properties": map[string]any{"plan_id": map[string]any{"type": "string"}, "approver": map[string]any{"type": "string"}}},
 		},
+		{
+			"name":        "trace_transaction",
+			"description": "Trace a cross-queue transaction by correlation ID, showing timeline with bottleneck highlighting and critical-path analysis.",
+			"inputSchema": map[string]any{"type": "object", "required": []string{"correlation_id"}, "properties": map[string]any{"correlation_id": map[string]any{"type": "string", "description": "The correlation ID linking jobs across queues"}}},
+		},
+		{
+			"name":        "list_traces",
+			"description": "List correlation IDs of cross-queue transactions.",
+			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{"limit": map[string]any{"type": "integer", "description": "Maximum number of traces to return (default 50)"}}},
+		},
+		{
+			"name":        "replay_incident",
+			"description": "Replay an incident's lifecycle events for time-travel debugging. Returns a timeline of all events related to the incident within the specified time window.",
+			"inputSchema": map[string]any{"type": "object", "required": []string{"incident_id"}, "properties": map[string]any{"incident_id": map[string]any{"type": "string", "description": "The incident ID to replay"}, "window_minutes": map[string]any{"type": "integer", "description": "Time window in minutes to search for events (default 60)"}}},
+		},
 	}
 }
 
@@ -323,6 +361,50 @@ func (s *Server) handleToolCall(ctx context.Context, id any, request map[string]
 			return rpcResult(id, toolResult("Approval failed", map[string]any{"status": "failed", "error": "plan approval failed"})), nil
 		}
 		return rpcResult(id, toolResult("Plan approved.", map[string]any{"status": "approved", "plan_id": planID, "approved_by": approver})), nil
+	case "trace_transaction":
+		corrID := stringArg(arguments, "correlation_id")
+		if corrID == "" {
+			return rpcError(id, -32602, "missing required argument: correlation_id"), nil
+		}
+		if s.traceAsm == nil {
+			return rpcError(id, -32603, "trace assembler not configured"), nil
+		}
+		txn, err := s.traceAsm.AssembleTrace(ctx, corrID)
+		if err != nil {
+			return rpcResult(id, toolResult("Trace assembly failed", map[string]any{"error": err.Error()})), nil
+		}
+		return rpcResult(id, toolResult(fmt.Sprintf("Traced transaction %s.", corrID), map[string]any{"data": txn})), nil
+	case "list_traces":
+		if s.traceAsm == nil {
+			return rpcError(id, -32603, "trace assembler not configured"), nil
+		}
+		limit := intArg(arguments, "limit")
+		if limit <= 0 {
+			limit = 50
+		}
+		traces, err := s.traceAsm.ListTraces(ctx, limit)
+		if err != nil {
+			return rpcResult(id, toolResult("Failed to list traces", map[string]any{"error": err.Error()})), nil
+		}
+		return rpcResult(id, toolResult(fmt.Sprintf("Found %d cross-queue transaction(s).", len(traces)), map[string]any{"data": traces, "count": len(traces)})), nil
+	case "replay_incident":
+		incidentID := stringArg(arguments, "incident_id")
+		if incidentID == "" {
+			return rpcError(id, -32602, "missing required argument: incident_id"), nil
+		}
+		if s.replayProv == nil {
+			return rpcError(id, -32603, "replay provider not configured"), nil
+		}
+		windowMin := intArg(arguments, "window_minutes")
+		if windowMin <= 0 {
+			windowMin = 60
+		}
+		window := time.Duration(windowMin) * time.Minute
+		result, err := s.replayProv.ReplayIncident(ctx, incidentID, window)
+		if err != nil {
+			return rpcResult(id, toolResult("Incident replay failed", map[string]any{"error": err.Error()})), nil
+		}
+		return rpcResult(id, toolResult(fmt.Sprintf("Replayed incident %s.", incidentID), map[string]any{"data": result})), nil
 	default:
 		return rpcError(id, -32601, fmt.Sprintf("unknown tool %q", name)), nil
 	}
