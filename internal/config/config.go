@@ -71,10 +71,21 @@ type LogConfig struct {
 
 // NotificationsConfig groups notification channel configurations.
 type NotificationsConfig struct {
-	Slack     SlackNotifyConfig     `yaml:"slack"`
-	PagerDuty PagerDutyNotifyConfig `yaml:"pagerduty"`
-	Webhook   WebhookNotifyConfig   `yaml:"webhook"`
-	Routing   []NotifyRoutingRule   `yaml:"routing"`
+	Slack        SlackNotifyConfig     `yaml:"slack"`
+	PagerDuty    PagerDutyNotifyConfig `yaml:"pagerduty"`
+	Webhook      WebhookNotifyConfig   `yaml:"webhook"`
+	Routing      []NotifyRoutingRule   `yaml:"routing"`
+	AlertRouting AlertRoutingConfig    `yaml:"alert_routing"`
+}
+
+// AlertRoutingConfig configures the intelligent alert routing engine.
+type AlertRoutingConfig struct {
+	Enabled            bool   `yaml:"enabled"`
+	FatigueWindow      string `yaml:"fatigue_window"`
+	FatigueThreshold   int    `yaml:"fatigue_threshold"`
+	FlappingThreshold  int    `yaml:"flapping_threshold"`
+	AutoSnoozeDuration string `yaml:"auto_snooze_duration"`
+	EscalationCheck    string `yaml:"escalation_check"`
 }
 
 // SlackNotifyConfig configures Slack notifications.
