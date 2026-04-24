@@ -201,3 +201,119 @@ func Uninstall(name, version string) error {
 	}
 	return os.RemoveAll(dir)
 }
+
+// SubmissionRequest represents a community plugin submission.
+type SubmissionRequest struct {
+	Manifest    Manifest `json:"manifest"`
+	Repository  string   `json:"repository"`
+	Description string   `json:"description"`
+	AuthorEmail string   `json:"author_email"`
+	License     string   `json:"license"`
+}
+
+// SubmissionStatus represents the review status of a submission.
+type SubmissionStatus struct {
+	ID          string    `json:"id"`
+	PluginName  string    `json:"plugin_name"`
+	Version     string    `json:"version"`
+	Status      string    `json:"status"` // pending, approved, rejected
+	SubmittedAt time.Time `json:"submitted_at"`
+	ReviewedAt  time.Time `json:"reviewed_at,omitempty"`
+	Feedback    string    `json:"feedback,omitempty"`
+}
+
+// VersionCompatibility checks if a plugin is compatible with the current WorkerGraph version.
+func VersionCompatibility(manifest *Manifest, currentVersion string) bool {
+	if manifest.MinVersion == "" {
+		return true
+	}
+	return compareVersions(currentVersion, manifest.MinVersion) >= 0
+}
+
+// compareVersions returns -1 if a < b, 0 if equal, 1 if a > b.
+func compareVersions(a, b string) int {
+	aParts := splitVersion(a)
+	bParts := splitVersion(b)
+	for i := 0; i < len(aParts) && i < len(bParts); i++ {
+		if aParts[i] < bParts[i] {
+			return -1
+		}
+		if aParts[i] > bParts[i] {
+			return 1
+		}
+	}
+	if len(aParts) < len(bParts) {
+		return -1
+	}
+	if len(aParts) > len(bParts) {
+		return 1
+	}
+	return 0
+}
+
+func splitVersion(v string) []int {
+	v = strings.TrimPrefix(v, "v")
+	parts := strings.Split(v, ".")
+	result := make([]int, len(parts))
+	for i, p := range parts {
+		var n int
+		fmt.Sscanf(p, "%d", &n)
+		result[i] = n
+	}
+	return result
+}
+
+// SDKInfo describes the plugin SDK for a given language.
+type SDKInfo struct {
+	Language   string   `json:"language"`
+	Package    string   `json:"package"`
+	Version    string   `json:"version"`
+	Interfaces []string `json:"interfaces"`
+	DocsURL    string   `json:"docs_url"`
+}
+
+// GetSDKInfos returns SDK information for all supported languages.
+func GetSDKInfos() []SDKInfo {
+	return []SDKInfo{
+		{Language: "go", Package: "github.com/workergraph/workergraph/pkg/sdk", Version: "1.0.0",
+			Interfaces: []string{"Adapter", "Detector", "Notifier", "PlaybookAction"},
+			DocsURL:    "https://docs.workergraph.dev/sdk/go"},
+		{Language: "node", Package: "@workergraph/sdk", Version: "1.0.0",
+			Interfaces: []string{"Adapter", "Detector", "Notifier"},
+			DocsURL:    "https://docs.workergraph.dev/sdk/node"},
+		{Language: "python", Package: "workergraph-sdk", Version: "1.0.0",
+			Interfaces: []string{"Adapter", "Detector", "Notifier"},
+			DocsURL:    "https://docs.workergraph.dev/sdk/python"},
+	}
+}
+
+// PluginDocTemplate returns a documentation template for a new plugin.
+func PluginDocTemplate(manifest *Manifest) string {
+	return fmt.Sprintf(`# %s
+
+> %s
+
+## Installation
+
+`+"```"+`bash
+wg plugin install %s@%s
+`+"```"+`
+
+## Configuration
+
+Add to your `+"`workergraph.yaml`"+`:
+
+`+"```"+`yaml
+# Configuration example for %s
+`+"```"+`
+
+## Author
+
+%s
+
+## License
+
+%s
+`, manifest.Name, manifest.Description, manifest.Name, manifest.Version,
+		manifest.Name, manifest.Author, manifest.License)
+}
