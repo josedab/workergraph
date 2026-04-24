@@ -2,9 +2,13 @@ package celeryadapter
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/redis/go-redis/v9"
 
 	"github.com/workergraph/workergraph/internal/adapter"
 	"github.com/workergraph/workergraph/internal/domain"
@@ -14,14 +18,20 @@ import (
 type Config struct {
 	BrokerURL     string
 	ResultBackend string
+	RedisAddr     string
+	RedisPassword string
+	RedisDB       int
+	RedisTLS      bool
 	PollInterval  time.Duration
 	WorkspaceID   string
+	DemoMode      bool
 }
 
 // CeleryAdapter polls Celery task state and emits normalized envelopes.
 type CeleryAdapter struct {
-	cfg Config
-	seq uint64
+	cfg    Config
+	seq    uint64
+	client *redis.Client
 }
 
 // New creates a new CeleryAdapter with the given configuration.
@@ -32,13 +42,148 @@ func New(cfg Config) *CeleryAdapter {
 	if cfg.PollInterval <= 0 {
 		cfg.PollInterval = 20 * time.Second
 	}
-	return &CeleryAdapter{cfg: cfg}
+
+	a := &CeleryAdapter{cfg: cfg}
+	if !cfg.DemoMode {
+		addr := cfg.RedisAddr
+		if addr == "" && cfg.BrokerURL != "" {
+			addr = parseBrokerAddr(cfg.BrokerURL)
+		}
+		if addr != "" {
+			opts := &redis.Options{
+				Addr:     addr,
+				Password: cfg.RedisPassword,
+				DB:       cfg.RedisDB,
+			}
+			if cfg.RedisTLS {
+				opts.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+			}
+			a.client = redis.NewClient(opts)
+		}
+	}
+	return a
+}
+
+// parseBrokerAddr extracts host:port from a redis:// URL.
+func parseBrokerAddr(brokerURL string) string {
+	u := brokerURL
+	u = strings.TrimPrefix(u, "redis://")
+	u = strings.TrimPrefix(u, "rediss://")
+	// Strip userinfo
+	if idx := strings.Index(u, "@"); idx >= 0 {
+		u = u[idx+1:]
+	}
+	// Strip path (db number)
+	if idx := strings.Index(u, "/"); idx >= 0 {
+		u = u[:idx]
+	}
+	if u == "" {
+		return "localhost:6379"
+	}
+	if !strings.Contains(u, ":") {
+		return u + ":6379"
+	}
+	return u
 }
 
 func (a *CeleryAdapter) Name() string { return "celery" }
 func (a *CeleryAdapter) Kind() string { return string(domain.TechnologyCelery) }
 
-func (a *CeleryAdapter) Poll(_ context.Context, _ time.Time) ([]domain.Envelope, error) {
+func (a *CeleryAdapter) Poll(ctx context.Context, since time.Time) ([]domain.Envelope, error) {
+	if !a.cfg.DemoMode && a.client != nil {
+		return a.redisPoll(ctx, since)
+	}
+	return a.demoPoll(ctx, since)
+}
+
+func (a *CeleryAdapter) redisPoll(ctx context.Context, _ time.Time) ([]domain.Envelope, error) {
+	now := time.Now().UTC()
+	var envelopes []domain.Envelope
+
+	// Celery uses a default queue named "celery" as a Redis list
+	defaultQueues := []string{"celery"}
+
+	// Also scan for custom queues via _kombu.binding.* keys
+	var cursor uint64
+	for {
+		keys, next, err := a.client.Scan(ctx, cursor, "_kombu.binding.*", 100).Result()
+		if err != nil {
+			break
+		}
+		for _, key := range keys {
+			qName := strings.TrimPrefix(key, "_kombu.binding.")
+			if qName != "" && qName != "celery" {
+				defaultQueues = append(defaultQueues, qName)
+			}
+		}
+		cursor = next
+		if cursor == 0 {
+			break
+		}
+	}
+
+	for _, qName := range defaultQueues {
+		backlog, err := a.client.LLen(ctx, qName).Result()
+		if err != nil {
+			continue
+		}
+		queueID := fmt.Sprintf("%s:celery:%s", a.cfg.WorkspaceID, qName)
+		status := string(domain.QueueStatusHealthy)
+		if backlog > 15 {
+			status = string(domain.QueueStatusDegraded)
+		}
+		if backlog > 100 {
+			status = string(domain.QueueStatusStalled)
+		}
+
+		envelopes = append(envelopes, domain.Envelope{
+			EventID:     fmt.Sprintf("celery-queue-%s-%d", qName, now.UnixNano()),
+			WorkspaceID: a.cfg.WorkspaceID,
+			Source:      domain.SourceInfo{Technology: domain.TechnologyCelery, AdapterVersion: "redis", Cluster: a.cfg.RedisAddr},
+			EntityType:  "queue",
+			EntityID:    queueID,
+			EventType:   "queue.snapshot",
+			OccurredAt:  now,
+			Normalized:  domain.NormalizedData{QueueID: queueID, Status: status},
+			SourceMetadata: map[string]interface{}{
+				"name":          qName,
+				"environment":   "production",
+				"status":        status,
+				"backlog_depth": int(backlog),
+			},
+		})
+	}
+
+	// Check for unacked tasks (active workers) via "unacked" key
+	unackedCount, _ := a.client.HLen(ctx, "unacked").Result()
+	if unackedCount > 0 {
+		workerID := fmt.Sprintf("%s:celery:workers", a.cfg.WorkspaceID)
+		occupancy := 0.5 + float64(unackedCount%10)*0.05
+		if occupancy > 1.0 {
+			occupancy = 1.0
+		}
+		envelopes = append(envelopes, domain.Envelope{
+			EventID:     fmt.Sprintf("celery-worker-%d", now.UnixNano()),
+			WorkspaceID: a.cfg.WorkspaceID,
+			Source:      domain.SourceInfo{Technology: domain.TechnologyCelery, AdapterVersion: "redis", Cluster: a.cfg.RedisAddr},
+			EntityType:  "worker",
+			EntityID:    workerID,
+			EventType:   "worker.heartbeat",
+			OccurredAt:  now,
+			Normalized:  domain.NormalizedData{WorkerID: workerID, Status: string(domain.WorkerStatusBusy)},
+			SourceMetadata: map[string]interface{}{
+				"pool_id":   "celery-workers",
+				"host":      a.cfg.RedisAddr,
+				"region":    "default",
+				"occupancy": occupancy,
+			},
+		})
+	}
+
+	return envelopes, nil
+}
+
+func (a *CeleryAdapter) demoPoll(_ context.Context, _ time.Time) ([]domain.Envelope, error) {
 	seq := atomic.AddUint64(&a.seq, 1)
 	now := time.Now().UTC()
 	queueID := fmt.Sprintf("%s:celery:default", a.cfg.WorkspaceID)
@@ -146,6 +291,12 @@ func (a *CeleryAdapter) Health(ctx context.Context) (adapter.HealthStatus, error
 	case <-ctx.Done():
 		return adapter.HealthStatus{}, ctx.Err()
 	default:
+	}
+	if a.client != nil {
+		if err := a.client.Ping(ctx).Err(); err != nil {
+			return adapter.HealthStatus{Healthy: false, Message: fmt.Sprintf("redis ping failed: %v", err), LastCheckAt: time.Now().UTC()}, nil
+		}
+		return adapter.HealthStatus{Healthy: true, Message: fmt.Sprintf("connected to redis at %s", a.cfg.RedisAddr), LastCheckAt: time.Now().UTC()}, nil
 	}
 	return adapter.HealthStatus{Healthy: true, Message: fmt.Sprintf("celery demo adapter connected to %s", a.cfg.BrokerURL), LastCheckAt: time.Now().UTC()}, nil
 }

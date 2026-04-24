@@ -20,7 +20,7 @@ func TestNew_Defaults(t *testing.T) {
 }
 
 func TestPoll_ReturnsEnvelopes(t *testing.T) {
-	a := celeryadapter.New(celeryadapter.Config{BrokerURL: "redis://localhost:6379", WorkspaceID: "test-ws"})
+	a := celeryadapter.New(celeryadapter.Config{BrokerURL: "redis://localhost:6379", WorkspaceID: "test-ws", DemoMode: true})
 	ctx := context.Background()
 
 	envelopes, err := a.Poll(ctx, time.Time{})
@@ -88,7 +88,7 @@ func TestStream_DeliversEnvelopes(t *testing.T) {
 }
 
 func TestHealth_ReportsHealthy(t *testing.T) {
-	a := celeryadapter.New(celeryadapter.Config{BrokerURL: "redis://localhost:6379"})
+	a := celeryadapter.New(celeryadapter.Config{BrokerURL: "redis://localhost:6379", DemoMode: true})
 	status, err := a.Health(context.Background())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
