@@ -17,22 +17,25 @@ import (
 
 // Config holds the connection and polling settings for the BullMQ adapter.
 type Config struct {
-	RedisAddr     string
-	RedisPassword string
-	RedisDB       int
-	RedisTLS      bool
-	QueuePrefix   string
-	QueueNames    []string
-	PollInterval  time.Duration
-	WorkspaceID   string
-	DemoMode      bool
+	RedisAddr       string
+	RedisPassword   string
+	RedisDB         int
+	RedisTLS        bool
+	SentinelAddrs   []string
+	SentinelMaster  string
+	PoolSize        int
+	QueuePrefix     string
+	QueueNames      []string
+	PollInterval    time.Duration
+	WorkspaceID     string
+	DemoMode        bool
 }
 
 // BullMQAdapter polls BullMQ queues via Redis and emits normalized envelopes.
 type BullMQAdapter struct {
 	cfg    Config
 	seq    uint64
-	client *redis.Client
+	client redis.UniversalClient
 }
 
 // New creates a new BullMQAdapter with the given configuration.
@@ -46,18 +49,34 @@ func New(cfg Config) *BullMQAdapter {
 	if cfg.PollInterval <= 0 {
 		cfg.PollInterval = 25 * time.Second
 	}
+	if cfg.PoolSize <= 0 {
+		cfg.PoolSize = 10
+	}
 
 	a := &BullMQAdapter{cfg: cfg}
 	if !cfg.DemoMode {
-		opts := &redis.Options{
-			Addr:     cfg.RedisAddr,
-			Password: cfg.RedisPassword,
-			DB:       cfg.RedisDB,
-		}
+		var tlsCfg *tls.Config
 		if cfg.RedisTLS {
-			opts.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+			tlsCfg = &tls.Config{MinVersion: tls.VersionTLS12}
 		}
-		a.client = redis.NewClient(opts)
+		if len(cfg.SentinelAddrs) > 0 && cfg.SentinelMaster != "" {
+			a.client = redis.NewFailoverClient(&redis.FailoverOptions{
+				MasterName:    cfg.SentinelMaster,
+				SentinelAddrs: cfg.SentinelAddrs,
+				Password:      cfg.RedisPassword,
+				DB:            cfg.RedisDB,
+				PoolSize:      cfg.PoolSize,
+				TLSConfig:     tlsCfg,
+			})
+		} else {
+			a.client = redis.NewClient(&redis.Options{
+				Addr:      cfg.RedisAddr,
+				Password:  cfg.RedisPassword,
+				DB:        cfg.RedisDB,
+				PoolSize:  cfg.PoolSize,
+				TLSConfig: tlsCfg,
+			})
+		}
 	}
 	return a
 }

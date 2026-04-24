@@ -17,21 +17,24 @@ import (
 
 // Config holds the connection and polling settings for the Sidekiq adapter.
 type Config struct {
-	RedisAddr     string
-	RedisPassword string
-	RedisDB       int
-	RedisTLS      bool
-	Namespace     string
-	PollInterval  time.Duration
-	WorkspaceID   string
-	DemoMode      bool
+	RedisAddr       string
+	RedisPassword   string
+	RedisDB         int
+	RedisTLS        bool
+	SentinelAddrs   []string
+	SentinelMaster  string
+	PoolSize        int
+	Namespace       string
+	PollInterval    time.Duration
+	WorkspaceID     string
+	DemoMode        bool
 }
 
 // SidekiqAdapter polls Sidekiq queues via Redis and emits normalized envelopes.
 type SidekiqAdapter struct {
 	cfg    Config
 	seq    uint64
-	client *redis.Client
+	client redis.UniversalClient
 }
 
 // New creates a new SidekiqAdapter with the given configuration.
@@ -45,18 +48,34 @@ func New(cfg Config) *SidekiqAdapter {
 	if cfg.PollInterval <= 0 {
 		cfg.PollInterval = 15 * time.Second
 	}
+	if cfg.PoolSize <= 0 {
+		cfg.PoolSize = 10
+	}
 
 	a := &SidekiqAdapter{cfg: cfg}
 	if !cfg.DemoMode {
-		opts := &redis.Options{
-			Addr:     cfg.RedisAddr,
-			Password: cfg.RedisPassword,
-			DB:       cfg.RedisDB,
-		}
+		var tlsCfg *tls.Config
 		if cfg.RedisTLS {
-			opts.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+			tlsCfg = &tls.Config{MinVersion: tls.VersionTLS12}
 		}
-		a.client = redis.NewClient(opts)
+		if len(cfg.SentinelAddrs) > 0 && cfg.SentinelMaster != "" {
+			a.client = redis.NewFailoverClient(&redis.FailoverOptions{
+				MasterName:    cfg.SentinelMaster,
+				SentinelAddrs: cfg.SentinelAddrs,
+				Password:      cfg.RedisPassword,
+				DB:            cfg.RedisDB,
+				PoolSize:      cfg.PoolSize,
+				TLSConfig:     tlsCfg,
+			})
+		} else {
+			a.client = redis.NewClient(&redis.Options{
+				Addr:      cfg.RedisAddr,
+				Password:  cfg.RedisPassword,
+				DB:        cfg.RedisDB,
+				PoolSize:  cfg.PoolSize,
+				TLSConfig: tlsCfg,
+			})
+		}
 	}
 	return a
 }
