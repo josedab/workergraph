@@ -30,6 +30,7 @@ import (
 	"github.com/workergraph/workergraph/internal/config"
 	"github.com/workergraph/workergraph/internal/controlplane"
 	"github.com/workergraph/workergraph/internal/detect"
+	"github.com/workergraph/workergraph/internal/domain"
 	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
 	"github.com/workergraph/workergraph/internal/metrics"
 	"github.com/workergraph/workergraph/internal/normalize"
@@ -236,7 +237,11 @@ func Run(cfg *config.Config) error {
 	}), sharedMiddleware))
 	// Control plane API
 	cpHandler := controlplane.New(nil)
+	agentHub := controlplane.NewAgentHub(cpHandler, func(env domain.Envelope) {
+		eventBus.Publish(env)
+	})
 	mux.Handle("/cp/", http.StripPrefix("/cp", applyMiddleware(cpHandler.HTTPHandler(), sharedMiddleware)))
+	mux.Handle("/cp/v1/agent/", http.StripPrefix("/cp", agentHub.HTTPHandler()))
 	mux.Handle("/", restRouter)
 
 	httpServer := &http.Server{Addr: cfg.Server.HTTPAddr, Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 60 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 120 * time.Second, MaxHeaderBytes: 1 << 20}
@@ -304,7 +309,7 @@ func buildAdapters(cfg *config.Config, registry *adapter.Registry) ([]registered
 			name: "celery", enabled: cfg.Adapters.Celery.Enabled,
 			pollInterval: cfg.Adapters.Celery.PollInterval,
 			newAdapter: func(interval time.Duration) adapter.Adapter {
-				return celeryadapter.New(celeryadapter.Config{BrokerURL: cfg.Adapters.Celery.BrokerURL, ResultBackend: cfg.Adapters.Celery.ResultBackend, PollInterval: interval, WorkspaceID: cfg.Adapters.Celery.WorkspaceID})
+				return celeryadapter.New(celeryadapter.Config{BrokerURL: cfg.Adapters.Celery.BrokerURL, ResultBackend: cfg.Adapters.Celery.ResultBackend, RedisAddr: cfg.Adapters.Celery.RedisAddr, RedisPassword: cfg.Adapters.Celery.RedisPassword, RedisDB: cfg.Adapters.Celery.RedisDB, RedisTLS: cfg.Adapters.Celery.RedisTLS, PollInterval: interval, WorkspaceID: cfg.Adapters.Celery.WorkspaceID, DemoMode: cfg.Adapters.Celery.DemoMode})
 			},
 		},
 		{
