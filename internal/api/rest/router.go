@@ -71,6 +71,17 @@ func NewRouter(h *Handler, cfg RouterConfig) http.Handler {
 	r.Get("/v1/snapshot", h.GetSnapshot)
 	r.Get("/v1/snapshot/diff", h.GetSnapshotDiff)
 
+	// Transaction trace routes
+	r.Get("/v1/traces", h.ListTraces)
+	r.Get("/v1/traces/{correlation_id}", h.GetTrace)
+
+	// Time-travel replay routes
+	r.Post("/v1/replay/sessions", h.CreateReplaySession)
+	r.Get("/v1/replay/sessions/{session_id}", h.GetReplaySession)
+	r.Post("/v1/replay/sessions/{session_id}/forward", h.StepReplayForward)
+	r.Post("/v1/replay/sessions/{session_id}/backward", h.StepReplayBackward)
+	r.Post("/v1/replay/sessions/{session_id}/jump", h.JumpReplayToStep)
+
 	// FinOps cost routes
 	r.Get("/v1/cost/queues", h.GetCostQueues)
 	r.Get("/v1/cost/owners", h.GetCostOwners)
@@ -86,6 +97,10 @@ func NewRouter(h *Handler, cfg RouterConfig) http.Handler {
 
 	// ChatOps / NLQ routes
 	r.Post("/v1/query", h.QueryNLQ)
+
+	// Compliance reporting routes
+	r.Get("/v1/compliance/frameworks", h.ListComplianceFrameworks)
+	r.Post("/v1/compliance/reports", h.GenerateComplianceReport)
 	r.Get("/v1/query/suggestions", h.QuerySuggestions)
 	r.Post("/v1/graph/query", h.GraphQuery)
 	r.Post("/v1/remediations/plan", h.PlanRemediation)
@@ -118,6 +133,33 @@ func NewRouter(h *Handler, cfg RouterConfig) http.Handler {
 		r.Get("/v1/api-keys", keyHandler.ListKeys)
 		r.Delete("/v1/api-keys/{key_id}", keyHandler.RevokeKey)
 	}
+
+	// Alert routing and fatigue endpoints
+	r.Get("/v1/alerts/states", h.ListAlertStates)
+	r.Post("/v1/alerts/{incident_id}/acknowledge", h.AcknowledgeAlert)
+	r.Post("/v1/alerts/{fingerprint}/snooze", h.SnoozeAlert)
+	r.Get("/v1/alerts/fatigue/{fingerprint}", h.GetAlertFatigue)
+
+	// Anomaly fingerprinting endpoints
+	r.Get("/v1/fingerprints", h.ListFingerprints)
+	r.Get("/v1/fingerprints/{id}", h.GetFingerprint)
+	r.Post("/v1/fingerprints/match", h.GetPlaybookSuggestions)
+
+	// Federation mesh endpoints
+	r.Get("/v1/federation/mesh/peers", h.ListMeshPeers)
+	r.Post("/v1/federation/mesh/peers", h.AddMeshPeer)
+	r.Delete("/v1/federation/mesh/peers/{node_id}", h.RemoveMeshPeer)
+	r.Get("/v1/federation/mesh/leader", h.GetMeshLeader)
+	r.Get("/v1/federation/mesh/incidents", h.GetCrossRegionIncidents)
+	r.Post("/v1/federation/mesh/gossip", h.ReceiveGossip)
+
+	// War room endpoints
+	r.Get("/v1/rooms", h.ListWarRooms)
+	r.Post("/v1/rooms", h.CreateWarRoom)
+	r.Get("/v1/rooms/{room_id}", h.GetWarRoom)
+	r.Post("/v1/rooms/{room_id}/annotations", h.AddWarRoomAnnotation)
+	r.Post("/v1/rooms/{room_id}/resolve", h.ResolveWarRoom)
+	r.Get("/v1/rooms/{room_id}/report", h.GetWarRoomReport)
 
 	// SSE streaming endpoint
 	sseHandler := NewSSEHandler(h.bus)

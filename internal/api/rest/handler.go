@@ -20,12 +20,15 @@ import (
 	"github.com/workergraph/workergraph/internal/graph"
 	"github.com/workergraph/workergraph/internal/metrics"
 	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
+	"github.com/workergraph/workergraph/internal/notify"
 	"github.com/workergraph/workergraph/internal/playbook"
 	"github.com/workergraph/workergraph/internal/plugin"
 	"github.com/workergraph/workergraph/internal/slo"
 	"github.com/workergraph/workergraph/internal/store"
 	"github.com/workergraph/workergraph/internal/store/replay"
 	"github.com/workergraph/workergraph/internal/tenant"
+	"github.com/workergraph/workergraph/internal/trace"
+	"github.com/workergraph/workergraph/internal/warroom"
 )
 
 // Handler serves the WorkerGraph REST API, providing endpoints for querying
@@ -62,6 +65,13 @@ type Handler struct {
 	cascadeEngine    *detect.CorrelationEngine
 	pluginRegistry   *plugin.Registry
 	marketplaceClient *plugin.MarketplaceClient
+	traceAssembler   *trace.Assembler
+	timeTravelEngine *replay.TimeTravelEngine
+	alertRouter      *notify.AlertRouter
+	fingerprintLib   *detect.FingerprintLibrary
+	meshHub          *federation.MeshHub
+	warRoomStore     *warroom.RoomStore
+	warRoomSync      *warroom.SyncHub
 }
 
 type remediationActionRequest struct {
@@ -112,7 +122,17 @@ func NewHandler(
 	fedHub := federation.NewHub()
 	qParser := chatops.NewParser(queues, incidents, workers)
 	cascadeEng := detect.NewCorrelationEngine(queues, incidents, workers)
-	return &Handler{queues: queues, jobs: jobs, attempts: attempts, workers: workers, pools: pools, incidents: incidents, policies: policies, remediations: remediations, deployments: deployments, owners: owners, audit: audit, graph: graphStore, adapters: adapters, bus: bus, metrics: metricsStore, correlator: correlator, workspaces: tenant.NewWorkspaceStore(), playbookEngine: playbook.NewEngine(nil), clusterEngine: ce, changeCorrelator: cc, sloStore: sloStore, sloComputer: sc, eventLog: eventLog, replayEngine: re, costEngine: costEng, adapterMetrics: adapterMet, federationHub: fedHub, queryParser: qParser, cascadeEngine: cascadeEng, pluginRegistry: plugin.NewRegistry(), marketplaceClient: plugin.NewMarketplaceClient("")}
+	traceAsm := trace.NewAssembler(jobs, queues, attempts)
+	var tte *replay.TimeTravelEngine
+	if eventLog != nil {
+		tte = replay.NewTimeTravelEngine(eventLog)
+	}
+	alertRtr := notify.NewAlertRouter(notify.RoutingConfig{})
+	fpLib := detect.NewFingerprintLibrary(0.7)
+	meshFed := federation.NewMeshHub("local", "default")
+	wrStore := warroom.NewRoomStore()
+	wrSync := warroom.NewSyncHub(wrStore)
+	return &Handler{queues: queues, jobs: jobs, attempts: attempts, workers: workers, pools: pools, incidents: incidents, policies: policies, remediations: remediations, deployments: deployments, owners: owners, audit: audit, graph: graphStore, adapters: adapters, bus: bus, metrics: metricsStore, correlator: correlator, workspaces: tenant.NewWorkspaceStore(), playbookEngine: playbook.NewEngine(nil), clusterEngine: ce, changeCorrelator: cc, sloStore: sloStore, sloComputer: sc, eventLog: eventLog, replayEngine: re, costEngine: costEng, adapterMetrics: adapterMet, federationHub: fedHub, queryParser: qParser, cascadeEngine: cascadeEng, pluginRegistry: plugin.NewRegistry(), marketplaceClient: plugin.NewMarketplaceClient(""), traceAssembler: traceAsm, timeTravelEngine: tte, alertRouter: alertRtr, fingerprintLib: fpLib, meshHub: meshFed, warRoomStore: wrStore, warRoomSync: wrSync}
 }
 
 // CreateWorkspace handles POST /v1/workspaces.
