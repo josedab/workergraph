@@ -1,0 +1,88 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: workergraphscalers.workergraph.io
+  labels:
+    app.kubernetes.io/part-of: workergraph
+spec:
+  group: workergraph.io
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              properties:
+                queueSelector:
+                  type: object
+                  additionalProperties:
+                    type: string
+                scaleTargetRef:
+                  type: object
+                  properties:
+                    kind:
+                      type: string
+                    name:
+                      type: string
+                    apiVersion:
+                      type: string
+                    metricName:
+                      type: string
+                  required: [name]
+                minReplicas:
+                  type: integer
+                  minimum: 0
+                maxReplicas:
+                  type: integer
+                  minimum: 1
+                targetBacklog:
+                  type: integer
+                  minimum: 1
+                targetRetryRate:
+                  type: number
+                sloTarget:
+                  type: number
+                cooldownPeriod:
+                  type: string
+                scaleUpRate:
+                  type: integer
+                  minimum: 1
+                scaleDownRate:
+                  type: integer
+                  minimum: 1
+                blastRadiusLimit:
+                  type: number
+                  minimum: 0
+                  maximum: 1
+                dryRun:
+                  type: boolean
+              required: [scaleTargetRef, maxReplicas, targetBacklog]
+            status:
+              type: object
+              properties:
+                phase:
+                  type: string
+                lastScaleTime:
+                  type: string
+                  format: date-time
+                totalScaleUps:
+                  type: integer
+                totalScaleDowns:
+                  type: integer
+                totalBlocked:
+                  type: integer
+                message:
+                  type: string
+      subresources:
+        status: {}
+  scope: Namespaced
+  names:
+    plural: workergraphscalers
+    singular: workergraphscaler
+    kind: WorkerGraphScaler
+    shortNames:
+      - wgs
