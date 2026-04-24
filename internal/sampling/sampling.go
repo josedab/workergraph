@@ -145,7 +145,10 @@ func (e *Engine) Sample(queueID, jobID, jobType string, payload map[string]inter
 		}
 	}
 
-	// Reservoir sampling
+	// Reservoir sampling (Algorithm R): maintain a fixed-size representative sample.
+	// When the reservoir is not yet full, append directly. Once full, each new item
+	// has a decreasing probability of replacing an existing entry, ensuring every
+	// item seen so far has an equal chance of being in the reservoir.
 	reservoir := e.reservoirs[queueID]
 	if len(reservoir) < cfg.ReservoirSize {
 		e.reservoirs[queueID] = append(reservoir, sample)
@@ -211,6 +214,8 @@ func (e *Engine) GetSizeDistribution(queueID string) *SizeDistribution {
 	}
 }
 
+// percentile returns the value at the given percentile p (0.0–1.0) from a
+// pre-sorted slice of integers using nearest-rank interpolation.
 func percentile(sorted []int, p float64) int {
 	if len(sorted) == 0 {
 		return 0
@@ -222,6 +227,9 @@ func percentile(sorted []int, p float64) int {
 	return sorted[idx]
 }
 
+// computeSchemaHash produces a deterministic hash for a payload's schema by
+// sorting its top-level field names and joining them. Payloads with the same
+// set of keys produce the same hash, enabling schema-version tracking.
 func computeSchemaHash(payload map[string]interface{}) string {
 	fields := extractFields(payload)
 	return strings.Join(fields, ",")
