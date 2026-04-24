@@ -2,6 +2,8 @@ package otel
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"log/slog"
 	"net/http"
 	"time"
@@ -160,4 +162,132 @@ func (m *MetricsEmitter) Flush() {
 		slog.Debug("otel: flushing metrics", "count", len(m.points))
 		m.points = m.points[:0]
 	}
+}
+
+// traceIDKey is the context key for trace context propagation.
+type traceIDKey struct{}
+
+// TraceContext holds propagated trace identifiers for linking queue events
+// to application traces across service boundaries.
+type TraceContext struct {
+	TraceID  string `json:"trace_id"`
+	SpanID   string `json:"span_id"`
+	ParentID string `json:"parent_id,omitempty"`
+	Sampled  bool   `json:"sampled"`
+}
+
+// WithTraceContext injects trace context into a context.Context.
+func WithTraceContext(ctx context.Context, tc TraceContext) context.Context {
+	return context.WithValue(ctx, traceIDKey{}, tc)
+}
+
+// TraceContextFromContext extracts trace context, returning an empty value if absent.
+func TraceContextFromContext(ctx context.Context) (TraceContext, bool) {
+	tc, ok := ctx.Value(traceIDKey{}).(TraceContext)
+	return tc, ok
+}
+
+// ExtractTraceContext parses W3C traceparent header into a TraceContext.
+func ExtractTraceContext(r *http.Request) TraceContext {
+	tp := r.Header.Get("Traceparent")
+	if tp == "" {
+		return TraceContext{TraceID: newTraceID(), SpanID: newSpanID(), Sampled: true}
+	}
+	// Parse "00-traceID-spanID-flags"
+	parts := splitTraceparent(tp)
+	if len(parts) != 4 {
+		return TraceContext{TraceID: newTraceID(), SpanID: newSpanID(), Sampled: true}
+	}
+	return TraceContext{
+		TraceID:  parts[1],
+		SpanID:   newSpanID(),
+		ParentID: parts[2],
+		Sampled:  parts[3] == "01",
+	}
+}
+
+// InjectTraceContext sets the W3C traceparent header on the request.
+func InjectTraceContext(r *http.Request, tc TraceContext) {
+	flags := "00"
+	if tc.Sampled {
+		flags = "01"
+	}
+	r.Header.Set("Traceparent", "00-"+tc.TraceID+"-"+tc.SpanID+"-"+flags)
+}
+
+func splitTraceparent(tp string) []string {
+	var parts []string
+	start := 0
+	for i := 0; i <= len(tp); i++ {
+		if i == len(tp) || tp[i] == '-' {
+			parts = append(parts, tp[start:i])
+			start = i + 1
+		}
+	}
+	return parts
+}
+
+func newTraceID() string {
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		return "00000000000000000000000000000000"
+	}
+	return hex.EncodeToString(buf)
+}
+
+func newSpanID() string {
+	buf := make([]byte, 8)
+	if _, err := rand.Read(buf); err != nil {
+		return "0000000000000000"
+	}
+	return hex.EncodeToString(buf)
+}
+
+// TracePropagationMiddleware extracts trace context from incoming requests
+// and injects it into the request context for downstream propagation.
+func TracePropagationMiddleware(tracer *Tracer) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			tc := ExtractTraceContext(r)
+			ctx := WithTraceContext(r.Context(), tc)
+			ctx, span := tracer.StartSpan(ctx, "http.request",
+				"http.method", r.Method,
+				"http.path", r.URL.Path,
+				"trace.id", tc.TraceID,
+			)
+			defer span.End()
+			w.Header().Set("Traceparent", "00-"+tc.TraceID+"-"+tc.SpanID+"-01")
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
+// RecordAdapterPoll records a metric for an adapter poll cycle.
+func (m *MetricsEmitter) RecordAdapterPoll(adapterName string, eventCount int, duration time.Duration, errored bool) {
+	if !m.tracer.enabled {
+		return
+	}
+	status := "ok"
+	if errored {
+		status = "error"
+	}
+	labels := map[string]string{"adapter": adapterName, "status": status}
+	now := time.Now().UTC()
+	m.points = append(m.points,
+		MetricPoint{Name: "workergraph.adapter.poll_duration_ms", Value: float64(duration.Milliseconds()), Labels: labels, Timestamp: now},
+		MetricPoint{Name: "workergraph.adapter.events_per_poll", Value: float64(eventCount), Labels: labels, Timestamp: now},
+	)
+}
+
+// RecordDetectionRun records metrics for a detection engine cycle.
+func (m *MetricsEmitter) RecordDetectionRun(detectorName string, incidentCount int, duration time.Duration) {
+	if !m.tracer.enabled {
+		return
+	}
+	labels := map[string]string{"detector": detectorName}
+	now := time.Now().UTC()
+	m.points = append(m.points,
+		MetricPoint{Name: "workergraph.detector.run_duration_ms", Value: float64(duration.Milliseconds()), Labels: labels, Timestamp: now},
+		MetricPoint{Name: "workergraph.detector.incidents_found", Value: float64(incidentCount), Labels: labels, Timestamp: now},
+	)
 }
