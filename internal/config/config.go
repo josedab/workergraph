@@ -122,8 +122,13 @@ type CeleryAdapterConfig struct {
 	Enabled       bool   `yaml:"enabled"`
 	BrokerURL     string `yaml:"broker_url"`
 	ResultBackend string `yaml:"result_backend"`
+	RedisAddr     string `yaml:"redis_addr"`
+	RedisPassword string `yaml:"redis_password"`
+	RedisDB       int    `yaml:"redis_db"`
+	RedisTLS      bool   `yaml:"redis_tls"`
 	PollInterval  string `yaml:"poll_interval"`
 	WorkspaceID   string `yaml:"workspace_id"`
+	DemoMode      bool   `yaml:"demo_mode"`
 }
 
 // BullMQAdapterConfig configures the BullMQ (Node.js) job queue adapter.
