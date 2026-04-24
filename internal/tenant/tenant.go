@@ -256,3 +256,113 @@ func newID(prefix string) string {
 	}
 	return fmt.Sprintf("%s_%s", prefix, hex.EncodeToString(buf))
 }
+
+// QuotaConfig defines per-workspace resource limits.
+type QuotaConfig struct {
+	MaxEventsPerHour int `json:"max_events_per_hour" yaml:"max_events_per_hour"`
+	MaxQueues        int `json:"max_queues" yaml:"max_queues"`
+	MaxWorkers       int `json:"max_workers" yaml:"max_workers"`
+	RateLimitRPS     int `json:"rate_limit_rps" yaml:"rate_limit_rps"`
+}
+
+// DefaultQuotas returns default quota configs per plan tier.
+func DefaultQuotas() map[string]QuotaConfig {
+	return map[string]QuotaConfig{
+		"free":       {MaxEventsPerHour: 1000, MaxQueues: 3, MaxWorkers: 10, RateLimitRPS: 10},
+		"pro":        {MaxEventsPerHour: 50000, MaxQueues: 50, MaxWorkers: 200, RateLimitRPS: 100},
+		"enterprise": {MaxEventsPerHour: -1, MaxQueues: -1, MaxWorkers: -1, RateLimitRPS: 1000},
+	}
+}
+
+// UsageMeter tracks per-workspace event counts for quota enforcement.
+type UsageMeter struct {
+	mu     sync.RWMutex
+	counts map[string]*usageWindow
+	quotas map[string]QuotaConfig
+}
+
+type usageWindow struct {
+	count     int64
+	windowEnd time.Time
+}
+
+// NewUsageMeter creates a new per-workspace usage meter.
+func NewUsageMeter(quotas map[string]QuotaConfig) *UsageMeter {
+	if quotas == nil {
+		quotas = DefaultQuotas()
+	}
+	return &UsageMeter{
+		counts: make(map[string]*usageWindow),
+		quotas: quotas,
+	}
+}
+
+// RecordEvent increments the event counter for a workspace and returns
+// whether the workspace is within quota.
+func (m *UsageMeter) RecordEvent(workspaceID, plan string) (bool, string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	quota, ok := m.quotas[plan]
+	if !ok {
+		quota = m.quotas["free"]
+	}
+	if quota.MaxEventsPerHour < 0 {
+		return true, "unlimited"
+	}
+
+	now := time.Now().UTC()
+	window, exists := m.counts[workspaceID]
+	if !exists || now.After(window.windowEnd) {
+		m.counts[workspaceID] = &usageWindow{count: 1, windowEnd: now.Add(time.Hour)}
+		return true, fmt.Sprintf("1/%d events this hour", quota.MaxEventsPerHour)
+	}
+
+	window.count++
+	if window.count > int64(quota.MaxEventsPerHour) {
+		return false, fmt.Sprintf("quota exceeded: %d/%d events this hour", window.count, quota.MaxEventsPerHour)
+	}
+	return true, fmt.Sprintf("%d/%d events this hour", window.count, quota.MaxEventsPerHour)
+}
+
+// GetUsage returns current usage for a workspace.
+func (m *UsageMeter) GetUsage(workspaceID string) (int64, time.Time) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	w, ok := m.counts[workspaceID]
+	if !ok {
+		return 0, time.Time{}
+	}
+	return w.count, w.windowEnd
+}
+
+// QuotaEnforcementMiddleware rejects requests when a workspace exceeds
+// its configured event/rate limits. Requires tenant.Middleware to run first.
+func QuotaEnforcementMiddleware(meter *UsageMeter, store *WorkspaceStore) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			wsID, err := FromContext(r.Context())
+			if err != nil || wsID == "" || wsID == "default" {
+				next.ServeHTTP(w, r)
+				return
+			}
+
+			ws, err := store.Get(wsID)
+			if err != nil {
+				next.ServeHTTP(w, r)
+				return
+			}
+
+			// Only enforce on write operations
+			if r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch {
+				allowed, msg := meter.RecordEvent(wsID, ws.Plan)
+				if !allowed {
+					http.Error(w, fmt.Sprintf(`{"error":"quota exceeded","details":"%s"}`, msg), http.StatusTooManyRequests)
+					return
+				}
+			}
+
+			next.ServeHTTP(w, r)
+		})
+	}
+}
