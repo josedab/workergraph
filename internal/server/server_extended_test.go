@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -238,6 +239,36 @@ func TestSafeGo_PanicRecovery(t *testing.T) {
 	}
 }
 
+func TestSafeGo_WithWaitGroup(t *testing.T) {
+	var wg sync.WaitGroup
+	executed := false
+	safeGo("test-wg", &wg, func() {
+		executed = true
+	})
+	wg.Wait()
+	if !executed {
+		t.Fatal("safeGo fn was not executed")
+	}
+}
+
+func TestSafeGo_PanicWithWaitGroup(t *testing.T) {
+	var wg sync.WaitGroup
+	safeGo("test-wg-panic", &wg, func() {
+		panic("wg panic")
+	})
+	// Should not hang - WaitGroup still decremented after panic
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("WaitGroup not released after panic in safeGo")
+	}
+}
+
 func TestQueuesEndpoint(t *testing.T) {
 	store := memory.NewStore()
 	eventBus := bus.New(16)
@@ -314,4 +345,76 @@ func buildTestSidekiqAdapter(cfg *config.Config, interval time.Duration) adapter
 		return adapters[0].adapter
 	}
 	return nil
+}
+
+func TestBuildAdapters_KafkaEnabled(t *testing.T) {
+	cfg := config.Default()
+	cfg.Adapters.Sidekiq.Enabled = false
+	cfg.Adapters.Celery.Enabled = false
+	cfg.Adapters.BullMQ.Enabled = false
+	cfg.Adapters.Kafka.Enabled = true
+	cfg.Adapters.Kafka.PollInterval = "10s"
+	cfg.Adapters.Kafka.WorkspaceID = "ws-test"
+	cfg.Adapters.Kafka.DemoMode = true
+	registry := adapter.NewRegistry()
+	adapters, err := buildAdapters(cfg, registry)
+	if err != nil {
+		t.Fatalf("buildAdapters failed: %v", err)
+	}
+	if len(adapters) != 1 {
+		t.Fatalf("expected 1 adapter, got %d", len(adapters))
+	}
+	if adapters[0].adapter.Name() != "kafka" {
+		t.Errorf("expected kafka adapter, got %s", adapters[0].adapter.Name())
+	}
+}
+
+func TestBuildAdapters_TemporalEnabled(t *testing.T) {
+	cfg := config.Default()
+	cfg.Adapters.Sidekiq.Enabled = false
+	cfg.Adapters.Celery.Enabled = false
+	cfg.Adapters.BullMQ.Enabled = false
+	cfg.Adapters.Temporal.Enabled = true
+	cfg.Adapters.Temporal.PollInterval = "15s"
+	cfg.Adapters.Temporal.WorkspaceID = "ws-test"
+	cfg.Adapters.Temporal.DemoMode = true
+	registry := adapter.NewRegistry()
+	adapters, err := buildAdapters(cfg, registry)
+	if err != nil {
+		t.Fatalf("buildAdapters failed: %v", err)
+	}
+	if len(adapters) != 1 {
+		t.Fatalf("expected 1 adapter, got %d", len(adapters))
+	}
+}
+
+func TestStartPolling_ContextCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	eventBus := bus.New(16)
+	defer eventBus.Close()
+	logger := slog.Default()
+
+	cfg := config.Default()
+	cfg.Adapters.Celery.Enabled = false
+	cfg.Adapters.BullMQ.Enabled = false
+	registry := adapter.NewRegistry()
+	adapters, err := buildAdapters(cfg, registry)
+	if err != nil || len(adapters) == 0 {
+		t.Fatalf("need at least one adapter: err=%v", err)
+	}
+
+	var wg sync.WaitGroup
+	startPolling(ctx, adapters[0].adapter, 50*time.Millisecond, eventBus, logger, &wg)
+
+	cancel()
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("startPolling did not stop on context cancel")
+	}
 }
