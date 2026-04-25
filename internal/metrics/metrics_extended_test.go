@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"context"
 	"sync"
 	"testing"
 	"time"
@@ -196,5 +197,81 @@ func TestQuery_QueueIDIsolation(t *testing.T) {
 	results2 := s.Query("q-2", now.Add(-time.Hour), now, time.Minute)
 	if len(results2) != 1 {
 		t.Fatalf("expected 1 result for q-2, got %d", len(results2))
+	}
+}
+
+func TestComputeRollup_P95WithSmallDataset(t *testing.T) {
+	// Test P95 with 1 data point
+	points := []MetricPoint{
+		{BacklogDepth: 10, RetryRate: 0.5, WorkerCount: 3, RiskScore: 20},
+	}
+	r := computeRollup(points, "q1", time.Now(), "1h")
+	if r.RetryRateP95 != 0.5 {
+		t.Errorf("P95 with 1 point should equal value, got %f", r.RetryRateP95)
+	}
+
+	// Test P95 with 2 data points
+	points2 := []MetricPoint{
+		{RetryRate: 0.1},
+		{RetryRate: 0.9},
+	}
+	r2 := computeRollup(points2, "q1", time.Now(), "1h")
+	if r2.RetryRateP95 != 0.9 {
+		t.Errorf("P95 with 2 points should be max, got %f", r2.RetryRateP95)
+	}
+}
+
+func TestRecorder_RunContextCancellation(t *testing.T) {
+	s := NewMetricsStore(time.Hour)
+	// Use nil stores since we just want to test cancellation
+	recorder := &Recorder{store: s}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- recorder.Run(ctx) }()
+
+	cancel()
+	select {
+	case err := <-done:
+		if err != context.Canceled {
+			t.Fatalf("expected context.Canceled, got %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Recorder.Run did not exit on context cancel")
+	}
+}
+
+func TestAggregateRollups_P95NotComputable(t *testing.T) {
+	rollups := []RollupPoint{
+		{RetryRateP95: 0.8, SampleCount: 10},
+		{RetryRateP95: 0.9, SampleCount: 20},
+	}
+	r := aggregateRollups(rollups, "q1", time.Now(), "1d")
+	if r.RetryRateP95 != 0 {
+		t.Errorf("P95 should not be computable from rollups, got %f", r.RetryRateP95)
+	}
+}
+
+func TestQuery_WithExistingRollups(t *testing.T) {
+	s := NewMetricsStore(time.Hour)
+	now := time.Now().UTC()
+
+	// Add pre-computed rollups
+	s.mu.Lock()
+	s.rollups = append(s.rollups, RollupPoint{
+		Timestamp:       now.Add(-30 * time.Minute),
+		QueueID:         "q-1",
+		Resolution:      "1h",
+		BacklogDepthAvg: 50,
+		SampleCount:     10,
+	})
+	s.mu.Unlock()
+
+	results := s.Query("q-1", now.Add(-time.Hour), now, time.Hour)
+	if len(results) == 0 {
+		t.Fatal("expected rollup results")
+	}
+	if results[0].Resolution != "1h" {
+		t.Errorf("expected 1h resolution, got %s", results[0].Resolution)
 	}
 }
