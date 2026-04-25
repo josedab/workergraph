@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -206,5 +207,144 @@ func TestUninstall_NotInstalled(t *testing.T) {
 	err := Uninstall("nonexistent-plugin", "9.9.9")
 	if err == nil {
 		t.Fatal("expected error for uninstalling non-existent plugin")
+	}
+}
+
+func TestVersionCompatibility(t *testing.T) {
+	tests := []struct {
+		name           string
+		minVersion     string
+		currentVersion string
+		want           bool
+	}{
+		{"no min version", "", "1.0.0", true},
+		{"exact match", "1.0.0", "1.0.0", true},
+		{"current higher", "1.0.0", "2.0.0", true},
+		{"current lower", "2.0.0", "1.0.0", false},
+		{"patch higher", "1.0.0", "1.0.1", true},
+		{"minor higher", "1.0.0", "1.1.0", true},
+		{"with v prefix", "v1.0.0", "v1.0.0", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := &Manifest{MinVersion: tt.minVersion}
+			got := VersionCompatibility(m, tt.currentVersion)
+			if got != tt.want {
+				t.Errorf("VersionCompatibility(%q, %q) = %v, want %v", tt.minVersion, tt.currentVersion, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCompareVersions(t *testing.T) {
+	tests := []struct {
+		a, b string
+		want int
+	}{
+		{"1.0.0", "1.0.0", 0},
+		{"1.0.0", "2.0.0", -1},
+		{"2.0.0", "1.0.0", 1},
+		{"1.1.0", "1.0.0", 1},
+		{"1.0.1", "1.0.0", 1},
+		{"1.0", "1.0.0", -1},
+		{"v1.0.0", "1.0.0", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.a+"_vs_"+tt.b, func(t *testing.T) {
+			got := compareVersions(tt.a, tt.b)
+			if got != tt.want {
+				t.Errorf("compareVersions(%q, %q) = %d, want %d", tt.a, tt.b, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestGetSDKInfos(t *testing.T) {
+	infos := GetSDKInfos()
+	if len(infos) != 3 {
+		t.Fatalf("expected 3 SDKs, got %d", len(infos))
+	}
+
+	languages := map[string]bool{}
+	for _, info := range infos {
+		languages[info.Language] = true
+		if info.Package == "" {
+			t.Errorf("SDK for %s has empty package", info.Language)
+		}
+		if info.Version == "" {
+			t.Errorf("SDK for %s has empty version", info.Language)
+		}
+		if len(info.Interfaces) == 0 {
+			t.Errorf("SDK for %s has no interfaces", info.Language)
+		}
+		if info.DocsURL == "" {
+			t.Errorf("SDK for %s has empty docs URL", info.Language)
+		}
+	}
+
+	for _, lang := range []string{"go", "node", "python"} {
+		if !languages[lang] {
+			t.Errorf("missing SDK for %s", lang)
+		}
+	}
+}
+
+func TestPluginDocTemplate(t *testing.T) {
+	manifest := &Manifest{
+		Name:        "my-plugin",
+		Version:     "1.0.0",
+		Description: "A test plugin",
+		Author:      "Test Author",
+		License:     "MIT",
+	}
+	doc := PluginDocTemplate(manifest)
+	if doc == "" {
+		t.Fatal("expected non-empty template")
+	}
+	if !strings.Contains(doc, "my-plugin") {
+		t.Error("template should contain plugin name")
+	}
+	if !strings.Contains(doc, "1.0.0") {
+		t.Error("template should contain version")
+	}
+	if !strings.Contains(doc, "Test Author") {
+		t.Error("template should contain author")
+	}
+	if !strings.Contains(doc, "MIT") {
+		t.Error("template should contain license")
+	}
+}
+
+func TestSearch_DescriptionKeyword(t *testing.T) {
+	index := RegistryIndex{
+		Plugins: []RegistryEntry{
+			{Name: "queue-monitor", Type: "detector", Description: "Monitors Redis queues"},
+		},
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(index)
+	}))
+	defer srv.Close()
+
+	mc := NewMarketplaceClient(srv.URL)
+	results, err := mc.Search("", "redis")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("expected 1 result for 'redis' keyword, got %d", len(results))
+	}
+}
+
+func TestPluginDir(t *testing.T) {
+	dir := PluginDir()
+	if dir == "" {
+		t.Fatal("expected non-empty plugin dir")
+	}
+}
+
+func TestIsInstalled_NotInstalled(t *testing.T) {
+	if IsInstalled("nonexistent-plugin", "99.99.99") {
+		t.Fatal("expected not installed for nonexistent plugin")
 	}
 }
