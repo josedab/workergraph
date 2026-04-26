@@ -386,6 +386,11 @@ func NewCollectorBridge(cfg Config) *CollectorBridge {
 // Run starts the bridge: exporter flush loop and periodic topology discovery.
 func (cb *CollectorBridge) Run(ctx context.Context) error {
 	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("panic recovered in topology discovery goroutine", "error", r)
+			}
+		}()
 		ticker := time.NewTicker(30 * time.Second)
 		defer ticker.Stop()
 		for {

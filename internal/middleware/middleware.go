@@ -186,6 +186,11 @@ func RateLimiter(requestsPerMinute int, opts ...RateLimiterOption) func(http.Han
 
 	// Background cleanup of stale entries
 	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("panic recovered in rate limiter cleanup goroutine", "error", r)
+			}
+		}()
 		ticker := time.NewTicker(5 * time.Minute)
 		defer ticker.Stop()
 		for {

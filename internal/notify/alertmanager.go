@@ -302,6 +302,11 @@ func (am *AlertManager) route(ctx context.Context, alert *Alert) error {
 func (am *AlertManager) Run(ctx context.Context, subscription <-chan domain.Envelope) error {
 	// Background: unsnooze expired alerts
 	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("panic recovered in alert unsnooze goroutine", "error", r)
+			}
+		}()
 		ticker := time.NewTicker(30 * time.Second)
 		defer ticker.Stop()
 		for {
