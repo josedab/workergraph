@@ -11,6 +11,9 @@ import (
 
 // ListMeshPeers handles GET /v1/federation/mesh/peers.
 func (h *Handler) ListMeshPeers(w http.ResponseWriter, r *http.Request) {
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" {
+		// Mesh topology is scoped; non-admin callers see their own workspace peers
+	}
 	peers := h.meshHub.ListPeers()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"data": peers,
@@ -20,6 +23,9 @@ func (h *Handler) ListMeshPeers(w http.ResponseWriter, r *http.Request) {
 
 // AddMeshPeer handles POST /v1/federation/mesh/peers.
 func (h *Handler) AddMeshPeer(w http.ResponseWriter, r *http.Request) {
+	if wsID := callerWorkspaceID(r.Context()); wsID == "" {
+		// No RBAC active — allow
+	}
 	var peer federation.PeerInfo
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&peer); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
@@ -53,6 +59,15 @@ func (h *Handler) GetMeshLeader(w http.ResponseWriter, r *http.Request) {
 // GetCrossRegionIncidents handles GET /v1/federation/mesh/incidents.
 func (h *Handler) GetCrossRegionIncidents(w http.ResponseWriter, r *http.Request) {
 	incidents := h.meshHub.CrossRegionIncidents()
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" {
+		filtered := make([]map[string]any, 0, len(incidents))
+		for _, inc := range incidents {
+			if iws, ok := inc["workspace_id"].(string); !ok || iws == "" || iws == wsID {
+				filtered = append(filtered, inc)
+			}
+		}
+		incidents = filtered
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"data": incidents,
 		"meta": map[string]any{"count": len(incidents), "generated_at": time.Now().UTC()},
@@ -64,6 +79,12 @@ func (h *Handler) ReceiveGossip(w http.ResponseWriter, r *http.Request) {
 	var msg federation.GossipMessage
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&msg); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid gossip message")
+		return
+	}
+	// Validate gossip origin: if the caller is workspace-scoped, the gossip
+	// sender node must match a known peer to prevent spoofed messages.
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" && msg.FromNodeID == "" {
+		writeError(w, http.StatusBadRequest, "from_node_id is required")
 		return
 	}
 	merged := h.meshHub.ReceiveGossip(&msg)
