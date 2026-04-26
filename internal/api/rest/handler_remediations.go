@@ -113,17 +113,19 @@ func (h *Handler) ApproveRemediation(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, plan)
 }
 
-// allowedActionParams defines the valid parameter keys per remediation action type.
-var allowedActionParams = map[string]map[string]struct{}{
-	"pause_queue":         {"reason": {}, "duration": {}},
-	"resume_queue":        {"reason": {}},
-	"scale_worker_pool":   {"desired_capacity": {}, "previous_capacity": {}, "reason": {}},
-	"restart_worker_pool": {"rolling": {}, "reason": {}},
+// allowedActionParams returns the valid parameter keys per remediation action type.
+func allowedActionParams() map[string]map[string]struct{} {
+	return map[string]map[string]struct{}{
+		"pause_queue":         {"reason": {}, "duration": {}},
+		"resume_queue":        {"reason": {}},
+		"scale_worker_pool":   {"desired_capacity": {}, "previous_capacity": {}, "reason": {}},
+		"restart_worker_pool": {"rolling": {}, "reason": {}},
+	}
 }
 
 func validateActionParams(actionType string, params map[string]interface{}) error {
 	normalized := strings.ToLower(actionType)
-	allowed, known := allowedActionParams[normalized]
+	allowed, known := allowedActionParams()[normalized]
 	if !known {
 		return fmt.Errorf("unknown remediation action type: %s", actionType)
 	}
