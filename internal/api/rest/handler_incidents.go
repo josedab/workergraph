@@ -166,9 +166,19 @@ func (h *Handler) IncidentAction(w http.ResponseWriter, r *http.Request) {
 	if req.Suppress && h.clusterEngine != nil && incident.Fingerprint != "" {
 		var expiresAt time.Time
 		if req.ExpiresIn != "" {
-			if d, err := time.ParseDuration(req.ExpiresIn); err == nil {
-				expiresAt = time.Now().Add(d)
+			d, err := time.ParseDuration(req.ExpiresIn)
+			if err != nil || d <= 0 {
+				writeError(w, http.StatusBadRequest, "invalid expires_in duration")
+				return
 			}
+			if d > maxSnoozeDuration {
+				writeError(w, http.StatusBadRequest, "suppression duration cannot exceed 7 days")
+				return
+			}
+			expiresAt = time.Now().Add(d)
+		} else {
+			// Default suppression: 1 hour if not specified
+			expiresAt = time.Now().Add(1 * time.Hour)
 		}
 		h.clusterEngine.AddSuppression(domain.SuppressionRule{
 			ID:          newID("supp"),
