@@ -28,6 +28,7 @@ type TimelineStep struct {
 type ReplaySession struct {
 	mu           sync.RWMutex
 	ID           string           `json:"id"`
+	WorkspaceID  string           `json:"workspace_id,omitempty"`
 	StartTime    time.Time        `json:"start_time"`
 	EndTime      time.Time        `json:"end_time"`
 	Steps        []TimelineStep   `json:"steps"`
