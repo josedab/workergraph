@@ -324,13 +324,7 @@ func buildAdapters(cfg *config.Config, registry *adapter.Registry) ([]registered
 }
 
 func startPolling(ctx context.Context, candidate adapter.Adapter, interval time.Duration, eventBus *bus.EventBus, logger *slog.Logger, wg *sync.WaitGroup) {
-	if wg != nil {
-		wg.Add(1)
-	}
-	go func() {
-		if wg != nil {
-			defer wg.Done()
-		}
+	safeGo("adapter-poll:"+candidate.Name(), wg, func() {
 		var since time.Time
 		consecutiveFailures := 0
 		const maxBackoff = 5 * time.Minute
@@ -368,7 +362,7 @@ func startPolling(ctx context.Context, candidate adapter.Adapter, interval time.
 				poll()
 			}
 		}
-	}()
+	})
 }
 
 func parseInterval(raw string) (time.Duration, error) {
