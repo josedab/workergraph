@@ -11,4 +11,5 @@ COPY --from=builder /out/workergraph-server /workergraph-server
 COPY --from=builder /out/workergraph /workergraph
 COPY workergraph.yaml /etc/workergraph/workergraph.yaml
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=3s CMD ["/workergraph-server", "-health"]
 ENTRYPOINT ["/workergraph-server", "-config", "/etc/workergraph/workergraph.yaml"]
