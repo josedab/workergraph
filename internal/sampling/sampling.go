@@ -3,6 +3,7 @@ package sampling
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"math/rand/v2"
 	"regexp"
 	"sort"
@@ -107,7 +108,11 @@ func (e *Engine) Sample(queueID, jobID, jobType string, payload map[string]inter
 	}
 
 	// Track payload size
-	raw, _ := json.Marshal(payload)
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		slog.Warn("sampling: failed to marshal payload", "queue", queueID, "error", err)
+		return nil
+	}
 	payloadSize := len(raw)
 	e.sizes[queueID] = append(e.sizes[queueID], payloadSize)
 

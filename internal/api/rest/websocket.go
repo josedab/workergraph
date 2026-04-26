@@ -205,10 +205,14 @@ func (h *WebSocketHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					severity = update.Severity
 					filterMu.Unlock()
 
-					ack, _ := json.Marshal(map[string]string{
+					ack, err := json.Marshal(map[string]string{
 						"type":   "filter_updated",
 						"status": "ok",
 					})
+					if err != nil {
+						slog.Error("ws: failed to marshal filter ack", "error", err)
+						continue
+					}
 					ws.writeFrame(wsOpText, ack)
 				}
 			}
@@ -216,7 +220,11 @@ func (h *WebSocketHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	// Send connected message
-	connected, _ := json.Marshal(map[string]string{"type": "connected", "status": "ok"})
+	connected, err := json.Marshal(map[string]string{"type": "connected", "status": "ok"})
+	if err != nil {
+		slog.Error("ws: failed to marshal connected message", "error", err)
+		return
+	}
 	if err := ws.writeFrame(wsOpText, connected); err != nil {
 		return
 	}

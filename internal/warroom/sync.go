@@ -340,10 +340,14 @@ func (sh *SyncHub) broadcastPresence(roomID string) {
 	}
 	sh.mu.RUnlock()
 
-	payload, _ := json.Marshal(map[string]interface{}{
+	payload, err := json.Marshal(map[string]interface{}{
 		"users": users,
 		"count": len(users),
 	})
+	if err != nil {
+		slog.Error("warroom: failed to marshal presence payload", "room", roomID, "error", err)
+		return
+	}
 
 	msg := &SyncMessage{
 		Type:      SyncPresence,
