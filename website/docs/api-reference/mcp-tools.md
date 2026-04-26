@@ -5,7 +5,7 @@ sidebar_position: 3
 
 # MCP Tools
 
-The WorkerGraph MCP server currently exposes seven tools.
+The WorkerGraph MCP server currently exposes ten tools.
 
 ## Tool list
 
@@ -123,6 +123,54 @@ The WorkerGraph MCP server currently exposes seven tools.
   "properties": {
     "plan_id": {"type": "string"},
     "approver": {"type": "string"}
+  }
+}
+```
+
+### `trace_transaction`
+
+**Description:** Trace a cross-queue transaction by correlation ID, showing timeline with bottleneck highlighting and critical-path analysis.
+
+**Input schema:**
+
+```json
+{
+  "type": "object",
+  "required": ["correlation_id"],
+  "properties": {
+    "correlation_id": {"type": "string", "description": "The correlation ID linking jobs across queues"}
+  }
+}
+```
+
+### `list_traces`
+
+**Description:** List correlation IDs of cross-queue transactions.
+
+**Input schema:**
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "limit": {"type": "integer", "description": "Maximum number of traces to return (default 50)"}
+  }
+}
+```
+
+### `replay_incident`
+
+**Description:** Replay an incident's lifecycle events for time-travel debugging. Returns a timeline of all events related to the incident within the specified time window.
+
+**Input schema:**
+
+```json
+{
+  "type": "object",
+  "required": ["incident_id"],
+  "properties": {
+    "incident_id": {"type": "string", "description": "The incident ID to replay"},
+    "window_minutes": {"type": "integer", "description": "Time window in minutes to search for events (default 60)"}
   }
 }
 ```
