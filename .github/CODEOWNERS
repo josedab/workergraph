@@ -1,0 +1,38 @@
+# Default owners
+* @workergraph/core-team
+
+# Adapter integrations
+/internal/adapter/ @workergraph/adapter-team
+
+# REST, GraphQL, and MCP API surfaces
+/internal/api/ @workergraph/api-team
+
+# Anomaly detection and correlation engines
+/internal/detect/ @workergraph/detect-team
+
+# Domain models
+/internal/domain/ @workergraph/core-team
+
+# Configuration
+/internal/config/ @workergraph/core-team
+
+# Storage layer
+/internal/store/ @workergraph/storage-team
+
+# Server orchestration
+/internal/server/ @workergraph/core-team
+
+# Notifications
+/internal/notify/ @workergraph/notify-team
+
+# SLO and forecasting
+/internal/slo/ @workergraph/slo-team
+/internal/forecast/ @workergraph/slo-team
+
+# Observability
+/internal/otel/ @workergraph/observability-team
+/internal/metrics/ @workergraph/observability-team
+
+# CI/CD and infrastructure
+/.github/ @workergraph/devops-team
+/deploy/ @workergraph/devops-team
