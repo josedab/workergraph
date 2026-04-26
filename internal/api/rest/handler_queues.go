@@ -139,7 +139,7 @@ func (h *Handler) ListWorkers(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid technology value")
 		return
 	}
-	filters := domain.WorkerFilters{PoolID: r.URL.Query().Get("pool_id"), Status: workerStatus, Region: r.URL.Query().Get("region"), Technology: workerTech, Limit: limit, Offset: offset}
+	filters := domain.WorkerFilters{WorkspaceID: callerWorkspaceID(r.Context()), PoolID: r.URL.Query().Get("pool_id"), Status: workerStatus, Region: r.URL.Query().Get("region"), Technology: workerTech, Limit: limit, Offset: offset}
 	ctx, cancel := storeCtx(r)
 	defer cancel()
 	workers, err := h.workers.ListWorkers(ctx, filters)
@@ -168,6 +168,17 @@ func (h *Handler) QueueForecast(w http.ResponseWriter, r *http.Request) {
 	if queueID == "" {
 		writeError(w, http.StatusBadRequest, "queue_id is required")
 		return
+	}
+
+	// Validate queue ownership
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" {
+		ctx, cancel := storeCtx(r)
+		defer cancel()
+		q, err := h.queues.GetQueue(ctx, queueID)
+		if err != nil || (q.WorkspaceID != "" && q.WorkspaceID != wsID) {
+			writeError(w, http.StatusNotFound, "queue not found")
+			return
+		}
 	}
 
 	horizon := 4 * time.Hour
@@ -222,6 +233,18 @@ func (h *Handler) QueueMetrics(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "queue_id is required")
 		return
 	}
+
+	// Validate queue ownership
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" {
+		ctx, cancel := storeCtx(r)
+		defer cancel()
+		q, err := h.queues.GetQueue(ctx, queueID)
+		if err != nil || (q.WorkspaceID != "" && q.WorkspaceID != wsID) {
+			writeError(w, http.StatusNotFound, "queue not found")
+			return
+		}
+	}
+
 	if h.metrics == nil {
 		writeJSON(w, http.StatusOK, map[string]any{"data": []interface{}{}})
 		return
@@ -259,6 +282,18 @@ func (h *Handler) QueueCapacityPlan(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "queue_id is required")
 		return
 	}
+
+	// Validate queue ownership
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" {
+		ctx, cancel := storeCtx(r)
+		defer cancel()
+		q, err := h.queues.GetQueue(ctx, queueID)
+		if err != nil || (q.WorkspaceID != "" && q.WorkspaceID != wsID) {
+			writeError(w, http.StatusNotFound, "queue not found")
+			return
+		}
+	}
+
 	if h.metrics == nil {
 		writeError(w, http.StatusServiceUnavailable, "metrics store not available")
 		return
