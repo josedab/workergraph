@@ -21,6 +21,7 @@ const (
 type Room struct {
 	ID           string       `json:"id"`
 	IncidentID   string       `json:"incident_id"`
+	WorkspaceID  string       `json:"workspace_id,omitempty"`
 	Title        string       `json:"title"`
 	Status       RoomStatus   `json:"status"`
 	CreatedBy    string       `json:"created_by"`

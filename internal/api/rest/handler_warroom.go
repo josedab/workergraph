@@ -2,6 +2,7 @@ package rest
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -12,7 +13,20 @@ import (
 // ListWarRooms handles GET /v1/rooms.
 func (h *Handler) ListWarRooms(w http.ResponseWriter, r *http.Request) {
 	status := warroom.RoomStatus(r.URL.Query().Get("status"))
+	wsID := callerWorkspaceID(r.Context())
 	rooms := h.warRoomStore.ListRooms(status)
+
+	// Filter by workspace when caller is scoped
+	if wsID != "" {
+		filtered := make([]*warroom.Room, 0, len(rooms))
+		for _, rm := range rooms {
+			if rm.WorkspaceID == wsID {
+				filtered = append(filtered, rm)
+			}
+		}
+		rooms = filtered
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"data": rooms,
 		"meta": map[string]any{"count": len(rooms), "generated_at": time.Now().UTC()},
@@ -36,9 +50,11 @@ func (h *Handler) CreateWarRoom(w http.ResponseWriter, r *http.Request) {
 	}
 	room, err := h.warRoomStore.CreateRoom(body.IncidentID, body.Title, body.CreatedBy)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		slog.Error("failed to create war room", "error", err)
+		writeError(w, http.StatusBadRequest, "failed to create war room")
 		return
 	}
+	room.WorkspaceID = callerWorkspaceID(r.Context())
 	writeJSON(w, http.StatusCreated, map[string]any{"data": room})
 }
 
@@ -47,7 +63,12 @@ func (h *Handler) GetWarRoom(w http.ResponseWriter, r *http.Request) {
 	roomID := chi.URLParam(r, "room_id")
 	room, err := h.warRoomStore.GetRoom(roomID)
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		slog.Error("war room not found", "room_id", roomID, "error", err)
+		writeError(w, http.StatusNotFound, "war room not found")
+		return
+	}
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" && room.WorkspaceID != wsID {
+		writeError(w, http.StatusNotFound, "war room not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": room})
@@ -56,6 +77,13 @@ func (h *Handler) GetWarRoom(w http.ResponseWriter, r *http.Request) {
 // AddWarRoomAnnotation handles POST /v1/rooms/{room_id}/annotations.
 func (h *Handler) AddWarRoomAnnotation(w http.ResponseWriter, r *http.Request) {
 	roomID := chi.URLParam(r, "room_id")
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" {
+		room, err := h.warRoomStore.GetRoom(roomID)
+		if err != nil || room.WorkspaceID != wsID {
+			writeError(w, http.StatusNotFound, "war room not found")
+			return
+		}
+	}
 	var body struct {
 		UserID   string `json:"user_id"`
 		Text     string `json:"text"`
@@ -67,7 +95,8 @@ func (h *Handler) AddWarRoomAnnotation(w http.ResponseWriter, r *http.Request) {
 	}
 	ann, err := h.warRoomStore.AddAnnotation(roomID, body.UserID, body.Text, body.Category)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		slog.Error("failed to add war room annotation", "room_id", roomID, "error", err)
+		writeError(w, http.StatusBadRequest, "failed to add annotation")
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"data": ann})
@@ -76,8 +105,16 @@ func (h *Handler) AddWarRoomAnnotation(w http.ResponseWriter, r *http.Request) {
 // ResolveWarRoom handles POST /v1/rooms/{room_id}/resolve.
 func (h *Handler) ResolveWarRoom(w http.ResponseWriter, r *http.Request) {
 	roomID := chi.URLParam(r, "room_id")
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" {
+		room, err := h.warRoomStore.GetRoom(roomID)
+		if err != nil || room.WorkspaceID != wsID {
+			writeError(w, http.StatusNotFound, "war room not found")
+			return
+		}
+	}
 	if err := h.warRoomStore.ResolveRoom(roomID); err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		slog.Error("failed to resolve war room", "room_id", roomID, "error", err)
+		writeError(w, http.StatusNotFound, "war room not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "resolved"})
@@ -86,9 +123,17 @@ func (h *Handler) ResolveWarRoom(w http.ResponseWriter, r *http.Request) {
 // GetWarRoomReport handles GET /v1/rooms/{room_id}/report.
 func (h *Handler) GetWarRoomReport(w http.ResponseWriter, r *http.Request) {
 	roomID := chi.URLParam(r, "room_id")
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" {
+		room, err := h.warRoomStore.GetRoom(roomID)
+		if err != nil || room.WorkspaceID != wsID {
+			writeError(w, http.StatusNotFound, "war room not found")
+			return
+		}
+	}
 	report, err := h.warRoomSync.GenerateEnhancedReport(roomID)
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		slog.Error("failed to generate war room report", "room_id", roomID, "error", err)
+		writeError(w, http.StatusNotFound, "war room not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": report})

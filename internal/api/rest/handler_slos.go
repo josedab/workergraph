@@ -74,6 +74,7 @@ func (h *Handler) CreateSLO(w http.ResponseWriter, r *http.Request) {
 	if req.Window == "" {
 		req.Window = "7d"
 	}
+	req.WorkspaceID = callerWorkspaceID(r.Context())
 
 	ctx, cancel := storeCtx(r)
 	defer cancel()
