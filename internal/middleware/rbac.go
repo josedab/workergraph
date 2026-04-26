@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -47,6 +48,7 @@ func RBACAuth(keyStore *auth.KeyStore, exemptPaths ...string) func(http.Handler)
 			}
 
 			if !auth.CheckPermission(apiKey.Role, r.Method, r.URL.Path) {
+				slog.Warn("rbac: denied unmatched route", "role", apiKey.Role, "method", r.Method, "path", r.URL.Path)
 				http.Error(w, `{"code":403,"message":"insufficient permissions"}`, http.StatusForbidden)
 				return
 			}
