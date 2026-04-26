@@ -332,13 +332,26 @@ func startPolling(ctx context.Context, candidate adapter.Adapter, interval time.
 			defer wg.Done()
 		}
 		var since time.Time
+		consecutiveFailures := 0
+		const maxBackoff = 5 * time.Minute
+
 		poll := func() {
 			envelopes, err := candidate.Poll(ctx, since)
 			since = time.Now().UTC()
 			if err != nil {
-				logger.Error("adapter poll failed", "adapter", candidate.Name(), "error", err)
+				consecutiveFailures++
+				backoff := time.Duration(1<<min(consecutiveFailures, 8)) * time.Second
+				if backoff > maxBackoff {
+					backoff = maxBackoff
+				}
+				logger.Error("adapter poll failed", "adapter", candidate.Name(), "error", err, "consecutive_failures", consecutiveFailures, "backoff", backoff)
+				select {
+				case <-ctx.Done():
+				case <-time.After(backoff):
+				}
 				return
 			}
+			consecutiveFailures = 0
 			for _, envelope := range envelopes {
 				eventBus.Publish(envelope)
 			}
