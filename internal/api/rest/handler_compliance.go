@@ -63,11 +63,23 @@ func (h *Handler) GenerateComplianceReport(w http.ResponseWriter, r *http.Reques
 	}
 
 	gen := h.getComplianceGenerator()
+	wsID := callerWorkspaceID(r.Context())
 	report, err := gen.GenerateReport(r.Context(), audit.ComplianceFramework(framework), from, to)
 	if err != nil {
 		slog.Error("failed to generate compliance report", "framework", framework, "error", err)
 		writeError(w, http.StatusBadRequest, "failed to generate compliance report")
 		return
+	}
+
+	// Filter evidence by workspace when RBAC is active
+	if wsID != "" {
+		filtered := make([]audit.EvidenceItem, 0, len(report.Evidence))
+		for _, ev := range report.Evidence {
+			if ws, ok := ev.Detail["workspace_id"].(string); !ok || ws == "" || ws == wsID {
+				filtered = append(filtered, ev)
+			}
+		}
+		report.Evidence = filtered
 	}
 
 	if r.URL.Query().Get("format") == "csv" {
