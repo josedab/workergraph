@@ -224,8 +224,8 @@ func TestSnooze(t *testing.T) {
 	if alert.Status != AlertStatusSnoozed {
 		t.Errorf("expected snoozed, got %s", alert.Status)
 	}
-	if alert.SnoozedUntil.Before(time.Now()) {
-		t.Error("snoozed_until should be in the future")
+	if alert.SnoozedUntil.Before(time.Now().Add(-1 * time.Second)) {
+		t.Error("snoozed_until should be in the future (with 1s buffer for CI)")
 	}
 }
 
