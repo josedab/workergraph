@@ -159,12 +159,7 @@ func Run(cfg *config.Config) error {
 		startPolling(ctx, candidate.adapter, candidate.interval, eventBus, logger, &wg)
 	}
 
-	engine := detect.NewEngine(queues, workers, incidents, 10*time.Second)
-	engine.Register(detect.NewBacklogGrowthDetector(15))
-	engine.Register(detect.NewRetryStormDetector(0.25))
-	engine.Register(detect.NewStalledQueueDetector(15, 60))
-	engine.Register(detect.NewHeartbeatGapDetector(45 * time.Second))
-	engine.Register(detect.NewDeadLetterSurgeDetector(nil, 5))
+	engine := buildDetectionEngine(queues, workers, incidents)
 	safeGo("detection-engine", &wg, func() {
 		if err := engine.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			logger.Error("detection engine stopped", "error", err)
@@ -208,41 +203,10 @@ func Run(cfg *config.Config) error {
 	}
 
 	restHandler := rest.NewHandler(queues, jobs, attempts, workers, pools, incidents, policies, remediations, deployments, owners, audit, graph, registry, eventBus, metricsStore, slos, eventLog)
-	restRouter := rest.NewRouter(restHandler, rest.RouterConfig{
-		CORSOrigins: cfg.Server.CORSOrigins,
-		APIKey:      cfg.Server.APIKey,
-		RateLimit:   cfg.Server.RateLimit,
-		KeyStore:    keyStore,
-		AuthEnabled: cfg.Server.Auth.Enabled,
-	})
-	graphqlServer := graphqlapi.NewServer(queues, jobs, attempts, workers, pools, incidents, policies, owners, graphqlapi.WithDevMode(cfg.Server.DevMode))
-	graphqlSubs := graphqlapi.NewSubscriptionHandler(eventBus)
-	mcpServer := mcp.NewServer(queues, jobs, attempts, workers, incidents, policies, owners)
-
-	// Wrap GraphQL and MCP handlers with the same security middleware
-	// applied to the REST router so they are not exposed unprotected.
-	sharedMiddleware := buildSharedMiddleware(cfg, keyStore)
-	wrappedGraphQL := applyMiddleware(graphqlServer.Handler(), sharedMiddleware)
-	wrappedMCP := applyMiddleware(mcpServer.HTTPHandler(), sharedMiddleware)
-
-	mux := http.NewServeMux()
-	mux.Handle("/graphql", wrappedGraphQL)
-	mux.Handle("/graphql/stream", applyMiddleware(graphqlSubs, sharedMiddleware))
-	mux.Handle("/mcp", wrappedMCP)
-	mux.Handle("/v1/otel/ingest", applyMiddleware(otelBridge.Receiver.HTTPHandler(), sharedMiddleware))
-	mux.Handle("/v1/otel/topology", applyMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		edges := otelBridge.Topology.GetTopology()
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"data": edges})
-	}), sharedMiddleware))
-	// Control plane API
-	cpHandler := controlplane.New(nil)
-	agentHub := controlplane.NewAgentHub(cpHandler, func(env domain.Envelope) {
-		eventBus.Publish(env)
-	})
-	mux.Handle("/cp/", http.StripPrefix("/cp", applyMiddleware(cpHandler.HTTPHandler(), sharedMiddleware)))
-	mux.Handle("/cp/v1/agent/", http.StripPrefix("/cp", agentHub.HTTPHandler()))
-	mux.Handle("/", restRouter)
+	mux := buildAPIMux(cfg, restHandler, apiDeps{
+		queues: queues, jobs: jobs, attempts: attempts, workers: workers,
+		pools: pools, incidents: incidents, policies: policies, owners: owners,
+	}, eventBus, keyStore, otelBridge)
 
 	httpServer := &http.Server{Addr: cfg.Server.HTTPAddr, Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 60 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 120 * time.Second, MaxHeaderBytes: 1 << 20}
 	errCh := make(chan error, 1)
@@ -484,4 +448,66 @@ func safeGo(name string, wg *sync.WaitGroup, fn func()) {
 		}()
 		fn()
 	}()
+}
+
+// buildDetectionEngine creates and configures the anomaly detection engine
+// with the standard set of detectors.
+func buildDetectionEngine(queues store.QueueStore, workers store.WorkerStore, incidents store.IncidentStore) *detect.Engine {
+	engine := detect.NewEngine(queues, workers, incidents, 10*time.Second)
+	engine.Register(detect.NewBacklogGrowthDetector(15))
+	engine.Register(detect.NewRetryStormDetector(0.25))
+	engine.Register(detect.NewStalledQueueDetector(15, 60))
+	engine.Register(detect.NewHeartbeatGapDetector(45 * time.Second))
+	engine.Register(detect.NewDeadLetterSurgeDetector(nil, 5))
+	return engine
+}
+
+// apiDeps groups store and service dependencies needed to build the API mux.
+type apiDeps struct {
+	queues    store.QueueStore
+	jobs      store.JobStore
+	attempts  store.AttemptStore
+	workers   store.WorkerStore
+	pools     store.WorkerPoolStore
+	incidents store.IncidentStore
+	policies  store.PolicyStore
+	owners    store.OwnerStore
+}
+
+// buildAPIMux assembles the top-level HTTP mux with REST, GraphQL, MCP,
+// OTel, and control plane routes.
+func buildAPIMux(cfg *config.Config, restHandler *rest.Handler, deps apiDeps, eventBus *bus.EventBus, keyStore *auth.KeyStore, otelBridge *wgotel.CollectorBridge) *http.ServeMux {
+	restRouter := rest.NewRouter(restHandler, rest.RouterConfig{
+		CORSOrigins: cfg.Server.CORSOrigins,
+		APIKey:      cfg.Server.APIKey,
+		RateLimit:   cfg.Server.RateLimit,
+		KeyStore:    keyStore,
+		AuthEnabled: cfg.Server.Auth.Enabled,
+	})
+	graphqlServer := graphqlapi.NewServer(deps.queues, deps.jobs, deps.attempts, deps.workers, deps.pools, deps.incidents, deps.policies, deps.owners, graphqlapi.WithDevMode(cfg.Server.DevMode))
+	graphqlSubs := graphqlapi.NewSubscriptionHandler(eventBus)
+	mcpServer := mcp.NewServer(deps.queues, deps.jobs, deps.attempts, deps.workers, deps.incidents, deps.policies, deps.owners)
+
+	sharedMiddleware := buildSharedMiddleware(cfg, keyStore)
+	wrappedGraphQL := applyMiddleware(graphqlServer.Handler(), sharedMiddleware)
+	wrappedMCP := applyMiddleware(mcpServer.HTTPHandler(), sharedMiddleware)
+
+	mux := http.NewServeMux()
+	mux.Handle("/graphql", wrappedGraphQL)
+	mux.Handle("/graphql/stream", applyMiddleware(graphqlSubs, sharedMiddleware))
+	mux.Handle("/mcp", wrappedMCP)
+	mux.Handle("/v1/otel/ingest", applyMiddleware(otelBridge.Receiver.HTTPHandler(), sharedMiddleware))
+	mux.Handle("/v1/otel/topology", applyMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		edges := otelBridge.Topology.GetTopology()
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"data": edges})
+	}), sharedMiddleware))
+	cpHandler := controlplane.New(nil)
+	agentHub := controlplane.NewAgentHub(cpHandler, func(env domain.Envelope) {
+		eventBus.Publish(env)
+	})
+	mux.Handle("/cp/", http.StripPrefix("/cp", applyMiddleware(cpHandler.HTTPHandler(), sharedMiddleware)))
+	mux.Handle("/cp/v1/agent/", http.StripPrefix("/cp", agentHub.HTTPHandler()))
+	mux.Handle("/", restRouter)
+	return mux
 }
