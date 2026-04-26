@@ -4,6 +4,7 @@
 
 [![CI](https://github.com/workergraph/workergraph/actions/workflows/ci.yml/badge.svg)](https://github.com/workergraph/workergraph/actions/workflows/ci.yml)
 [![Go Report Card](https://goreportcard.com/badge/github.com/workergraph/workergraph)](https://goreportcard.com/report/github.com/workergraph/workergraph)
+[![Coverage](https://img.shields.io/badge/coverage-%E2%89%A575%25-brightgreen)](https://github.com/workergraph/workergraph/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Go Version](https://img.shields.io/badge/Go-1.26%2B-00ADD8?logo=go)](go.mod)
 
@@ -342,7 +343,7 @@ Code is organized around adapters, normalization, detection, API surfaces, store
 
 ## Roadmap
 
-Derived from the product requirements document (`PRD.md`):
+Derived from the product requirements document (`docs/PRD.md`):
 
 - **Phase 0 — Research and Design Partner Discovery**: normalize the model and validate operating pain points.
 - **Phase 1 — OSS Alpha**: adapter SDK, Sidekiq/Celery/BullMQ adapters, queue inventory, read-only APIs, MCP server, and initial detectors.
