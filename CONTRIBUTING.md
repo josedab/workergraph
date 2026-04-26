@@ -171,6 +171,10 @@ make build
 | `install-hooks` | Install git pre-commit hook |
 | `setup` | One-command project bootstrap |
 | `doctor` | Check development environment prerequisites |
+| `test-watch` | Re-run tests on file changes (requires entr) |
+| `validate-api` | Validate OpenAPI spec |
+| `graph` | Generate package dependency graph (requires Graphviz) |
+| `changelog` | Auto-generate changelog entries |
 | `help` | Show available targets |
 
 ### Expectations
@@ -190,6 +194,24 @@ make build
 - **Detection changes**: thresholds, severity, evidence, false-positive behavior
 
 ## Pull Request Process
+
+### Commit Message Format
+
+We use [Conventional Commits](https://www.conventionalcommits.org/) to enable automated changelog generation (`make changelog`). Format your commit messages as:
+
+```
+type(scope): description
+```
+
+Common types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`. Examples:
+
+```
+feat(adapter): add RabbitMQ adapter
+fix(detect): correct stale-queue threshold calculation
+docs: update API endpoint documentation
+```
+
+### Process
 
 1. Open a focused PR with one coherent change set.
 2. Include a clear description covering:
