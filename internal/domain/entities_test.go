@@ -10,6 +10,7 @@ import (
 )
 
 func TestEntitiesJSONRoundTrip(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2025, 5, 2, 10, 30, 0, 0, time.UTC)
 	later := now.Add(5 * time.Minute)
 

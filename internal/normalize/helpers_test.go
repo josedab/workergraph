@@ -8,6 +8,7 @@ import (
 )
 
 func TestStatusFromEventType(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		eventType  string
 		entityType string
@@ -39,6 +40,7 @@ func TestStatusFromEventType(t *testing.T) {
 }
 
 func TestEndedAt(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC)
 	existing := time.Date(2025, 5, 1, 12, 0, 0, 0, time.UTC)
 
@@ -73,6 +75,7 @@ func TestEndedAt(t *testing.T) {
 }
 
 func TestParseQueueStatus(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		raw  string
 		want domain.QueueStatus
@@ -93,6 +96,7 @@ func TestParseQueueStatus(t *testing.T) {
 }
 
 func TestParseJobStatus(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		raw  string
 		want domain.JobStatus
@@ -117,6 +121,7 @@ func TestParseJobStatus(t *testing.T) {
 }
 
 func TestParseAttemptStatus(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		raw  string
 		want domain.AttemptStatus
@@ -137,6 +142,7 @@ func TestParseAttemptStatus(t *testing.T) {
 }
 
 func TestParseWorkerStatus(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		raw  string
 		want domain.WorkerStatus
@@ -157,6 +163,7 @@ func TestParseWorkerStatus(t *testing.T) {
 }
 
 func TestFloatMeta(t *testing.T) {
+	t.Parallel()
 	meta := map[string]interface{}{
 		"f64": float64(1.5),
 		"f32": float32(2.5),
@@ -190,6 +197,7 @@ func TestFloatMeta(t *testing.T) {
 }
 
 func TestIntMeta(t *testing.T) {
+	t.Parallel()
 	meta := map[string]interface{}{
 		"i":   42,
 		"i32": int32(43),
@@ -220,6 +228,7 @@ func TestIntMeta(t *testing.T) {
 }
 
 func TestTimeMeta(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC)
 	meta := map[string]interface{}{
 		"time_val":    now,
@@ -246,6 +255,7 @@ func TestTimeMeta(t *testing.T) {
 }
 
 func TestStringSliceMeta(t *testing.T) {
+	t.Parallel()
 	meta := map[string]interface{}{
 		"strings":    []string{"a", "b"},
 		"interfaces": []interface{}{"c", "d", "", 42},
@@ -268,6 +278,7 @@ func TestStringSliceMeta(t *testing.T) {
 }
 
 func TestCloneMap(t *testing.T) {
+	t.Parallel()
 	t.Run("nil input", func(t *testing.T) {
 		if got := cloneMap(nil); got != nil {
 			t.Errorf("expected nil, got %v", got)
@@ -285,6 +296,7 @@ func TestCloneMap(t *testing.T) {
 }
 
 func TestFirstString(t *testing.T) {
+	t.Parallel()
 	if got := firstString("", "", "c"); got != "c" {
 		t.Errorf("got %q, want c", got)
 	}
@@ -297,6 +309,7 @@ func TestFirstString(t *testing.T) {
 }
 
 func TestFirstFloat(t *testing.T) {
+	t.Parallel()
 	if got := firstFloat(0, 0, 3.14); got != 3.14 {
 		t.Errorf("got %f, want 3.14", got)
 	}
@@ -306,6 +319,7 @@ func TestFirstFloat(t *testing.T) {
 }
 
 func TestFirstInt(t *testing.T) {
+	t.Parallel()
 	if got := firstInt(0, 0, 42); got != 42 {
 		t.Errorf("got %d, want 42", got)
 	}
@@ -315,6 +329,7 @@ func TestFirstInt(t *testing.T) {
 }
 
 func TestFirstTime(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	if got := firstTime(time.Time{}, now); !got.Equal(now) {
 		t.Errorf("got %v, want %v", got, now)
@@ -325,6 +340,7 @@ func TestFirstTime(t *testing.T) {
 }
 
 func TestFirstStringSlice(t *testing.T) {
+	t.Parallel()
 	if got := firstStringSlice(nil, []string{"a", "b"}); len(got) != 2 {
 		t.Errorf("got %v, want [a b]", got)
 	}
@@ -341,6 +357,7 @@ func TestFirstStringSlice(t *testing.T) {
 }
 
 func TestFirstTechnology(t *testing.T) {
+	t.Parallel()
 	if got := firstTechnology("", domain.TechnologySidekiq); got != domain.TechnologySidekiq {
 		t.Errorf("got %q", got)
 	}

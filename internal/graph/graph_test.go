@@ -10,6 +10,7 @@ import (
 )
 
 func TestDependencyGraph_Upstream(t *testing.T) {
+	t.Parallel()
 	g := NewDependencyGraph()
 	g.AddEdge(CausalEdge{FromID: "dep-db", FromType: "dependency", ToID: "queue-a", ToType: "queue", Relation: "depends_on", Weight: 0.8})
 	g.AddEdge(CausalEdge{FromID: "queue-a", FromType: "queue", ToID: "queue-b", ToType: "queue", Relation: "feeds_into", Weight: 0.9})
@@ -21,6 +22,7 @@ func TestDependencyGraph_Upstream(t *testing.T) {
 }
 
 func TestCorrelator_AnalyzeRootCause(t *testing.T) {
+	t.Parallel()
 	s := memory.NewStore()
 	ctx := context.Background()
 
@@ -55,6 +57,7 @@ func TestCorrelator_AnalyzeRootCause(t *testing.T) {
 }
 
 func TestComputeChainConfidence(t *testing.T) {
+	t.Parallel()
 	edges := []CausalEdge{
 		{Weight: 0.9},
 		{Weight: 0.8},

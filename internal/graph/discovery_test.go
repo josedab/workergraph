@@ -10,6 +10,7 @@ import (
 )
 
 func TestDependencyDiscovery_CorrelationIDs(t *testing.T) {
+	t.Parallel()
 	store := memory.NewStore()
 	ctx := context.Background()
 
@@ -45,6 +46,7 @@ func TestDependencyDiscovery_CorrelationIDs(t *testing.T) {
 }
 
 func TestDependencyDiscovery_ManualDependency(t *testing.T) {
+	t.Parallel()
 	dd := NewDependencyDiscovery(nil, nil)
 	dd.AddManualDependency(DiscoveredDependency{
 		FromQueueID: "q1", ToQueueID: "q2", Confidence: 1.0,
@@ -59,6 +61,7 @@ func TestDependencyDiscovery_ManualDependency(t *testing.T) {
 }
 
 func TestHealthPropagator_HealthyQueues(t *testing.T) {
+	t.Parallel()
 	store := memory.NewStore()
 	ctx := context.Background()
 
@@ -85,6 +88,7 @@ func TestHealthPropagator_HealthyQueues(t *testing.T) {
 }
 
 func TestHealthPropagator_UpstreamFailure(t *testing.T) {
+	t.Parallel()
 	store := memory.NewStore()
 	ctx := context.Background()
 
@@ -112,6 +116,7 @@ func TestHealthPropagator_UpstreamFailure(t *testing.T) {
 }
 
 func TestBlastRadius(t *testing.T) {
+	t.Parallel()
 	downstream := map[string][]string{
 		"q1": {"q2", "q3"},
 		"q2": {"q4"},
@@ -123,6 +128,7 @@ func TestBlastRadius(t *testing.T) {
 }
 
 func TestSplitEdgeKey(t *testing.T) {
+	t.Parallel()
 	parts := splitEdgeKey("q1->q2")
 	if len(parts) != 2 || parts[0] != "q1" || parts[1] != "q2" {
 		t.Fatalf("unexpected parts: %v", parts)

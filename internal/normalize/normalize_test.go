@@ -11,6 +11,7 @@ import (
 )
 
 func TestNormalizerProcessesEnvelopeTypes(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 	normalizer := normalize.New(store.Queues(), store.Jobs(), store.Attempts(), store.Workers())

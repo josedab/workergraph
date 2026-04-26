@@ -7,6 +7,7 @@ import (
 )
 
 func TestValidate(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		policy  domain.Policy
@@ -83,6 +84,7 @@ func TestValidate(t *testing.T) {
 }
 
 func TestMatches(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		policy     domain.Policy
@@ -129,6 +131,7 @@ func TestMatches(t *testing.T) {
 }
 
 func TestRequiresApproval(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		mode   domain.ApprovalMode
@@ -151,6 +154,7 @@ func TestRequiresApproval(t *testing.T) {
 }
 
 func TestFilterByActionType(t *testing.T) {
+	t.Parallel()
 	policies := []domain.Policy{
 		{ID: "1", ActionType: "pause_queue"},
 		{ID: "2", ActionType: "scale_workers"},
@@ -174,6 +178,7 @@ func TestFilterByActionType(t *testing.T) {
 }
 
 func TestFindMatching(t *testing.T) {
+	t.Parallel()
 	policies := []domain.Policy{
 		{ID: "1", ActionType: "pause_queue", Scope: "queue:orders"},
 		{ID: "2", ActionType: "scale_workers", Scope: "*"},

@@ -6,6 +6,7 @@ import (
 )
 
 func TestMaintenanceWindowIsActive(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2025, 1, 1, 10, 0, 0, 0, time.UTC)
 	end := time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC)
 	mw := MaintenanceWindow{StartTime: start, EndTime: end}
@@ -31,6 +32,7 @@ func TestMaintenanceWindowIsActive(t *testing.T) {
 }
 
 func TestMaintenanceWindowCoversQueue(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		mw          MaintenanceWindow
@@ -89,6 +91,7 @@ func TestMaintenanceWindowCoversQueue(t *testing.T) {
 }
 
 func TestSLOStatusFunction(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		remaining, total float64
 		want             string
@@ -114,6 +117,7 @@ func TestSLOStatusFunction(t *testing.T) {
 }
 
 func TestEnumValid(t *testing.T) {
+	t.Parallel()
 	t.Run("QueueStatus", func(t *testing.T) {
 		valid := []QueueStatus{QueueStatusHealthy, QueueStatusDegraded, QueueStatusStalled, QueueStatusUnknown, ""}
 		for _, v := range valid {
