@@ -1,6 +1,7 @@
-.PHONY: build test test-all test-integration lint lint-all run clean docker docker-up docker-down fmt fmt-all vet dashboard-dev test-dashboard run-dashboard run-all seed check check-all test-coverage dev install-hooks doctor setup test-single bench install-tools help
+.PHONY: build test test-all test-integration lint lint-all run clean docker docker-up docker-down fmt fmt-all vet dashboard-dev test-dashboard run-dashboard run-all seed check check-all test-coverage dev install-hooks doctor setup test-single bench test-watch install-tools validate-api graph changelog help
 
 VERSION ?= 0.1.0
+RUN_ALL_TIMEOUT ?= 30
 BIN_DIR ?= bin
 DASHBOARD_DIR ?= web/dashboard
 COMPOSE ?= docker compose
@@ -80,7 +81,7 @@ run-all: ## Start server and dashboard together
 	@trap 'kill 0' EXIT; \
 	go run ./cmd/server -config workergraph.yaml & \
 	echo "Waiting for server to be ready..."; \
-	timeout=30; elapsed=0; \
+	timeout=$(RUN_ALL_TIMEOUT); elapsed=0; \
 	until curl -sf http://localhost:8080/health >/dev/null 2>&1; do \
 		sleep 1; elapsed=$$((elapsed + 1)); \
 		if [ $$elapsed -ge $$timeout ]; then \
@@ -145,9 +146,47 @@ test-single: ## Run a single test: make test-single TEST=TestName PKG=./internal
 bench: ## Run benchmarks
 	go test -bench=. -benchmem $$(go list ./... | grep -v /node_modules/)
 
+test-watch: ## Re-run tests on file changes (requires entr)
+	@if command -v entr >/dev/null 2>&1; then \
+		find . -name '*.go' -not -path './vendor/*' | entr -c go test -race ./...; \
+	else \
+		echo "entr not found. Install it for test-watch:"; \
+		echo "  macOS: brew install entr"; \
+		echo "  Linux: apt install entr / yum install entr"; \
+		echo "Falling back to single test run..."; \
+		$(MAKE) test; \
+	fi
+
 install-tools: ## Install optional dev tools (air, golangci-lint)
 	go install github.com/air-verse/air@latest
 	go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.5
+
+validate-api: ## Validate OpenAPI spec
+	npx --yes @redocly/cli lint api/openapi.yaml
+
+graph: ## Generate package dependency graph (requires dot from Graphviz)
+	@if command -v dot >/dev/null 2>&1; then \
+		go mod graph | sed -n 's/^ *//p' | sort -u | \
+		awk 'BEGIN{print "digraph deps {"} {split($$0,a," "); printf "  \"%s\" -> \"%s\";\n", a[1], a[2]} END{print "}"}' | \
+		dot -Tpng -o docs/assets/dep-graph.png && \
+		echo "Dependency graph written to docs/assets/dep-graph.png"; \
+	else \
+		echo "Graphviz (dot) not found. Install it:"; \
+		echo "  macOS: brew install graphviz"; \
+		echo "  Linux: apt install graphviz"; \
+	fi
+
+changelog: ## Auto-generate changelog from conventional commits
+	@if command -v git-cliff >/dev/null 2>&1; then \
+		git-cliff -o CHANGELOG.md && echo "CHANGELOG.md updated with git-cliff"; \
+	elif command -v npx >/dev/null 2>&1; then \
+		npx --yes conventional-changelog-cli -p angular -i CHANGELOG.md -s && \
+		echo "CHANGELOG.md updated with conventional-changelog"; \
+	else \
+		echo "No changelog tool found. Install one:"; \
+		echo "  cargo install git-cliff"; \
+		echo "  npm install -g conventional-changelog-cli"; \
+	fi
 
 doctor: ## Check development environment prerequisites
 	@echo "Checking development prerequisites..."
@@ -171,6 +210,12 @@ doctor: ## Check development environment prerequisites
 		major=$$(echo $$ver | cut -d. -f1); \
 		if [ "$$major" -ge 20 ]; then \
 			echo "✅ node v$$ver"; \
+			if [ -f .nvmrc ]; then \
+				want=$$(cat .nvmrc | tr -d '[:space:]'); \
+				if [ "$$major" != "$$want" ]; then \
+					echo "    ⚠️  .nvmrc expects Node $$want but found $$major"; \
+				fi; \
+			fi; \
 		else \
 			echo "❌ found v$$ver, need 20+ (https://nodejs.org/)"; \
 		fi; \
@@ -200,6 +245,12 @@ doctor: ## Check development environment prerequisites
 		echo "✅ $$(golangci-lint --version 2>/dev/null | head -1)"; \
 	else \
 		echo "⚠️  not found (optional — https://golangci-lint.run/welcome/install/)"; \
+	fi
+	@printf "  entr:            "; \
+	if command -v entr >/dev/null 2>&1; then \
+		echo "✅ installed (enables make test-watch)"; \
+	else \
+		echo "⚠️  not found (optional — enables make test-watch)"; \
 	fi
 	@printf "  pre-commit hook: "; \
 	if [ -f .git/hooks/pre-commit ] && grep -q 'make check' .git/hooks/pre-commit 2>/dev/null; then \
