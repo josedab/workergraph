@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -25,7 +26,8 @@ func (h *Handler) GetReplaySession(w http.ResponseWriter, r *http.Request) {
 
 	session, err := h.timeTravelEngine.GetSession(sessionID)
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		slog.Error("replay session not found", "session_id", sessionID, "error", err)
+		writeError(w, http.StatusNotFound, "replay session not found")
 		return
 	}
 
@@ -65,7 +67,8 @@ func (h *Handler) CreateReplaySession(w http.ResponseWriter, r *http.Request) {
 
 	session, err := h.timeTravelEngine.CreateSession(r.Context(), from, to)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		slog.Error("failed to create replay session", "error", err)
+		writeError(w, http.StatusBadRequest, "failed to create replay session")
 		return
 	}
 
@@ -81,7 +84,8 @@ func (h *Handler) StepReplayForward(w http.ResponseWriter, r *http.Request) {
 	sessionID := chi.URLParam(r, "session_id")
 	snap, err := h.timeTravelEngine.StepForward(r.Context(), sessionID)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		slog.Error("replay step forward failed", "session_id", sessionID, "error", err)
+		writeError(w, http.StatusBadRequest, "failed to step forward")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": snap})
@@ -96,7 +100,8 @@ func (h *Handler) StepReplayBackward(w http.ResponseWriter, r *http.Request) {
 	sessionID := chi.URLParam(r, "session_id")
 	snap, err := h.timeTravelEngine.StepBackward(r.Context(), sessionID)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		slog.Error("replay step backward failed", "session_id", sessionID, "error", err)
+		writeError(w, http.StatusBadRequest, "failed to step backward")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": snap})
@@ -117,7 +122,8 @@ func (h *Handler) JumpReplayToStep(w http.ResponseWriter, r *http.Request) {
 	}
 	snap, err := h.timeTravelEngine.JumpToStep(r.Context(), sessionID, step)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		slog.Error("replay jump failed", "session_id", sessionID, "step", step, "error", err)
+		writeError(w, http.StatusBadRequest, "failed to jump to step")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": snap})

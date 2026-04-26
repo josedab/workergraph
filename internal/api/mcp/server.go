@@ -371,7 +371,8 @@ func (s *Server) handleToolCall(ctx context.Context, id any, request map[string]
 		}
 		txn, err := s.traceAsm.AssembleTrace(ctx, corrID)
 		if err != nil {
-			return rpcResult(id, toolResult("Trace assembly failed", map[string]any{"error": err.Error()})), nil
+			slog.Error("mcp: trace assembly failed", "correlation_id", corrID, "error", err)
+			return rpcResult(id, toolResult("Trace assembly failed", map[string]any{"error": "trace not found"})), nil
 		}
 		return rpcResult(id, toolResult(fmt.Sprintf("Traced transaction %s.", corrID), map[string]any{"data": txn})), nil
 	case "list_traces":
@@ -384,7 +385,8 @@ func (s *Server) handleToolCall(ctx context.Context, id any, request map[string]
 		}
 		traces, err := s.traceAsm.ListTraces(ctx, limit)
 		if err != nil {
-			return rpcResult(id, toolResult("Failed to list traces", map[string]any{"error": err.Error()})), nil
+			slog.Error("mcp: failed to list traces", "error", err)
+			return rpcResult(id, toolResult("Failed to list traces", map[string]any{"error": "internal error"})), nil
 		}
 		return rpcResult(id, toolResult(fmt.Sprintf("Found %d cross-queue transaction(s).", len(traces)), map[string]any{"data": traces, "count": len(traces)})), nil
 	case "replay_incident":
@@ -402,7 +404,8 @@ func (s *Server) handleToolCall(ctx context.Context, id any, request map[string]
 		window := time.Duration(windowMin) * time.Minute
 		result, err := s.replayProv.ReplayIncident(ctx, incidentID, window)
 		if err != nil {
-			return rpcResult(id, toolResult("Incident replay failed", map[string]any{"error": err.Error()})), nil
+			slog.Error("mcp: incident replay failed", "incident_id", incidentID, "error", err)
+			return rpcResult(id, toolResult("Incident replay failed", map[string]any{"error": "replay failed"})), nil
 		}
 		return rpcResult(id, toolResult(fmt.Sprintf("Replayed incident %s.", incidentID), map[string]any{"data": result})), nil
 	default:

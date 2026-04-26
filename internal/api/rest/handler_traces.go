@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -18,7 +19,8 @@ func (h *Handler) GetTrace(w http.ResponseWriter, r *http.Request) {
 
 	txn, err := h.traceAssembler.AssembleTrace(r.Context(), correlationID)
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		slog.Error("failed to assemble trace", "correlation_id", correlationID, "error", err)
+		writeError(w, http.StatusNotFound, "trace not found")
 		return
 	}
 
@@ -41,7 +43,8 @@ func (h *Handler) ListTraces(w http.ResponseWriter, r *http.Request) {
 
 	correlationIDs, err := h.traceAssembler.ListTraces(r.Context(), limit)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		slog.Error("failed to list traces", "error", err)
+		writeError(w, http.StatusInternalServerError, "failed to list traces")
 		return
 	}
 

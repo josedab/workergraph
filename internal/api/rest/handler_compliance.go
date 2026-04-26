@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"log/slog"
 	"net/http"
 	"sync"
 	"time"
@@ -64,7 +65,8 @@ func (h *Handler) GenerateComplianceReport(w http.ResponseWriter, r *http.Reques
 	gen := h.getComplianceGenerator()
 	report, err := gen.GenerateReport(r.Context(), audit.ComplianceFramework(framework), from, to)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		slog.Error("failed to generate compliance report", "framework", framework, "error", err)
+		writeError(w, http.StatusBadRequest, "failed to generate compliance report")
 		return
 	}
 
@@ -72,7 +74,8 @@ func (h *Handler) GenerateComplianceReport(w http.ResponseWriter, r *http.Reques
 		w.Header().Set("Content-Type", "text/csv")
 		w.Header().Set("Content-Disposition", "attachment; filename=compliance-report.csv")
 		if err := gen.ExportCSV(report, w); err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
+			slog.Error("failed to export compliance CSV", "error", err)
+			writeError(w, http.StatusInternalServerError, "failed to export report")
 		}
 		return
 	}

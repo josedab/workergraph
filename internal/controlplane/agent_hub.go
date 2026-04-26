@@ -177,7 +177,8 @@ func (h *AgentHub) handlePush(w http.ResponseWriter, r *http.Request) {
 
 	resp, err := h.HandlePush(r.Context(), req)
 	if err != nil {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+		slog.Error("agent push failed", "error", err)
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication failed"})
 		return
 	}
 	writeJSON(w, http.StatusAccepted, resp)
