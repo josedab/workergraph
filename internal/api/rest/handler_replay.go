@@ -31,6 +31,11 @@ func (h *Handler) GetReplaySession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" && session.WorkspaceID != wsID {
+		writeError(w, http.StatusNotFound, "replay session not found")
+		return
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{"data": session})
 }
 
@@ -72,6 +77,9 @@ func (h *Handler) CreateReplaySession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Associate session with caller's workspace
+	session.WorkspaceID = callerWorkspaceID(r.Context())
+
 	writeJSON(w, http.StatusCreated, map[string]any{"data": session})
 }
 
@@ -82,6 +90,13 @@ func (h *Handler) StepReplayForward(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sessionID := chi.URLParam(r, "session_id")
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" {
+		session, err := h.timeTravelEngine.GetSession(sessionID)
+		if err != nil || session.WorkspaceID != wsID {
+			writeError(w, http.StatusNotFound, "replay session not found")
+			return
+		}
+	}
 	snap, err := h.timeTravelEngine.StepForward(r.Context(), sessionID)
 	if err != nil {
 		slog.Error("replay step forward failed", "session_id", sessionID, "error", err)
@@ -98,6 +113,13 @@ func (h *Handler) StepReplayBackward(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sessionID := chi.URLParam(r, "session_id")
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" {
+		session, err := h.timeTravelEngine.GetSession(sessionID)
+		if err != nil || session.WorkspaceID != wsID {
+			writeError(w, http.StatusNotFound, "replay session not found")
+			return
+		}
+	}
 	snap, err := h.timeTravelEngine.StepBackward(r.Context(), sessionID)
 	if err != nil {
 		slog.Error("replay step backward failed", "session_id", sessionID, "error", err)
@@ -114,6 +136,13 @@ func (h *Handler) JumpReplayToStep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sessionID := chi.URLParam(r, "session_id")
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" {
+		session, err := h.timeTravelEngine.GetSession(sessionID)
+		if err != nil || session.WorkspaceID != wsID {
+			writeError(w, http.StatusNotFound, "replay session not found")
+			return
+		}
+	}
 	stepStr := r.URL.Query().Get("step")
 	step, err := strconv.Atoi(stepStr)
 	if err != nil {
