@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"sort"
 	"sync"
 	"time"
@@ -85,11 +86,14 @@ func (tt *TimeTravelEngine) CreateSession(ctx context.Context, from, to time.Tim
 		return records[i].Timestamp.Before(records[j].Timestamp)
 	})
 
-	steps := make([]TimelineStep, len(records))
+	steps := make([]TimelineStep, 0, len(records))
 	for i, r := range records {
 		var env domain.Envelope
-		json.Unmarshal(r.EnvelopeJSON, &env)
-		steps[i] = TimelineStep{
+		if err := json.Unmarshal(r.EnvelopeJSON, &env); err != nil {
+			slog.Warn("replay: skipping corrupted envelope", "event_id", r.ID, "error", err)
+			continue
+		}
+		steps = append(steps, TimelineStep{
 			Index:      i,
 			Timestamp:  r.Timestamp,
 			EventID:    r.ID,
@@ -97,7 +101,7 @@ func (tt *TimeTravelEngine) CreateSession(ctx context.Context, from, to time.Tim
 			EntityType: r.EntityType,
 			EntityID:   env.EntityID,
 			Adapter:    r.Adapter,
-		}
+		})
 	}
 
 	session := &ReplaySession{
@@ -221,11 +225,14 @@ func (tt *TimeTravelEngine) ReplayIncident(ctx context.Context, incidentID strin
 		return nil, fmt.Errorf("replay: no events found for incident %q", incidentID)
 	}
 
-	timeline := make([]TimelineStep, len(relevant))
+	timeline := make([]TimelineStep, 0, len(relevant))
 	for i, r := range relevant {
 		var env domain.Envelope
-		json.Unmarshal(r.EnvelopeJSON, &env)
-		timeline[i] = TimelineStep{
+		if err := json.Unmarshal(r.EnvelopeJSON, &env); err != nil {
+			slog.Warn("replay: skipping corrupted envelope in incident replay", "incident_id", incidentID, "event_id", r.ID, "error", err)
+			continue
+		}
+		timeline = append(timeline, TimelineStep{
 			Index:      i,
 			Timestamp:  r.Timestamp,
 			EventID:    r.ID,
@@ -233,7 +240,7 @@ func (tt *TimeTravelEngine) ReplayIncident(ctx context.Context, incidentID strin
 			EntityType: r.EntityType,
 			EntityID:   env.EntityID,
 			Adapter:    r.Adapter,
-		}
+		})
 	}
 
 	result := &IncidentReplayResult{
