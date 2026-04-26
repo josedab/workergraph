@@ -16,6 +16,7 @@ import (
 
 	"github.com/workergraph/workergraph/internal/bus"
 	"github.com/workergraph/workergraph/internal/domain"
+	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
 )
 
 // WebSocketHandler manages WebSocket connections and fans out EventBus
@@ -23,12 +24,33 @@ import (
 // bidirectional alternative to the SSE endpoint, supporting filter updates
 // and ping/pong keepalive.
 type WebSocketHandler struct {
-	bus *bus.EventBus
+	bus            *bus.EventBus
+	authEnabled    bool
+	allowedOrigins map[string]struct{}
+	allowAllOrigins bool
+	ipConns        map[string]int
+	ipConnsMu      sync.Mutex
 }
 
+const maxWSConnectionsPerIP = 5
+
 // NewWebSocketHandler creates a new WebSocket handler backed by the given event bus.
-func NewWebSocketHandler(eventBus *bus.EventBus) *WebSocketHandler {
-	return &WebSocketHandler{bus: eventBus}
+func NewWebSocketHandler(eventBus *bus.EventBus, authEnabled bool, corsOrigins []string) *WebSocketHandler {
+	allowed := make(map[string]struct{}, len(corsOrigins))
+	allowAll := false
+	for _, origin := range corsOrigins {
+		if origin == "*" {
+			allowAll = true
+		}
+		allowed[origin] = struct{}{}
+	}
+	return &WebSocketHandler{
+		bus:            eventBus,
+		authEnabled:    authEnabled,
+		allowedOrigins: allowed,
+		allowAllOrigins: allowAll,
+		ipConns:        make(map[string]int),
+	}
 }
 
 const (
@@ -130,10 +152,44 @@ type wsFilterUpdate struct {
 
 // ServeHTTP handles WebSocket upgrade and streams events to the client.
 func (h *WebSocketHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// Reject unauthenticated clients when auth is enabled
+	if h.authEnabled && apimiddleware.GetAPIKey(r.Context()) == nil {
+		http.Error(w, `{"code":401,"message":"authentication required"}`, http.StatusUnauthorized)
+		return
+	}
+
+	// Validate Origin header against CORS allowlist
+	origin := r.Header.Get("Origin")
+	if origin != "" && !h.allowAllOrigins {
+		if _, ok := h.allowedOrigins[origin]; !ok {
+			http.Error(w, "origin not allowed", http.StatusForbidden)
+			return
+		}
+	}
+
 	if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 		http.Error(w, "expected websocket upgrade", http.StatusBadRequest)
 		return
 	}
+
+	// Per-IP connection limit
+	clientIP := extractIP(r)
+	h.ipConnsMu.Lock()
+	if h.ipConns[clientIP] >= maxWSConnectionsPerIP {
+		h.ipConnsMu.Unlock()
+		http.Error(w, "too many WebSocket connections from this IP", http.StatusTooManyRequests)
+		return
+	}
+	h.ipConns[clientIP]++
+	h.ipConnsMu.Unlock()
+	defer func() {
+		h.ipConnsMu.Lock()
+		h.ipConns[clientIP]--
+		if h.ipConns[clientIP] <= 0 {
+			delete(h.ipConns, clientIP)
+		}
+		h.ipConnsMu.Unlock()
+	}()
 
 	key := r.Header.Get("Sec-WebSocket-Key")
 	if key == "" {

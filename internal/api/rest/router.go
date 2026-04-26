@@ -162,11 +162,11 @@ func NewRouter(h *Handler, cfg RouterConfig) http.Handler {
 	r.Get("/v1/rooms/{room_id}/report", h.GetWarRoomReport)
 
 	// SSE streaming endpoint
-	sseHandler := NewSSEHandler(h.bus)
+	sseHandler := NewSSEHandler(h.bus, cfg.AuthEnabled)
 	r.Get("/v1/stream", sseHandler.ServeHTTP)
 
 	// WebSocket streaming endpoint
-	wsHandler := NewWebSocketHandler(h.bus)
+	wsHandler := NewWebSocketHandler(h.bus, cfg.AuthEnabled, cfg.CORSOrigins)
 	r.Get("/v1/ws", wsHandler.ServeHTTP)
 
 	// Plugin management routes

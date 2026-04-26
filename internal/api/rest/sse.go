@@ -12,6 +12,7 @@ import (
 
 	"github.com/workergraph/workergraph/internal/bus"
 	"github.com/workergraph/workergraph/internal/domain"
+	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
 )
 
 const (
@@ -25,11 +26,12 @@ type SSEHandler struct {
 	bus       *bus.EventBus
 	ipConns   map[string]int
 	ipConnsMu sync.Mutex
+	authEnabled bool
 }
 
 // NewSSEHandler creates a new SSE handler backed by the given event bus.
-func NewSSEHandler(eventBus *bus.EventBus) *SSEHandler {
-	return &SSEHandler{bus: eventBus, ipConns: make(map[string]int)}
+func NewSSEHandler(eventBus *bus.EventBus, authEnabled bool) *SSEHandler {
+	return &SSEHandler{bus: eventBus, ipConns: make(map[string]int), authEnabled: authEnabled}
 }
 
 // ServeHTTP handles GET /v1/stream with text/event-stream content type.
@@ -41,6 +43,12 @@ func NewSSEHandler(eventBus *bus.EventBus) *SSEHandler {
 // Supports Last-Event-ID header for reconnection: events with an ID before
 // the client's last seen event are skipped.
 func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// Reject unauthenticated clients when auth is enabled
+	if h.authEnabled && apimiddleware.GetAPIKey(r.Context()) == nil {
+		http.Error(w, `{"code":401,"message":"authentication required"}`, http.StatusUnauthorized)
+		return
+	}
+
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "streaming not supported", http.StatusInternalServerError)

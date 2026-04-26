@@ -54,7 +54,7 @@ func TestMatchesFilter(t *testing.T) {
 
 func TestSSEHandlerHeaders(t *testing.T) {
 	eb := bus.New(10)
-	handler := NewSSEHandler(eb)
+	handler := NewSSEHandler(eb, false)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	req := httptest.NewRequest(http.MethodGet, "/v1/stream", nil).WithContext(ctx)
@@ -100,7 +100,7 @@ func (w *nonFlushWriter) WriteHeader(statusCode int)   { w.code = statusCode }
 
 func TestSSEHandlerNonFlushable(t *testing.T) {
 	eb := bus.New(10)
-	handler := NewSSEHandler(eb)
+	handler := NewSSEHandler(eb, false)
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/stream", nil)
 	w := &nonFlushWriter{}

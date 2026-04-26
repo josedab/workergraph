@@ -30,7 +30,7 @@ func testEnvelope(entityType, entityID, severity string) domain.Envelope {
 
 func TestWebSocketHandler_RejectsNonUpgrade(t *testing.T) {
 	eb := bus.New(10)
-	handler := NewWebSocketHandler(eb)
+	handler := NewWebSocketHandler(eb, false, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/ws", nil)
 	rr := httptest.NewRecorder()
@@ -44,7 +44,7 @@ func TestWebSocketHandler_RejectsNonUpgrade(t *testing.T) {
 
 func TestWebSocketHandler_RequiresSecKey(t *testing.T) {
 	eb := bus.New(10)
-	handler := NewWebSocketHandler(eb)
+	handler := NewWebSocketHandler(eb, false, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/ws", nil)
 	req.Header.Set("Upgrade", "websocket")
@@ -61,7 +61,7 @@ func TestWebSocketHandler_RequiresSecKey(t *testing.T) {
 func TestWsFilterUpdate_EmptyFields(t *testing.T) {
 	// Verify empty filter matches all envelopes (same as SSE behavior)
 	eb := bus.New(10)
-	_ = NewWebSocketHandler(eb)
+	_ = NewWebSocketHandler(eb, false, nil)
 
 	// matchesWSFilter should behave same as matchesFilter
 	env := testEnvelope("queue", "q-1", "sev1")
