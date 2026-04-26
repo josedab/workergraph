@@ -1347,3 +1347,178 @@ curl -X POST http://localhost:8080/v1/replay/sessions/session-1/jump \
 
 ---
 
+## Alerts
+
+### GET /v1/alerts/states
+
+List current alert states across all incidents.
+
+```bash
+curl http://localhost:8080/v1/alerts/states
+```
+
+### POST `/v1/alerts/{incident_id}/acknowledge`
+
+Acknowledge an alert for a specific incident.
+
+```bash
+curl -X POST http://localhost:8080/v1/alerts/incident-1/acknowledge \
+  -H 'Content-Type: application/json' \
+  -d '{"acknowledger":"ops-lead"}'
+```
+
+### POST `/v1/alerts/{fingerprint}/snooze`
+
+Snooze alerts matching a specific fingerprint.
+
+```bash
+curl -X POST http://localhost:8080/v1/alerts/fp-abc123/snooze \
+  -H 'Content-Type: application/json' \
+  -d '{"duration_minutes":30}'
+```
+
+### GET `/v1/alerts/fatigue/{fingerprint}`
+
+Get alert fatigue analysis for a specific fingerprint, showing frequency and noise metrics.
+
+```bash
+curl http://localhost:8080/v1/alerts/fatigue/fp-abc123
+```
+
+---
+
+## Fingerprints
+
+### GET /v1/fingerprints
+
+List known incident fingerprints.
+
+```bash
+curl http://localhost:8080/v1/fingerprints
+```
+
+### GET `/v1/fingerprints/{id}`
+
+Get a specific fingerprint by ID.
+
+```bash
+curl http://localhost:8080/v1/fingerprints/fp-abc123
+```
+
+### POST /v1/fingerprints/match
+
+Match an event against known fingerprints.
+
+```bash
+curl -X POST http://localhost:8080/v1/fingerprints/match \
+  -H 'Content-Type: application/json' \
+  -d '{"event_type":"retry_storm","queue_id":"queue-1","severity":"sev2"}'
+```
+
+---
+
+## Queue Capacity Planning
+
+### GET `/v1/queues/{queue_id}/capacity-plan`
+
+Get capacity planning recommendations for a specific queue based on current metrics and forecasts.
+
+```bash
+curl http://localhost:8080/v1/queues/queue-1/capacity-plan
+```
+
+---
+
+## Compliance
+
+### GET /v1/compliance/frameworks
+
+List available compliance frameworks.
+
+```bash
+curl http://localhost:8080/v1/compliance/frameworks
+```
+
+### GET /v1/compliance/reports
+
+Generate compliance reports against configured frameworks.
+
+```bash
+curl http://localhost:8080/v1/compliance/reports
+```
+
+---
+
+## Traces
+
+### GET /v1/traces
+
+List correlation IDs of cross-queue transactions.
+
+```bash
+curl http://localhost:8080/v1/traces
+```
+
+### GET `/v1/traces/{correlation_id}`
+
+Trace a cross-queue transaction by correlation ID, showing timeline with bottleneck highlighting.
+
+```bash
+curl http://localhost:8080/v1/traces/corr-1
+```
+
+---
+
+## Federation Mesh
+
+### GET /v1/federation/mesh/peers
+
+List federation mesh peers.
+
+```bash
+curl http://localhost:8080/v1/federation/mesh/peers
+```
+
+### POST /v1/federation/mesh/peers
+
+Register a new mesh peer.
+
+```bash
+curl -X POST http://localhost:8080/v1/federation/mesh/peers \
+  -H 'Content-Type: application/json' \
+  -d '{"node_id":"node-2","endpoint":"https://wg-node2.example.com"}'
+```
+
+### DELETE `/v1/federation/mesh/peers/{node_id}`
+
+Remove a mesh peer.
+
+```bash
+curl -X DELETE http://localhost:8080/v1/federation/mesh/peers/node-2
+```
+
+### GET /v1/federation/mesh/leader
+
+Get the current mesh leader.
+
+```bash
+curl http://localhost:8080/v1/federation/mesh/leader
+```
+
+### GET /v1/federation/mesh/incidents
+
+Get incidents aggregated across the federation mesh.
+
+```bash
+curl http://localhost:8080/v1/federation/mesh/incidents
+```
+
+### POST /v1/federation/mesh/gossip
+
+Gossip protocol endpoint for mesh state synchronization.
+
+```bash
+curl -X POST http://localhost:8080/v1/federation/mesh/gossip \
+  -H 'Content-Type: application/json' \
+  -d '{"node_id":"node-1","state":{}}'
+```
