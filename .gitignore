@@ -8,6 +8,7 @@ tmp/
 *.dylib
 *.test
 *.out
+coverage.html
 vendor/
 /cli
 
