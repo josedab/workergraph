@@ -108,7 +108,7 @@ func Run(cfg *config.Config) error {
 		owners = pgStore.Owners()
 		audit = pgStore.Audit()
 		graph = pgStore.Graph()
-		slos = nil // PostgreSQL SLO store not yet implemented
+		slos = pgStore.SLOs()
 	} else {
 		memStore := memory.NewStore()
 		queues = memStore.Queues()
