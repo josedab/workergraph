@@ -1,4 +1,4 @@
-.PHONY: build test test-all test-integration lint lint-all run clean docker docker-up docker-down fmt fmt-all vet dashboard-dev test-dashboard run-dashboard run-all seed check check-all test-coverage dev install-hooks doctor setup test-single help
+.PHONY: build test test-all test-integration lint lint-all run clean docker docker-up docker-down fmt fmt-all vet dashboard-dev test-dashboard run-dashboard run-all seed check check-all test-coverage dev install-hooks doctor setup test-single bench install-tools help
 
 VERSION ?= 0.1.0
 BIN_DIR ?= bin
@@ -141,6 +141,13 @@ setup: ## One-command project bootstrap
 
 test-single: ## Run a single test: make test-single TEST=TestName PKG=./internal/...
 	go test -race -count=1 -run $(TEST) $(PKG)
+
+bench: ## Run benchmarks
+	go test -bench=. -benchmem $$(go list ./... | grep -v /node_modules/)
+
+install-tools: ## Install optional dev tools (air, golangci-lint)
+	go install github.com/air-verse/air@latest
+	go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.5
 
 doctor: ## Check development environment prerequisites
 	@echo "Checking development prerequisites..."
