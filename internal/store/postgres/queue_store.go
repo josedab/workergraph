@@ -14,6 +14,9 @@ import (
 )
 
 func (s *Store) UpsertQueue(ctx context.Context, queue domain.Queue) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if queue.ID == "" {
 		return storepkg.ErrEmptyID
 	}
@@ -50,6 +53,9 @@ func (s *Store) UpsertQueue(ctx context.Context, queue domain.Queue) error {
 }
 
 func (s *Store) ListQueues(ctx context.Context, filters domain.QueueFilters) ([]domain.Queue, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	query := `SELECT id, workspace_id, name, technology, environment, status, risk_score, backlog_depth, retry_rate, drain_eta_seconds, owner_id, policy_ids, source_metadata, created_at, updated_at FROM queues WHERE 1=1`
 	args := make([]interface{}, 0)
 	n := 0
@@ -113,14 +119,21 @@ func (s *Store) ListQueues(ctx context.Context, filters domain.QueueFilters) ([]
 		}
 		q.Technology = domain.Technology(tech)
 		q.Status = domain.QueueStatus(status)
-		json.Unmarshal(policyIDs, &q.PolicyIDs)
-		json.Unmarshal(sourceMeta, &q.SourceMetadata)
+		if err := json.Unmarshal(policyIDs, &q.PolicyIDs); err != nil {
+			slog.Error("failed to unmarshal queue policy_ids", "queue_id", q.ID, "error", err)
+		}
+		if err := json.Unmarshal(sourceMeta, &q.SourceMetadata); err != nil {
+			slog.Error("failed to unmarshal queue source_metadata", "queue_id", q.ID, "error", err)
+		}
 		items = append(items, q)
 	}
 	return items, rows.Err()
 }
 
 func (s *Store) GetQueue(ctx context.Context, id string) (domain.Queue, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Queue{}, err
+	}
 	var q domain.Queue
 	var tech, status string
 	var policyIDs, sourceMeta []byte
@@ -136,7 +149,11 @@ func (s *Store) GetQueue(ctx context.Context, id string) (domain.Queue, error) {
 	}
 	q.Technology = domain.Technology(tech)
 	q.Status = domain.QueueStatus(status)
-	json.Unmarshal(policyIDs, &q.PolicyIDs)
-	json.Unmarshal(sourceMeta, &q.SourceMetadata)
+	if err := json.Unmarshal(policyIDs, &q.PolicyIDs); err != nil {
+		slog.Error("failed to unmarshal queue policy_ids", "queue_id", q.ID, "error", err)
+	}
+	if err := json.Unmarshal(sourceMeta, &q.SourceMetadata); err != nil {
+		slog.Error("failed to unmarshal queue source_metadata", "queue_id", q.ID, "error", err)
+	}
 	return q, nil
 }

@@ -12,6 +12,9 @@ import (
 )
 
 func (s *Store) UpsertWorker(ctx context.Context, worker domain.Worker) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if worker.ID == "" {
 		return storepkg.ErrEmptyID
 	}
@@ -31,6 +34,9 @@ func (s *Store) UpsertWorker(ctx context.Context, worker domain.Worker) error {
 }
 
 func (s *Store) ListWorkers(ctx context.Context, filters domain.WorkerFilters) ([]domain.Worker, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	query := `SELECT id, workspace_id, pool_id, technology, host, region, status, occupancy, last_heartbeat_at FROM workers WHERE 1=1`
 	args := make([]interface{}, 0)
 	n := 0
@@ -82,6 +88,9 @@ func (s *Store) ListWorkers(ctx context.Context, filters domain.WorkerFilters) (
 }
 
 func (s *Store) ListWorkersByPoolIDs(ctx context.Context, poolIDs []string, technology domain.Technology) ([]domain.Worker, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if len(poolIDs) == 0 {
 		return nil, nil
 	}
@@ -114,6 +123,9 @@ func (s *Store) ListWorkersByPoolIDs(ctx context.Context, poolIDs []string, tech
 }
 
 func (s *Store) GetWorker(ctx context.Context, id string) (domain.Worker, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Worker{}, err
+	}
 	var w domain.Worker
 	var tech, status string
 	err := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, pool_id, technology, host, region, status, occupancy, last_heartbeat_at FROM workers WHERE id=$1`, id).
@@ -132,6 +144,9 @@ func (s *Store) GetWorker(ctx context.Context, id string) (domain.Worker, error)
 // --- WorkerPool Store ---
 
 func (s *Store) UpsertWorkerPool(ctx context.Context, pool domain.WorkerPool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if pool.ID == "" {
 		return storepkg.ErrEmptyID
 	}
@@ -148,6 +163,9 @@ func (s *Store) UpsertWorkerPool(ctx context.Context, pool domain.WorkerPool) er
 }
 
 func (s *Store) ListWorkerPools(ctx context.Context) ([]domain.WorkerPool, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id, workspace_id, service, technology, environment, region, desired_capacity, actual_capacity, status FROM worker_pools ORDER BY id`)
 	if err != nil {
 		return nil, wrapErr(err)
@@ -169,6 +187,9 @@ func (s *Store) ListWorkerPools(ctx context.Context) ([]domain.WorkerPool, error
 }
 
 func (s *Store) GetWorkerPool(ctx context.Context, id string) (domain.WorkerPool, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.WorkerPool{}, err
+	}
 	var p domain.WorkerPool
 	var tech, status string
 	err := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, service, technology, environment, region, desired_capacity, actual_capacity, status FROM worker_pools WHERE id=$1`, id).

@@ -13,6 +13,9 @@ import (
 )
 
 func (s *Store) UpsertAttempt(ctx context.Context, attempt domain.Attempt) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if attempt.ID == "" {
 		return storepkg.ErrEmptyID
 	}
@@ -36,6 +39,9 @@ func (s *Store) UpsertAttempt(ctx context.Context, attempt domain.Attempt) error
 }
 
 func (s *Store) ListAttempts(ctx context.Context, filters domain.JobFilters) ([]domain.Attempt, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	query := `SELECT a.id, a.workspace_id, a.job_id, a.worker_id, a.number, a.status, a.started_at, a.ended_at, a.failure_reason, a.dependency FROM attempts a`
 	args := make([]interface{}, 0)
 	n := 0
@@ -82,6 +88,9 @@ func (s *Store) ListAttempts(ctx context.Context, filters domain.JobFilters) ([]
 }
 
 func (s *Store) GetAttempt(ctx context.Context, id string) (domain.Attempt, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Attempt{}, err
+	}
 	var a domain.Attempt
 	var status string
 	var endedAt *time.Time

@@ -12,6 +12,9 @@ import (
 )
 
 func (s *Store) AppendAuditEntry(ctx context.Context, entry domain.AuditEntry) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if entry.ID == "" {
 		return storepkg.ErrEmptyID
 	}
@@ -33,6 +36,9 @@ func (s *Store) AppendAuditEntry(ctx context.Context, entry domain.AuditEntry) e
 }
 
 func (s *Store) ListAuditEntries(ctx context.Context) ([]domain.AuditEntry, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id, workspace_id, action, actor, target_type, target_id, detail, created_at FROM audit_entries ORDER BY created_at DESC, id`)
 	if err != nil {
 		return nil, wrapErr(err)
@@ -45,13 +51,18 @@ func (s *Store) ListAuditEntries(ctx context.Context) ([]domain.AuditEntry, erro
 		if err := rows.Scan(&e.ID, &e.WorkspaceID, &e.Action, &e.Actor, &e.TargetType, &e.TargetID, &detail, &e.CreatedAt); err != nil {
 			return nil, wrapErr(err)
 		}
-		json.Unmarshal(detail, &e.Detail)
+		if err := json.Unmarshal(detail, &e.Detail); err != nil {
+			slog.Error("failed to unmarshal audit_entry detail", "entry_id", e.ID, "error", err)
+		}
 		items = append(items, e)
 	}
 	return items, rows.Err()
 }
 
 func (s *Store) ListAuditEntriesFiltered(ctx context.Context, targetType, targetID string, limit int) ([]domain.AuditEntry, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	query := `SELECT id, workspace_id, action, actor, target_type, target_id, detail, created_at FROM audit_entries WHERE 1=1`
 	args := []any{}
 	argIdx := 1
@@ -82,13 +93,18 @@ func (s *Store) ListAuditEntriesFiltered(ctx context.Context, targetType, target
 		if err := rows.Scan(&e.ID, &e.WorkspaceID, &e.Action, &e.Actor, &e.TargetType, &e.TargetID, &detail, &e.CreatedAt); err != nil {
 			return nil, wrapErr(err)
 		}
-		json.Unmarshal(detail, &e.Detail)
+		if err := json.Unmarshal(detail, &e.Detail); err != nil {
+			slog.Error("failed to unmarshal audit_entry detail", "entry_id", e.ID, "error", err)
+		}
 		items = append(items, e)
 	}
 	return items, rows.Err()
 }
 
 func (s *Store) QueryGraph(ctx context.Context, query domain.GraphQuery) (domain.GraphResponse, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.GraphResponse{}, err
+	}
 	response := domain.GraphResponse{}
 	queues, _ := s.ListQueues(ctx, domain.QueueFilters{})
 	for _, q := range queues {

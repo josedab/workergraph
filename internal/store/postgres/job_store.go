@@ -12,6 +12,9 @@ import (
 )
 
 func (s *Store) UpsertJob(ctx context.Context, job domain.Job) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if job.ID == "" {
 		return storepkg.ErrEmptyID
 	}
@@ -33,6 +36,9 @@ func (s *Store) UpsertJob(ctx context.Context, job domain.Job) error {
 }
 
 func (s *Store) ListJobs(ctx context.Context, filters domain.JobFilters) ([]domain.Job, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	query := `SELECT id, workspace_id, queue_id, job_type, status, correlation_id, payload_classification, created_at, updated_at FROM jobs WHERE 1=1`
 	args := make([]interface{}, 0)
 	n := 0
@@ -87,6 +93,9 @@ func (s *Store) ListJobs(ctx context.Context, filters domain.JobFilters) ([]doma
 }
 
 func (s *Store) GetJob(ctx context.Context, id string) (domain.Job, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Job{}, err
+	}
 	var j domain.Job
 	var status string
 	err := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, queue_id, job_type, status, correlation_id, payload_classification, created_at, updated_at FROM jobs WHERE id=$1`, id).

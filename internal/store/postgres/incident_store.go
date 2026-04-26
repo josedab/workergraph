@@ -14,6 +14,9 @@ import (
 )
 
 func (s *Store) UpsertIncident(ctx context.Context, incident domain.Incident) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if incident.ID == "" {
 		return storepkg.ErrEmptyID
 	}
@@ -47,6 +50,9 @@ func (s *Store) UpsertIncident(ctx context.Context, incident domain.Incident) er
 }
 
 func (s *Store) ListIncidents(ctx context.Context, filters domain.IncidentFilters) ([]domain.Incident, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	query := `SELECT id, workspace_id, inc_type, severity, status, queue_ids, first_seen_at, resolved_at, findings FROM incidents WHERE 1=1`
 	args := make([]interface{}, 0)
 	n := 0
@@ -93,6 +99,9 @@ func (s *Store) ListIncidents(ctx context.Context, filters domain.IncidentFilter
 }
 
 func (s *Store) GetIncident(ctx context.Context, id string) (domain.Incident, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Incident{}, err
+	}
 	var inc domain.Incident
 	var incType, severity, status string
 	var queueIDs, findings []byte
@@ -108,8 +117,12 @@ func (s *Store) GetIncident(ctx context.Context, id string) (domain.Incident, er
 	inc.IncType = domain.IncidentType(incType)
 	inc.Severity = domain.IncidentSeverity(severity)
 	inc.Status = domain.IncidentStatus(status)
-	json.Unmarshal(queueIDs, &inc.QueueIDs)
-	json.Unmarshal(findings, &inc.Findings)
+	if err := json.Unmarshal(queueIDs, &inc.QueueIDs); err != nil {
+		slog.Error("failed to unmarshal incident queue_ids", "incident_id", inc.ID, "error", err)
+	}
+	if err := json.Unmarshal(findings, &inc.Findings); err != nil {
+		slog.Error("failed to unmarshal incident findings", "incident_id", inc.ID, "error", err)
+	}
 	if resolvedAt != nil {
 		inc.ResolvedAt = *resolvedAt
 	}

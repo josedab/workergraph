@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	_ "github.com/lib/pq"
@@ -77,6 +78,9 @@ func (s *Store) Graph() storepkg.GraphStore              { return s }
 
 // Migrate creates all required tables and indexes.
 func (s *Store) Migrate(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	for _, stmt := range migrationStatements {
 		if _, err := s.db.ExecContext(ctx, stmt); err != nil {
 			return fmt.Errorf("postgres: migration failed: %w", err)
@@ -273,8 +277,12 @@ func scanIncident(s scanner) (domain.Incident, error) {
 	inc.IncType = domain.IncidentType(incType)
 	inc.Severity = domain.IncidentSeverity(severity)
 	inc.Status = domain.IncidentStatus(status)
-	json.Unmarshal(queueIDs, &inc.QueueIDs)
-	json.Unmarshal(findings, &inc.Findings)
+	if err := json.Unmarshal(queueIDs, &inc.QueueIDs); err != nil {
+		slog.Error("failed to unmarshal incident queue_ids", "incident_id", inc.ID, "error", err)
+	}
+	if err := json.Unmarshal(findings, &inc.Findings); err != nil {
+		slog.Error("failed to unmarshal incident findings", "incident_id", inc.ID, "error", err)
+	}
 	if resolvedAt != nil {
 		inc.ResolvedAt = *resolvedAt
 	}
