@@ -204,20 +204,15 @@ func TestStream(t *testing.T) {
 	defer cancel()
 
 	sink := make(chan domain.Envelope, 100)
-	if _, err := a.Stream(ctx, sink); err != nil {
+	done, err := a.Stream(ctx, sink)
+	if err != nil {
 		t.Fatalf("stream: %v", err)
 	}
 
-	// Wait for context to expire, then count received events
-	<-ctx.Done()
-	// Drain remaining
-	time.Sleep(50 * time.Millisecond)
-	close(sink)
+	// Wait for the stream goroutine to finish (ensures no concurrent writes to sink)
+	<-done
 
-	count := 0
-	for range sink {
-		count++
-	}
+	count := len(sink)
 	if count < 4 {
 		t.Fatalf("expected at least 4 streamed events, got %d", count)
 	}
