@@ -52,6 +52,13 @@ func (h *APIKeyHandler) CreateKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Prevent privilege escalation: caller cannot create a key with higher privileges
+	callerKey := apimiddleware.GetAPIKey(r.Context())
+	if callerKey != nil && req.Role.Level() > callerKey.Role.Level() {
+		writeError(w, http.StatusForbidden, "cannot create API key with higher privileges than your own")
+		return
+	}
+
 	var expiresAt time.Time
 	if req.ExpiresIn != "" {
 		d, err := time.ParseDuration(req.ExpiresIn)
