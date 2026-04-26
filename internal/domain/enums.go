@@ -217,6 +217,20 @@ func (r Role) Valid() bool {
 	return false
 }
 
+// Level returns a numeric rank for the role, higher means more privileges.
+func (r Role) Level() int {
+	switch r {
+	case RoleViewer:
+		return 1
+	case RoleOperator, RoleAdapterManager, RoleApprover:
+		return 2
+	case RoleAdmin:
+		return 3
+	default:
+		return 0
+	}
+}
+
 // Technology identifies the worker framework or queue technology being monitored.
 type Technology string
 
