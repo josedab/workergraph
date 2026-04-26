@@ -103,3 +103,7 @@ jobs:
 
       - name: Test
         run: npm test
+
+      - name: Validate OpenAPI spec
+        working-directory: .
+        run: npx --yes @redocly/cli lint api/openapi.yaml
