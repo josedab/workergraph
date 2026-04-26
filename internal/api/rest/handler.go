@@ -394,6 +394,15 @@ func (h *Handler) ListDeployments(w http.ResponseWriter, r *http.Request) {
 		h.writeStoreError(w, err, "failed to list deployments")
 		return
 	}
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" {
+		filtered := make([]domain.Deployment, 0, len(deploys))
+		for _, d := range deploys {
+			if d.WorkspaceID == "" || d.WorkspaceID == wsID {
+				filtered = append(filtered, d)
+			}
+		}
+		deploys = filtered
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": deploys})
 }
 
