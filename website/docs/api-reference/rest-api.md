@@ -1238,3 +1238,112 @@ Current response:
   "message": "runtime adapter registration is not implemented yet"
 }
 ```
+
+---
+
+## War Rooms
+
+### GET /v1/rooms
+
+List active war rooms.
+
+```bash
+curl http://localhost:8080/v1/rooms
+```
+
+### POST /v1/rooms
+
+Create a new war room for incident coordination.
+
+```bash
+curl -X POST http://localhost:8080/v1/rooms \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"payments-outage","incident_ids":["incident-1"]}'
+```
+
+### GET `/v1/rooms/{room_id}`
+
+Get war room details including participants, timeline, and linked incidents.
+
+```bash
+curl http://localhost:8080/v1/rooms/room-1
+```
+
+### POST `/v1/rooms/{room_id}/annotations`
+
+Add an annotation or note to a war room timeline.
+
+```bash
+curl -X POST http://localhost:8080/v1/rooms/room-1/annotations \
+  -H 'Content-Type: application/json' \
+  -d '{"author":"ops-lead","text":"Identified root cause: database connection pool exhaustion"}'
+```
+
+### POST `/v1/rooms/{room_id}/resolve`
+
+Resolve a war room and close out the incident coordination session.
+
+```bash
+curl -X POST http://localhost:8080/v1/rooms/room-1/resolve \
+  -H 'Content-Type: application/json' \
+  -d '{"resolution":"Database connection pool limit increased from 20 to 50"}'
+```
+
+### GET `/v1/rooms/{room_id}/report`
+
+Generate a post-mortem report for a war room.
+
+```bash
+curl http://localhost:8080/v1/rooms/room-1/report
+```
+
+---
+
+## Time-Travel Replay
+
+### POST /v1/replay/sessions
+
+Create a new replay session to time-travel through an incident's lifecycle.
+
+```bash
+curl -X POST http://localhost:8080/v1/replay/sessions \
+  -H 'Content-Type: application/json' \
+  -d '{"incident_id":"incident-1","window_minutes":60}'
+```
+
+### GET `/v1/replay/sessions/{session_id}`
+
+Get the current state of a replay session.
+
+```bash
+curl http://localhost:8080/v1/replay/sessions/session-1
+```
+
+### POST `/v1/replay/sessions/{session_id}/forward`
+
+Step forward in the replay timeline.
+
+```bash
+curl -X POST http://localhost:8080/v1/replay/sessions/session-1/forward
+```
+
+### POST `/v1/replay/sessions/{session_id}/backward`
+
+Step backward in the replay timeline.
+
+```bash
+curl -X POST http://localhost:8080/v1/replay/sessions/session-1/backward
+```
+
+### POST `/v1/replay/sessions/{session_id}/jump`
+
+Jump to a specific point in the replay timeline.
+
+```bash
+curl -X POST http://localhost:8080/v1/replay/sessions/session-1/jump \
+  -H 'Content-Type: application/json' \
+  -d '{"timestamp":"2025-05-02T15:30:00Z"}'
+```
+
+---
+
