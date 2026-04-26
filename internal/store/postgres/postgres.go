@@ -21,18 +21,20 @@ type Store struct {
 }
 
 var (
-	_ storepkg.QueueStore       = (*Store)(nil)
-	_ storepkg.JobStore         = (*Store)(nil)
-	_ storepkg.AttemptStore     = (*Store)(nil)
-	_ storepkg.WorkerStore      = (*Store)(nil)
-	_ storepkg.WorkerPoolStore  = (*Store)(nil)
-	_ storepkg.IncidentStore    = (*Store)(nil)
-	_ storepkg.PolicyStore      = (*Store)(nil)
-	_ storepkg.RemediationStore = (*Store)(nil)
-	_ storepkg.DeploymentStore  = (*Store)(nil)
-	_ storepkg.OwnerStore       = (*Store)(nil)
-	_ storepkg.AuditStore       = (*Store)(nil)
-	_ storepkg.GraphStore       = (*Store)(nil)
+	_ storepkg.QueueStore              = (*Store)(nil)
+	_ storepkg.JobStore                = (*Store)(nil)
+	_ storepkg.AttemptStore            = (*Store)(nil)
+	_ storepkg.WorkerStore             = (*Store)(nil)
+	_ storepkg.WorkerPoolStore         = (*Store)(nil)
+	_ storepkg.IncidentStore           = (*Store)(nil)
+	_ storepkg.PolicyStore             = (*Store)(nil)
+	_ storepkg.RemediationStore        = (*Store)(nil)
+	_ storepkg.DeploymentStore         = (*Store)(nil)
+	_ storepkg.OwnerStore              = (*Store)(nil)
+	_ storepkg.AuditStore              = (*Store)(nil)
+	_ storepkg.GraphStore              = (*Store)(nil)
+	_ storepkg.SLOStore                = (*Store)(nil)
+	_ storepkg.MaintenanceWindowStore  = (*Store)(nil)
 )
 
 // NewStore opens a PostgreSQL connection and returns a new Store.
@@ -75,6 +77,8 @@ func (s *Store) Deployments() storepkg.DeploymentStore   { return s }
 func (s *Store) Owners() storepkg.OwnerStore             { return s }
 func (s *Store) Audit() storepkg.AuditStore              { return s }
 func (s *Store) Graph() storepkg.GraphStore              { return s }
+func (s *Store) SLOs() storepkg.SLOStore                 { return s }
+func (s *Store) MaintenanceWindows() storepkg.MaintenanceWindowStore { return s }
 
 // Migrate creates all required tables and indexes.
 func (s *Store) Migrate(ctx context.Context) error {
@@ -231,6 +235,36 @@ var migrationStatements = []string{
 	)`,
 	`CREATE INDEX IF NOT EXISTS idx_audit_entries_target ON audit_entries(target_type, target_id)`,
 	`CREATE INDEX IF NOT EXISTS idx_audit_entries_created_at ON audit_entries(created_at DESC)`,
+	`CREATE TABLE IF NOT EXISTS slos (
+		id TEXT PRIMARY KEY,
+		workspace_id TEXT NOT NULL DEFAULT '',
+		queue_id TEXT NOT NULL DEFAULT '',
+		name TEXT NOT NULL DEFAULT '',
+		description TEXT NOT NULL DEFAULT '',
+		metric TEXT NOT NULL DEFAULT '',
+		target DOUBLE PRECISION NOT NULL DEFAULT 0,
+		window TEXT NOT NULL DEFAULT '',
+		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+	)`,
+	`CREATE INDEX IF NOT EXISTS idx_slos_queue_id ON slos(queue_id)`,
+	`CREATE TABLE IF NOT EXISTS maintenance_windows (
+		id TEXT PRIMARY KEY,
+		workspace_id TEXT NOT NULL DEFAULT '',
+		title TEXT NOT NULL DEFAULT '',
+		description TEXT NOT NULL DEFAULT '',
+		start_time TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		end_time TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		queue_ids JSONB NOT NULL DEFAULT '[]',
+		environments JSONB NOT NULL DEFAULT '[]',
+		recurrence TEXT NOT NULL DEFAULT '',
+		suppress_alerts BOOLEAN NOT NULL DEFAULT false,
+		scale_down_pct INTEGER NOT NULL DEFAULT 0,
+		created_by TEXT NOT NULL DEFAULT '',
+		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+	)`,
+	`CREATE INDEX IF NOT EXISTS idx_maintenance_windows_time ON maintenance_windows(start_time, end_time)`,
 }
 
 func currentUTC() time.Time { return time.Now().UTC() }
