@@ -4,24 +4,38 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+
+	"github.com/workergraph/workergraph/internal/domain"
+	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
 )
 
 // HTTPHandler returns HTTP handlers for the control plane API.
 func (cp *ControlPlane) HTTPHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/plans", cp.handleListPlans)
-	mux.HandleFunc("POST /v1/subscriptions", cp.handleCreateSubscription)
+	mux.HandleFunc("POST /v1/subscriptions", cp.requireAdmin(cp.handleCreateSubscription))
 	mux.HandleFunc("GET /v1/subscriptions", cp.handleListSubscriptions)
-	mux.HandleFunc("POST /v1/agent-tokens", cp.handleIssueAgentToken)
-	mux.HandleFunc("DELETE /v1/agent-tokens", cp.handleRevokeAgentToken)
+	mux.HandleFunc("POST /v1/agent-tokens", cp.requireAdmin(cp.handleIssueAgentToken))
+	mux.HandleFunc("DELETE /v1/agent-tokens", cp.requireAdmin(cp.handleRevokeAgentToken))
 	mux.HandleFunc("GET /v1/agent-tokens", cp.handleListAgentTokens)
 	mux.HandleFunc("GET /v1/usage", cp.handleCheckUsage)
 	mux.HandleFunc("GET /v1/usage/details", cp.handleUsageDetails)
 	mux.HandleFunc("GET /v1/oauth/login", cp.handleOAuthLogin)
-	mux.HandleFunc("POST /v1/users", cp.handleCreateUser)
+	mux.HandleFunc("POST /v1/users", cp.requireAdmin(cp.handleCreateUser))
 	mux.HandleFunc("GET /v1/users", cp.handleGetUser)
-	mux.HandleFunc("POST /v1/provision", cp.handleProvisionWorkspace)
+	mux.HandleFunc("POST /v1/provision", cp.requireAdmin(cp.handleProvisionWorkspace))
 	return mux
+}
+
+// requireAdmin wraps a handler to enforce admin-only access via RBAC context.
+func (cp *ControlPlane) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if key := apimiddleware.GetAPIKey(r.Context()); key != nil && key.Role != domain.RoleAdmin {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "admin access required"})
+			return
+		}
+		next(w, r)
+	}
 }
 
 func (cp *ControlPlane) handleListPlans(w http.ResponseWriter, _ *http.Request) {
