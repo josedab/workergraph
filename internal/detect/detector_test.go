@@ -23,6 +23,7 @@ func (d *stubDetector) Detect(_ context.Context, _ *Snapshot) ([]domain.Incident
 }
 
 func TestNewEngine(t *testing.T) {
+	t.Parallel()
 	t.Run("zero interval defaults to 1 minute", func(t *testing.T) {
 		e := NewEngine(nil, nil, nil, 0)
 		if e.interval != time.Minute {
@@ -46,6 +47,7 @@ func TestNewEngine(t *testing.T) {
 }
 
 func TestRegister(t *testing.T) {
+	t.Parallel()
 	e := NewEngine(nil, nil, nil, time.Minute)
 
 	t.Run("nil detector ignored", func(t *testing.T) {
@@ -64,6 +66,7 @@ func TestRegister(t *testing.T) {
 }
 
 func TestRunOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	t.Run("nil queue store", func(t *testing.T) {
@@ -125,6 +128,7 @@ func TestRunOnce(t *testing.T) {
 }
 
 func TestPersistNewIncidents(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	t.Run("new incident persisted", func(t *testing.T) {
@@ -217,6 +221,7 @@ func TestPersistNewIncidents(t *testing.T) {
 }
 
 func TestIncidentKey(t *testing.T) {
+	t.Parallel()
 	t.Run("deterministic", func(t *testing.T) {
 		inc := domain.Incident{
 			WorkspaceID: "ws", IncType: domain.IncidentTypeBacklogGrowth,
@@ -254,6 +259,7 @@ func TestIncidentKey(t *testing.T) {
 }
 
 func TestUniqueStrings(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		in   []string
@@ -286,6 +292,7 @@ func TestUniqueStrings(t *testing.T) {
 }
 
 func TestRunContextCancellation(t *testing.T) {
+	t.Parallel()
 	s := memory.NewStore()
 	e := NewEngine(s, s, s, time.Minute)
 
@@ -299,6 +306,7 @@ func TestRunContextCancellation(t *testing.T) {
 }
 
 func TestRunNilIncidentStore(t *testing.T) {
+	t.Parallel()
 	s := memory.NewStore()
 	e := NewEngine(s, s, nil, time.Minute)
 	err := e.Run(context.Background())

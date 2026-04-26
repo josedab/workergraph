@@ -8,6 +8,7 @@ import (
 )
 
 func TestRetryStormDetector(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	tests := []struct {

@@ -11,6 +11,7 @@ import (
 )
 
 func TestFingerprint(t *testing.T) {
+	t.Parallel()
 	t.Run("deterministic", func(t *testing.T) {
 		inc := domain.Incident{
 			IncType:  domain.IncidentTypeBacklogGrowth,
@@ -34,6 +35,7 @@ func TestFingerprint(t *testing.T) {
 }
 
 func TestNewClusterEngine(t *testing.T) {
+	t.Parallel()
 	t.Run("zero window defaults to 15min", func(t *testing.T) {
 		ce := NewClusterEngine(nil, 0)
 		if ce.window != 15*time.Minute {
@@ -50,6 +52,7 @@ func TestNewClusterEngine(t *testing.T) {
 }
 
 func TestAssignFingerprint(t *testing.T) {
+	t.Parallel()
 	ce := NewClusterEngine(nil, 15*time.Minute)
 	inc := domain.Incident{
 		IncType:  domain.IncidentTypeRetryStorm,
@@ -63,6 +66,7 @@ func TestAssignFingerprint(t *testing.T) {
 }
 
 func TestGroupIncident(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 
 	t.Run("new fingerprint creates cluster", func(t *testing.T) {
@@ -179,6 +183,7 @@ func TestGroupIncident(t *testing.T) {
 }
 
 func TestListClustersSorted(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	ce := NewClusterEngine(nil, 15*time.Minute)
 	ce.GroupIncident(&domain.Incident{
@@ -202,6 +207,7 @@ func TestListClustersSorted(t *testing.T) {
 }
 
 func TestGetCluster(t *testing.T) {
+	t.Parallel()
 	ce := NewClusterEngine(nil, 15*time.Minute)
 	inc := &domain.Incident{
 		ID: "i1", IncType: domain.IncidentTypeBacklogGrowth,
@@ -229,6 +235,7 @@ func TestGetCluster(t *testing.T) {
 }
 
 func TestSuppression(t *testing.T) {
+	t.Parallel()
 	ce := NewClusterEngine(nil, 15*time.Minute)
 
 	t.Run("no rule", func(t *testing.T) {
@@ -259,6 +266,7 @@ func TestSuppression(t *testing.T) {
 }
 
 func TestRebuildClusters(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := memory.NewStore()
 
@@ -287,6 +295,7 @@ func TestRebuildClusters(t *testing.T) {
 }
 
 func TestSeverityRank(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		sev  domain.IncidentSeverity
 		want int
@@ -306,6 +315,7 @@ func TestSeverityRank(t *testing.T) {
 }
 
 func TestClusterEngineConcurrent(t *testing.T) {
+	t.Parallel()
 	ce := NewClusterEngine(nil, 15*time.Minute)
 	now := time.Now()
 

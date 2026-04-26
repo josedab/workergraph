@@ -9,6 +9,7 @@ import (
 )
 
 func TestDetectors(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		detector   Detector

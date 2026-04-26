@@ -10,6 +10,7 @@ import (
 )
 
 func TestMaintenanceSuppressor_NoWindows(t *testing.T) {
+	t.Parallel()
 	store := memory.NewStore()
 	ms := NewMaintenanceSuppressor(store.MaintenanceWindows(), store.Queues())
 
@@ -20,6 +21,7 @@ func TestMaintenanceSuppressor_NoWindows(t *testing.T) {
 }
 
 func TestMaintenanceSuppressor_ActiveWindow(t *testing.T) {
+	t.Parallel()
 	store := memory.NewStore()
 	ctx := context.Background()
 
@@ -41,6 +43,7 @@ func TestMaintenanceSuppressor_ActiveWindow(t *testing.T) {
 }
 
 func TestMaintenanceSuppressor_InactiveWindow(t *testing.T) {
+	t.Parallel()
 	store := memory.NewStore()
 	ctx := context.Background()
 
@@ -61,6 +64,7 @@ func TestMaintenanceSuppressor_InactiveWindow(t *testing.T) {
 }
 
 func TestMaintenanceSuppressor_FilterIncidents(t *testing.T) {
+	t.Parallel()
 	store := memory.NewStore()
 	ctx := context.Background()
 
@@ -92,6 +96,7 @@ func TestMaintenanceSuppressor_FilterIncidents(t *testing.T) {
 }
 
 func TestMaintenanceWindow_IsActive(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	mw := domain.MaintenanceWindow{
 		StartTime: now.Add(-1 * time.Hour),
@@ -106,6 +111,7 @@ func TestMaintenanceWindow_IsActive(t *testing.T) {
 }
 
 func TestMaintenanceWindow_CoversQueue(t *testing.T) {
+	t.Parallel()
 	mw := domain.MaintenanceWindow{
 		QueueIDs:     []string{"q1", "q2"},
 		Environments: []string{"production"},
@@ -123,6 +129,7 @@ func TestMaintenanceWindow_CoversQueue(t *testing.T) {
 }
 
 func TestPostWindowHealthCheck(t *testing.T) {
+	t.Parallel()
 	store := memory.NewStore()
 	ctx := context.Background()
 

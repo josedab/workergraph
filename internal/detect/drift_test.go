@@ -9,6 +9,7 @@ import (
 )
 
 func TestDriftEngine_NoBaseline(t *testing.T) {
+	t.Parallel()
 	store := memory.NewStore()
 	engine := NewDriftEngine(store.Queues(), store.Workers(), nil)
 
@@ -19,6 +20,7 @@ func TestDriftEngine_NoBaseline(t *testing.T) {
 }
 
 func TestDriftEngine_NoDrift(t *testing.T) {
+	t.Parallel()
 	store := memory.NewStore()
 	ctx := context.Background()
 
@@ -46,6 +48,7 @@ func TestDriftEngine_NoDrift(t *testing.T) {
 }
 
 func TestDriftEngine_MissingQueue(t *testing.T) {
+	t.Parallel()
 	store := memory.NewStore()
 	ctx := context.Background()
 
@@ -68,6 +71,7 @@ func TestDriftEngine_MissingQueue(t *testing.T) {
 }
 
 func TestDriftEngine_ExtraQueue(t *testing.T) {
+	t.Parallel()
 	store := memory.NewStore()
 	ctx := context.Background()
 
@@ -93,6 +97,7 @@ func TestDriftEngine_ExtraQueue(t *testing.T) {
 }
 
 func TestDriftEngine_PolicyViolation(t *testing.T) {
+	t.Parallel()
 	store := memory.NewStore()
 	ctx := context.Background()
 
@@ -116,6 +121,7 @@ func TestDriftEngine_PolicyViolation(t *testing.T) {
 }
 
 func TestDriftEngine_StatusDrift(t *testing.T) {
+	t.Parallel()
 	store := memory.NewStore()
 	ctx := context.Background()
 

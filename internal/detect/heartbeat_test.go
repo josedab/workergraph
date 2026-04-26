@@ -9,6 +9,7 @@ import (
 )
 
 func TestHeartbeatGapDetector(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	threshold := 5 * time.Minute
 

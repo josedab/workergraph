@@ -9,6 +9,7 @@ import (
 )
 
 func TestBacklogGrowthDetector(t *testing.T) {
+	t.Parallel()
 	threshold := 1000
 	d := NewBacklogGrowthDetector(threshold)
 
@@ -78,6 +79,7 @@ func TestBacklogGrowthDetector(t *testing.T) {
 }
 
 func TestBacklogGrowthDetectorDefaultThreshold(t *testing.T) {
+	t.Parallel()
 	d := NewBacklogGrowthDetector(0)
 	if d.threshold != 10000 {
 		t.Fatalf("expected default threshold 10000, got %d", d.threshold)

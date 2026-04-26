@@ -10,6 +10,7 @@ import (
 )
 
 func TestDeadLetterSurgeDetector_SeverityThresholds(t *testing.T) {
+	t.Parallel()
 	threshold := 10
 	detector := NewDeadLetterSurgeDetector(nil, threshold)
 
@@ -58,6 +59,7 @@ func TestDeadLetterSurgeDetector_SeverityThresholds(t *testing.T) {
 }
 
 func TestDeadLetterSurgeDetector_TypeAssertionChain(t *testing.T) {
+	t.Parallel()
 	detector := NewDeadLetterSurgeDetector(nil, 5)
 
 	tests := []struct {
@@ -93,6 +95,7 @@ func TestDeadLetterSurgeDetector_TypeAssertionChain(t *testing.T) {
 }
 
 func TestDeadLetterSurgeDetector_KeyFallback(t *testing.T) {
+	t.Parallel()
 	detector := NewDeadLetterSurgeDetector(nil, 5)
 
 	tests := []struct {
@@ -125,6 +128,7 @@ func TestDeadLetterSurgeDetector_KeyFallback(t *testing.T) {
 }
 
 func TestDeadLetterSurgeDetector_EmptyJobStore(t *testing.T) {
+	t.Parallel()
 	store := memory.NewStore()
 	detector := NewDeadLetterSurgeDetector(store, 10)
 
@@ -141,6 +145,7 @@ func TestDeadLetterSurgeDetector_EmptyJobStore(t *testing.T) {
 }
 
 func TestDeadLetterSurgeDetector_JobStorePath(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := memory.NewStore()
 
@@ -171,6 +176,7 @@ func TestDeadLetterSurgeDetector_JobStorePath(t *testing.T) {
 }
 
 func TestDeadLetterSurgeDetector_DefaultThreshold(t *testing.T) {
+	t.Parallel()
 	detector := NewDeadLetterSurgeDetector(nil, 0)
 	if detector.threshold != 25 {
 		t.Fatalf("expected default threshold 25, got %d", detector.threshold)
@@ -183,6 +189,7 @@ func TestDeadLetterSurgeDetector_DefaultThreshold(t *testing.T) {
 }
 
 func TestDeadLetterSurgeDetector_Name(t *testing.T) {
+	t.Parallel()
 	detector := NewDeadLetterSurgeDetector(nil, 10)
 	if detector.Name() != string(domain.IncidentTypeDeadLetterSurge) {
 		t.Fatalf("expected %s, got %s", domain.IncidentTypeDeadLetterSurge, detector.Name())
@@ -190,6 +197,7 @@ func TestDeadLetterSurgeDetector_Name(t *testing.T) {
 }
 
 func TestDeadLetterSurgeDetector_EmptySnapshot(t *testing.T) {
+	t.Parallel()
 	detector := NewDeadLetterSurgeDetector(nil, 10)
 	snapshot := &Snapshot{Queues: []domain.Queue{}}
 	incidents, err := detector.Detect(context.Background(), snapshot)

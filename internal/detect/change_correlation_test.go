@@ -10,6 +10,7 @@ import (
 )
 
 func TestChangeCorrelator_CorrelateIncident(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	now := time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC)
 
@@ -158,6 +159,7 @@ func TestChangeCorrelator_CorrelateIncident(t *testing.T) {
 }
 
 func TestMinLen(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		a, b, want int
 	}{

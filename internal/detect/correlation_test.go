@@ -10,6 +10,7 @@ import (
 )
 
 func TestCorrelationEngine_AnalyzeIncidents_Empty(t *testing.T) {
+	t.Parallel()
 	s := memory.NewStore()
 	ce := NewCorrelationEngine(s.Queues(), s.Incidents(), s.Workers())
 
@@ -23,6 +24,7 @@ func TestCorrelationEngine_AnalyzeIncidents_Empty(t *testing.T) {
 }
 
 func TestCorrelationEngine_AnalyzeIncidents_CorrelatesPair(t *testing.T) {
+	t.Parallel()
 	s := memory.NewStore()
 	ctx := context.Background()
 
@@ -66,6 +68,7 @@ func TestCorrelationEngine_AnalyzeIncidents_CorrelatesPair(t *testing.T) {
 }
 
 func TestCorrelationEngine_FindRootCause_Isolated(t *testing.T) {
+	t.Parallel()
 	s := memory.NewStore()
 	ctx := context.Background()
 
@@ -97,6 +100,7 @@ func TestCorrelationEngine_FindRootCause_Isolated(t *testing.T) {
 }
 
 func TestCorrelationEngine_RegisterDependency(t *testing.T) {
+	t.Parallel()
 	s := memory.NewStore()
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -139,6 +143,7 @@ func TestCorrelationEngine_RegisterDependency(t *testing.T) {
 }
 
 func TestCorrelationEngine_NoCorrelationForDistantIncidents(t *testing.T) {
+	t.Parallel()
 	s := memory.NewStore()
 	ctx := context.Background()
 	now := time.Now().UTC()
