@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/workergraph/workergraph/internal/domain"
@@ -15,8 +16,12 @@ func (s *Store) UpsertPolicy(ctx context.Context, policy domain.Policy) error {
 	if policy.ID == "" {
 		return storepkg.ErrEmptyID
 	}
-	conditions, _ := json.Marshal(policy.Conditions)
-	_, err := s.db.ExecContext(ctx, `
+	conditions, err := json.Marshal(policy.Conditions)
+	if err != nil {
+		slog.Error("failed to marshal policy conditions", "policy_id", policy.ID, "error", err)
+		conditions = []byte("{}")
+	}
+	_, err = s.db.ExecContext(ctx, `
 		INSERT INTO policies (id, workspace_id, action_type, scope, approval_mode, conditions, max_batch_size)
 		VALUES ($1,$2,$3,$4,$5,$6,$7)
 		ON CONFLICT (id) DO UPDATE SET
@@ -52,14 +57,30 @@ func (s *Store) UpsertRemediationPlan(ctx context.Context, plan domain.Remediati
 	if plan.ID == "" {
 		return storepkg.ErrEmptyID
 	}
-	approvals, _ := json.Marshal(plan.RequiredApprovals)
-	steps, _ := json.Marshal(plan.Steps)
-	rollback, _ := json.Marshal(plan.Rollback)
-	evidence, _ := json.Marshal(plan.Evidence)
+	approvals, err := json.Marshal(plan.RequiredApprovals)
+	if err != nil {
+		slog.Error("failed to marshal remediation_plan required_approvals", "plan_id", plan.ID, "error", err)
+		approvals = []byte("[]")
+	}
+	steps, err := json.Marshal(plan.Steps)
+	if err != nil {
+		slog.Error("failed to marshal remediation_plan steps", "plan_id", plan.ID, "error", err)
+		steps = []byte("[]")
+	}
+	rollback, err := json.Marshal(plan.Rollback)
+	if err != nil {
+		slog.Error("failed to marshal remediation_plan rollback", "plan_id", plan.ID, "error", err)
+		rollback = []byte("{}")
+	}
+	evidence, err := json.Marshal(plan.Evidence)
+	if err != nil {
+		slog.Error("failed to marshal remediation_plan evidence", "plan_id", plan.ID, "error", err)
+		evidence = []byte("[]")
+	}
 	if plan.CreatedAt.IsZero() {
 		plan.CreatedAt = time.Now().UTC()
 	}
-	_, err := s.db.ExecContext(ctx, `
+	_, err = s.db.ExecContext(ctx, `
 		INSERT INTO remediation_plans (id, workspace_id, incident_id, risk_level, status, summary, required_approvals, steps, rollback, evidence, created_by, created_at)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 		ON CONFLICT (id) DO UPDATE SET

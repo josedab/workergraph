@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/workergraph/workergraph/internal/domain"
@@ -14,11 +15,15 @@ func (s *Store) AppendAuditEntry(ctx context.Context, entry domain.AuditEntry) e
 	if entry.ID == "" {
 		return storepkg.ErrEmptyID
 	}
-	detail, _ := json.Marshal(entry.Detail)
+	detail, err := json.Marshal(entry.Detail)
+	if err != nil {
+		slog.Error("failed to marshal audit_entry detail", "entry_id", entry.ID, "error", err)
+		detail = []byte("{}")
+	}
 	if entry.CreatedAt.IsZero() {
 		entry.CreatedAt = time.Now().UTC()
 	}
-	_, err := s.db.ExecContext(ctx, `
+	_, err = s.db.ExecContext(ctx, `
 		INSERT INTO audit_entries (id, workspace_id, action, actor, target_type, target_id, detail, created_at)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
 		ON CONFLICT (id) DO NOTHING`,

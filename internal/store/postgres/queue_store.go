@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/workergraph/workergraph/internal/domain"
@@ -16,14 +17,22 @@ func (s *Store) UpsertQueue(ctx context.Context, queue domain.Queue) error {
 	if queue.ID == "" {
 		return storepkg.ErrEmptyID
 	}
-	policyIDs, _ := json.Marshal(queue.PolicyIDs)
-	sourceMeta, _ := json.Marshal(queue.SourceMetadata)
+	policyIDs, err := json.Marshal(queue.PolicyIDs)
+	if err != nil {
+		slog.Error("failed to marshal queue policy_ids", "queue_id", queue.ID, "error", err)
+		policyIDs = []byte("[]")
+	}
+	sourceMeta, err := json.Marshal(queue.SourceMetadata)
+	if err != nil {
+		slog.Error("failed to marshal queue source_metadata", "queue_id", queue.ID, "error", err)
+		sourceMeta = []byte("{}")
+	}
 	now := time.Now().UTC()
 	if queue.CreatedAt.IsZero() {
 		queue.CreatedAt = now
 	}
 	queue.UpdatedAt = now
-	_, err := s.db.ExecContext(ctx, `
+	_, err = s.db.ExecContext(ctx, `
 		INSERT INTO queues (id, workspace_id, name, technology, environment, status, risk_score, backlog_depth, retry_rate, drain_eta_seconds, owner_id, policy_ids, source_metadata, created_at, updated_at)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
 		ON CONFLICT (id) DO UPDATE SET

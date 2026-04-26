@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/workergraph/workergraph/internal/domain"
@@ -16,8 +17,16 @@ func (s *Store) UpsertIncident(ctx context.Context, incident domain.Incident) er
 	if incident.ID == "" {
 		return storepkg.ErrEmptyID
 	}
-	queueIDs, _ := json.Marshal(incident.QueueIDs)
-	findings, _ := json.Marshal(incident.Findings)
+	queueIDs, err := json.Marshal(incident.QueueIDs)
+	if err != nil {
+		slog.Error("failed to marshal incident queue_ids", "incident_id", incident.ID, "error", err)
+		queueIDs = []byte("[]")
+	}
+	findings, err := json.Marshal(incident.Findings)
+	if err != nil {
+		slog.Error("failed to marshal incident findings", "incident_id", incident.ID, "error", err)
+		findings = []byte("[]")
+	}
 	var resolvedAt *time.Time
 	if !incident.ResolvedAt.IsZero() {
 		resolvedAt = &incident.ResolvedAt
@@ -25,7 +34,7 @@ func (s *Store) UpsertIncident(ctx context.Context, incident domain.Incident) er
 	if incident.FirstSeenAt.IsZero() {
 		incident.FirstSeenAt = time.Now().UTC()
 	}
-	_, err := s.db.ExecContext(ctx, `
+	_, err = s.db.ExecContext(ctx, `
 		INSERT INTO incidents (id, workspace_id, inc_type, severity, status, queue_ids, first_seen_at, resolved_at, findings)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
 		ON CONFLICT (id) DO UPDATE SET
