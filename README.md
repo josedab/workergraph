@@ -16,7 +16,7 @@ Today, the repository provides the core control-plane building blocks: demo adap
 
 ## Key Features
 
-- **Multi-System Adapters** — Available today for **Sidekiq**, **Celery**, **BullMQ**, plus a **generic ingest adapter** for normalized webhook-style events.
+- **Multi-System Adapters** — Available today for **Sidekiq**, **Celery**, **BullMQ**, **Temporal**, **SQS**, **Kafka**, **Kubernetes**, and **OTEL**, plus a **generic ingest adapter** for normalized webhook-style events.
 - **Normalized Event Model** — A shared envelope and entity schema for queues, jobs, attempts, workers, incidents, and remediation state.
 - **Operational Graph** — Query relationships between queues, jobs, attempts, workers, pools, and incidents through the graph store and APIs.
 - **Risk Detection** — Built-in detectors for backlog growth, retry storms, stalled queues, heartbeat gaps, and dead-letter surges.
@@ -69,15 +69,15 @@ WorkerGraph is composed of six primary layers:
                +----------+-----------+      +----------------------+
                           ^
                           |
-              +-----------+---------------------------------------------------+
-              |                   Event Bus / Ingest Pipeline                  |
-              +-----------+------------+-------------+-------------+-----------+
-                          ^            ^             ^             ^
-                          |            |             |             |
-                +---------+--+ +-------+---+ +-------+---+ +------+-------+
-                | Sidekiq    | | Celery    | | BullMQ    | | Temporal /   |
-                | Adapter    | | Adapter   | | Adapter   | | Generic      |
-                +------------+ +-----------+ +-----------+ +--------------+
+    +---------------------------------------------------------------------------------+
+    |                        Event Bus / Ingest Pipeline                          |
+    +----+--------+--------+----------+------+-------+------+------+------+------+
+         ^        ^        ^          ^      ^       ^      ^      ^      ^
+         |        |        |          |      |       |      |      |      |
+    +----+---+ +--+----+ +-+-----+ +-+------+-+ +---+--+ +-+---+ ++---------+ +-+-----+
+    | Sidekiq| | Celery| | BullMQ| | Temporal | | SQS  | |Kafka| |Kubernetes| | OTEL  |
+    | Adapter| |Adapter| |Adapter| | Adapter  | |Adapt.| |Adapt| | Adapter  | |Adapter|
+    +--------+ +-------+ +-------+ +----------+ +------+ +-----+ +----------+ +-------+
 ```
 
 ## Quick Start
@@ -259,6 +259,11 @@ WorkerGraph currently includes:
 - **Sidekiq adapter** — emits queue, worker, job, and attempt snapshots from a Ruby worker ecosystem model.
 - **Celery adapter** — models Python task queues and worker heartbeats.
 - **BullMQ adapter** — models Node.js queue, worker, and retry behavior.
+- **Temporal adapter** — observes Temporal workflow queues and worker health.
+- **SQS adapter** — monitors AWS SQS queues and message processing.
+- **Kafka adapter** — monitors Kafka consumer groups and lag metrics.
+- **Kubernetes adapter** — observes Kubernetes Job workloads and pod lifecycle.
+- **OTEL adapter** — ingests OpenTelemetry spans and metrics with topology discovery.
 - **Generic adapter** — accepts externally-produced normalized envelopes over HTTP and feeds them into WorkerGraph.
 
 All adapters implement the shared `internal/adapter.Adapter` interface:
