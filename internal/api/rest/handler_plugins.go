@@ -4,10 +4,14 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"regexp"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/workergraph/workergraph/internal/plugin"
 )
+
+// validPluginParam prevents path traversal in plugin name/version URL params.
+var validPluginParam = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
 
 // ListPlugins handles GET /v1/plugins. Returns all installed plugins.
 func (h *Handler) ListPlugins(w http.ResponseWriter, r *http.Request) {
@@ -27,6 +31,10 @@ func (h *Handler) GetPlugin(w http.ResponseWriter, r *http.Request) {
 	version := chi.URLParam(r, "version")
 	if name == "" || version == "" {
 		writeError(w, http.StatusBadRequest, "name and version are required")
+		return
+	}
+	if !validPluginParam.MatchString(name) || !validPluginParam.MatchString(version) {
+		writeError(w, http.StatusBadRequest, "invalid plugin name or version")
 		return
 	}
 	manifest, err := h.pluginRegistry.Get(name, version)
@@ -67,6 +75,10 @@ func (h *Handler) RemovePlugin(w http.ResponseWriter, r *http.Request) {
 	version := chi.URLParam(r, "version")
 	if name == "" || version == "" {
 		writeError(w, http.StatusBadRequest, "name and version are required")
+		return
+	}
+	if !validPluginParam.MatchString(name) || !validPluginParam.MatchString(version) {
+		writeError(w, http.StatusBadRequest, "invalid plugin name or version")
 		return
 	}
 	if err := h.pluginRegistry.Remove(name, version); err != nil {
