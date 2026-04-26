@@ -156,19 +156,114 @@ make run
 
 | Endpoint | Method | Description |
 | --- | --- | --- |
+| **Core** | | |
 | `/health` | GET | Liveness and adapter health summary |
+| `/metrics` | GET | Prometheus-compatible operational metrics |
 | `/v1/queues` | GET | List queues with environment, risk, owner, status, and technology filters |
 | `/v1/queues/{queue_id}` | GET | Fetch queue detail, owner, and policy context |
+| `/v1/queues/{queue_id}/metrics` | GET | Time-series metrics for a specific queue |
+| `/v1/queues/{queue_id}/forecast` | GET | Predicted queue drain time and backlog forecasts |
+| `/v1/queues/{queue_id}/capacity-plan` | GET | Queue capacity planning recommendations |
 | `/v1/jobs/{job_id}` | GET | Fetch a job and its attempts |
 | `/v1/workers` | GET | List workers and associated pools |
 | `/v1/incidents` | GET | List incidents with status, severity, and queue filters |
 | `/v1/incidents/{incident_id}` | GET | Fetch incident detail, remediation plans, and audit entries |
+| `/v1/incidents/{incident_id}/root-cause` | GET | Root cause analysis for an incident |
+| `/v1/incidents/{incident_id}/correlations` | GET | Correlated incidents and deployment events |
+| `/v1/incidents/{incident_id}/cascade` | GET | Cascading failure analysis for an incident |
+| `/v1/incidents/{incident_id}/action` | POST | Execute an action on an incident (acknowledge, escalate, resolve) |
+| `/v1/incidents/clusters` | GET | Clusters of correlated incidents |
+| `/v1/correlations/cascades` | GET | Analyze all incidents for cascading failure patterns |
 | `/v1/policies` | GET | List configured policies |
 | `/v1/adapters/health` | GET | Inspect registered adapter health |
-| `/metrics` | GET | Prometheus-compatible operational metrics |
+| `/v1/adapters/register` | POST | Register a runtime adapter |
 | `/v1/graph/query` | POST | Execute graph queries against the operational graph |
 | `/v1/remediations/plan` | POST | Create a remediation plan |
 | `/v1/remediations/{id}/approve` | POST | Approve a remediation plan |
+| **SLOs** | | |
+| `/v1/slos` | GET | List all configured SLOs |
+| `/v1/slos` | POST | Create a new SLO |
+| `/v1/slos/{slo_id}` | GET | Fetch a single SLO by ID |
+| `/v1/slos/{slo_id}` | DELETE | Delete an SLO |
+| **FinOps / Cost** | | |
+| `/v1/cost/queues` | GET | Cost attribution data per queue |
+| `/v1/cost/owners` | GET | Cost attribution by owner |
+| `/v1/cost/anomalies` | GET | Detected cost anomalies |
+| **Federation** | | |
+| `/v1/federation/clusters` | GET | List registered federation clusters |
+| `/v1/federation/clusters` | POST | Register a new federation cluster |
+| `/v1/federation/snapshots` | POST | Push a snapshot from a remote cluster |
+| `/v1/federation/heartbeat` | POST | Send a heartbeat from a federated cluster |
+| `/v1/federation/health` | GET | Aggregated health across federated clusters |
+| `/v1/federation/incidents` | GET | Incidents across all federated clusters |
+| `/v1/federation/mesh/peers` | GET | List federation mesh peers |
+| `/v1/federation/mesh/peers` | POST | Register a mesh peer |
+| `/v1/federation/mesh/peers/{node_id}` | DELETE | Remove a mesh peer |
+| `/v1/federation/mesh/leader` | GET | Current mesh leader |
+| `/v1/federation/mesh/incidents` | GET | Mesh-aggregated incidents |
+| `/v1/federation/mesh/gossip` | POST | Gossip protocol endpoint |
+| **Snapshots & Traces** | | |
+| `/v1/snapshot` | GET | Point-in-time snapshot of the operational graph |
+| `/v1/snapshot/diff` | GET | Diff between current state and a previous snapshot |
+| `/v1/traces` | GET | List correlation IDs of cross-queue transactions |
+| `/v1/traces/{correlation_id}` | GET | Trace a cross-queue transaction by correlation ID |
+| **Time-Travel Replay** | | |
+| `/v1/replay/sessions` | POST | Create a new replay session |
+| `/v1/replay/sessions/{session_id}` | GET | Get replay session state |
+| `/v1/replay/sessions/{session_id}/forward` | POST | Step forward in a replay session |
+| `/v1/replay/sessions/{session_id}/backward` | POST | Step backward in a replay session |
+| `/v1/replay/sessions/{session_id}/jump` | POST | Jump to a specific point in a replay session |
+| **War Rooms** | | |
+| `/v1/rooms` | GET | List active war rooms |
+| `/v1/rooms` | POST | Create a new war room |
+| `/v1/rooms/{room_id}` | GET | Get war room details |
+| `/v1/rooms/{room_id}/annotations` | POST | Add annotations to a war room |
+| `/v1/rooms/{room_id}/resolve` | POST | Resolve a war room |
+| `/v1/rooms/{room_id}/report` | GET | Generate a war room post-mortem report |
+| **Alerts & Fingerprints** | | |
+| `/v1/alerts/states` | GET | List alert states |
+| `/v1/alerts/{incident_id}/acknowledge` | POST | Acknowledge an alert |
+| `/v1/alerts/{fingerprint}/snooze` | POST | Snooze alerts matching a fingerprint |
+| `/v1/alerts/fatigue/{fingerprint}` | GET | Alert fatigue analysis for a fingerprint |
+| `/v1/fingerprints` | GET | List fingerprints |
+| `/v1/fingerprints/{id}` | GET | Get a fingerprint by ID |
+| `/v1/fingerprints/match` | POST | Match an event against known fingerprints |
+| **Deployments** | | |
+| `/v1/deployments` | GET | List recorded deployment events |
+| `/v1/deployments` | POST | Record a deployment event for incident correlation |
+| **Workspaces** | | |
+| `/v1/workspaces` | GET | List all workspaces |
+| `/v1/workspaces` | POST | Create a new workspace |
+| `/v1/workspaces/{workspace_id}/invitations` | POST | Invite a user to a workspace |
+| **Playbooks** | | |
+| `/v1/playbooks` | GET | List registered playbooks |
+| `/v1/playbooks` | POST | Register a new playbook |
+| `/v1/playbooks/validate` | POST | Validate a playbook definition |
+| `/v1/playbooks/executions` | GET | List playbook executions |
+| `/v1/playbooks/executions/{exec_id}` | GET | Get a playbook execution by ID |
+| `/v1/playbooks/executions/{exec_id}/approve` | POST | Approve a waiting playbook execution |
+| `/v1/playbooks/executions/{exec_id}/reject` | POST | Reject a waiting playbook execution |
+| `/v1/playbooks/executions/{exec_id}/rollback` | POST | Rollback a playbook execution |
+| **API Keys** | | |
+| `/v1/api-keys` | GET | List API keys (values masked) |
+| `/v1/api-keys` | POST | Create a new API key |
+| `/v1/api-keys/{key_id}` | DELETE | Revoke an API key |
+| **Plugins** | | |
+| `/v1/plugins` | GET | List installed plugins |
+| `/v1/plugins` | POST | Install a plugin from manifest |
+| `/v1/plugins/sdk-info` | GET | Plugin SDK development information |
+| `/v1/plugins/{name}/{version}` | GET | Get an installed plugin by name and version |
+| `/v1/plugins/{name}/{version}` | DELETE | Remove an installed plugin |
+| `/v1/marketplace/plugins` | GET | Search the community plugin registry |
+| **Compliance** | | |
+| `/v1/compliance/frameworks` | GET | List compliance frameworks |
+| `/v1/compliance/reports` | GET | Generate compliance reports |
+| **Natural Language Query** | | |
+| `/v1/query` | POST | Execute a natural language query |
+| `/v1/query/suggestions` | GET | Suggested queries based on system state |
+| **Streaming** | | |
+| `/v1/stream` | GET | Server-Sent Events stream for real-time updates |
+| `/v1/ws` | GET | WebSocket endpoint for bidirectional streaming |
 
 ### GraphQL
 
@@ -198,7 +293,7 @@ query {
 
 ### MCP Tools
 
-The stdio MCP server supports the following read-only tools today:
+The stdio MCP server supports the following tools today:
 
 | Tool | Purpose |
 | --- | --- |
@@ -207,6 +302,11 @@ The stdio MCP server supports the following read-only tools today:
 | `get_queue` | Fetch a queue by id |
 | `list_workers` | List workers with optional filters |
 | `list_incidents` | List incidents with optional filters |
+| `execute_remediation` | Execute a remediation plan by ID with optional dry-run |
+| `approve_plan` | Approve a pending remediation plan |
+| `trace_transaction` | Trace a cross-queue transaction by correlation ID |
+| `list_traces` | List correlation IDs of cross-queue transactions |
+| `replay_incident` | Replay an incident's lifecycle events for time-travel debugging |
 
 ## Configuration
 
