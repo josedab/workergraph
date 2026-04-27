@@ -97,6 +97,94 @@ This calls `/v1/adapters/health` and prints formatted JSON.
 
 Starts the MCP server in stdio mode.
 
+### `workergraph plugin search`
+
+Search the plugin marketplace for available plugins.
+
+```bash
+./bin/workergraph plugin search anomaly
+```
+
+Flags:
+
+- `--type` filter by plugin type (`adapter`, `detector`, `notifier`, `playbook`)
+
+Example output:
+
+```text
+  anomaly-detector-pro@2.1.0 ✓ — Advanced anomaly detection with ML (detector)
+```
+
+### `workergraph plugin list`
+
+List all locally installed plugins.
+
+```bash
+./bin/workergraph plugin list
+```
+
+Example output:
+
+```text
+  kafka-adapter@1.0.0 — Kafka consumer group adapter (adapter)
+```
+
+### `workergraph plugin install`
+
+Install a plugin from the marketplace.
+
+```bash
+./bin/workergraph plugin install custom-detector@1.0.0
+```
+
+The version is optional — omitting it installs `latest`:
+
+```bash
+./bin/workergraph plugin install custom-detector
+```
+
+### `workergraph apply`
+
+Apply policy resources from a YAML file or directory (GitOps workflow).
+
+```bash
+./bin/workergraph apply -f policies/
+```
+
+Flags:
+
+- `-f`, `--file` path to a policy YAML file or directory (required)
+- `--dry-run` preview changes without applying
+
+Dry-run output shows planned changes:
+
+```text
+DRY RUN — no changes applied
+  + slo/payments-latency (new)
+  ~ policy/retry-limit field=max_retries: 3 → 5
+```
+
+### `workergraph drift check`
+
+Check for configuration drift between the live system and a baseline file.
+
+```bash
+./bin/workergraph drift check --baseline baseline.json
+```
+
+Flags:
+
+- `--server` WorkerGraph server URL (default `http://localhost:8080`)
+- `--baseline` path to baseline configuration JSON file (required)
+
+Example output:
+
+```text
+⚠ 2 drift(s) detected:
+  [high] payments — worker_count: expected=10 actual=3
+  [medium] emails — poll_interval: expected=10s actual=30s
+```
+
 ### `workergraph version`
 
 ```bash
