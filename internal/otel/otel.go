@@ -44,8 +44,9 @@ func DefaultConfig() Config {
 
 // Tracer provides span creation and management for the WorkerGraph application.
 type Tracer struct {
-	cfg     Config
-	enabled bool
+	cfg      Config
+	enabled  bool
+	exporter *OTLPExporter
 }
 
 // NewTracer creates a tracer with the given configuration.
@@ -53,36 +54,52 @@ func NewTracer(cfg Config) *Tracer {
 	return &Tracer{cfg: cfg, enabled: cfg.Enabled}
 }
 
+// SetExporter connects the tracer to an OTLPExporter for span export.
+func (t *Tracer) SetExporter(e *OTLPExporter) {
+	t.exporter = e
+}
+
 // StartSpan begins a new span and returns it with an updated context.
 func (t *Tracer) StartSpan(ctx context.Context, name string, attrs ...string) (context.Context, *SpanHandle) {
 	if !t.enabled {
 		return ctx, &SpanHandle{noop: true}
 	}
+	traceID := newTraceID()
+	spanID := newSpanID()
+	if tc, ok := TraceContextFromContext(ctx); ok {
+		traceID = tc.TraceID
+	}
 	span := &Span{
+		TraceID:   traceID,
+		SpanID:    spanID,
 		Name:      name,
 		StartTime: time.Now().UTC(),
 		Status:    "ok",
 		Attrs:     parseAttrs(attrs),
 	}
 	slog.Debug("otel: span started", "name", name)
-	return context.WithValue(ctx, spanKey{}, span), &SpanHandle{span: span}
+	return context.WithValue(ctx, spanKey{}, span), &SpanHandle{span: span, exporter: t.exporter}
 }
 
 type spanKey struct{}
 
 // SpanHandle provides methods to end and annotate a span.
 type SpanHandle struct {
-	span *Span
-	noop bool
+	span     *Span
+	noop     bool
+	exporter *OTLPExporter
 }
 
-// End completes the span.
+// End completes the span and exports it if an exporter is configured.
 func (h *SpanHandle) End() {
 	if h.noop || h.span == nil {
 		return
 	}
 	h.span.EndTime = time.Now().UTC()
 	slog.Debug("otel: span ended", "name", h.span.Name, "duration", h.span.EndTime.Sub(h.span.StartTime))
+	if h.exporter != nil {
+		h.exporter.RecordSpan(*h.span)
+	}
 }
 
 // SetError marks the span as errored.

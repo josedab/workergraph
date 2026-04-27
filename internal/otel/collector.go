@@ -367,19 +367,21 @@ func (td *TopologyDiscovery) GetTopology() []TopologyEdge {
 
 // CollectorBridge integrates the OTLP exporter, receiver, and topology discovery.
 type CollectorBridge struct {
-	Exporter  *OTLPExporter
-	Receiver  *OTLPReceiver
-	Topology  *TopologyDiscovery
-	cfg       Config
+	Exporter       *OTLPExporter
+	Receiver       *OTLPReceiver
+	Topology       *TopologyDiscovery
+	EnvelopeMapper *EnvelopeMapper
+	cfg            Config
 }
 
 // NewCollectorBridge creates a fully configured OTEL collector bridge.
 func NewCollectorBridge(cfg Config) *CollectorBridge {
 	return &CollectorBridge{
-		Exporter: NewOTLPExporter(cfg),
-		Receiver: NewOTLPReceiver(),
-		Topology: NewTopologyDiscovery(),
-		cfg:      cfg,
+		Exporter:       NewOTLPExporter(cfg),
+		Receiver:       NewOTLPReceiver(),
+		Topology:       NewTopologyDiscovery(),
+		EnvelopeMapper: NewEnvelopeMapper(),
+		cfg:            cfg,
 	}
 }
 
@@ -404,10 +406,111 @@ func (cb *CollectorBridge) Run(ctx context.Context) error {
 					if len(discovered) > 0 {
 						slog.Info("otel: topology edges discovered", "count", len(discovered))
 					}
+					envelopes := cb.EnvelopeMapper.MapSpansToEnvelopes(spans)
+					if len(envelopes) > 0 {
+						slog.Info("otel: mapped spans to envelopes", "count", len(envelopes))
+					}
 				}
 			}
 		}
 	}()
 
 	return cb.Exporter.Run(ctx)
+}
+
+// DrainEnvelopes returns any envelopes mapped from ingested spans.
+func (cb *CollectorBridge) DrainEnvelopes() []MappedEnvelope {
+	return cb.EnvelopeMapper.Drain()
+}
+
+// MappedEnvelope represents a WorkerGraph envelope derived from an ingested OTLP span.
+type MappedEnvelope struct {
+	EventID     string            `json:"event_id"`
+	WorkspaceID string            `json:"workspace_id"`
+	EntityType  string            `json:"entity_type"`
+	EntityID    string            `json:"entity_id"`
+	EventType   string            `json:"event_type"`
+	OccurredAt  time.Time         `json:"occurred_at"`
+	TraceID     string            `json:"trace_id"`
+	SpanID      string            `json:"span_id"`
+	ServiceName string            `json:"service_name"`
+	Attributes  map[string]string `json:"attributes"`
+}
+
+// EnvelopeMapper converts ingested OTLP spans into WorkerGraph-compatible envelopes.
+type EnvelopeMapper struct {
+	mu        sync.Mutex
+	envelopes []MappedEnvelope
+}
+
+// NewEnvelopeMapper creates a new envelope mapper.
+func NewEnvelopeMapper() *EnvelopeMapper {
+	return &EnvelopeMapper{
+		envelopes: make([]MappedEnvelope, 0, 256),
+	}
+}
+
+// MapSpansToEnvelopes converts ingested spans to WorkerGraph envelopes based
+// on span attributes like queue.name, job.id, worker.id.
+func (m *EnvelopeMapper) MapSpansToEnvelopes(spans []IngestedSpan) []MappedEnvelope {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	var mapped []MappedEnvelope
+	for _, span := range spans {
+		env := MappedEnvelope{
+			EventID:     fmt.Sprintf("otlp-%s-%s", span.TraceID, span.SpanID),
+			WorkspaceID: attrOrDefault(span.Attributes, "workspace.id", "default"),
+			OccurredAt:  span.StartTime,
+			TraceID:     span.TraceID,
+			SpanID:      span.SpanID,
+			ServiceName: span.ServiceName,
+			Attributes:  span.Attributes,
+		}
+
+		// Classify entity type from span attributes
+		switch {
+		case span.Attributes["queue.name"] != "":
+			env.EntityType = "queue"
+			env.EntityID = span.Attributes["queue.name"]
+			env.EventType = "queue.observed"
+		case span.Attributes["job.id"] != "":
+			env.EntityType = "job"
+			env.EntityID = span.Attributes["job.id"]
+			if span.Status == "error" {
+				env.EventType = "job.failed"
+			} else {
+				env.EventType = "job.completed"
+			}
+		case span.Attributes["worker.id"] != "":
+			env.EntityType = "worker"
+			env.EntityID = span.Attributes["worker.id"]
+			env.EventType = "worker.heartbeat"
+		default:
+			env.EntityType = "trace"
+			env.EntityID = span.SpanID
+			env.EventType = "trace.span"
+		}
+
+		mapped = append(mapped, env)
+		m.envelopes = append(m.envelopes, env)
+	}
+	return mapped
+}
+
+// Drain returns and clears all buffered mapped envelopes.
+func (m *EnvelopeMapper) Drain() []MappedEnvelope {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	result := make([]MappedEnvelope, len(m.envelopes))
+	copy(result, m.envelopes)
+	m.envelopes = m.envelopes[:0]
+	return result
+}
+
+func attrOrDefault(attrs map[string]string, key, def string) string {
+	if v, ok := attrs[key]; ok && v != "" {
+		return v
+	}
+	return def
 }
