@@ -184,6 +184,24 @@ Environment variables override YAML values. After loading `workergraph.yaml`, th
 | `WG_OTEL_ENDPOINT` | string | `""` | OpenTelemetry collector endpoint (e.g., `localhost:4317`) |
 | `WG_OTEL_SERVICE_NAME` | string | `""` | service name reported to the OpenTelemetry collector |
 
+### Dashboard
+
+The Next.js dashboard requires the `NEXT_PUBLIC_API_URL` environment variable to connect to the WorkerGraph API server. This variable is set at build time and baked into the client-side JavaScript bundle.
+
+| Variable | Type | Default | Description |
+| --- | --- | --- | --- |
+| `NEXT_PUBLIC_API_URL` | string | `http://localhost:8080` | Base URL of the WorkerGraph REST API used by the dashboard |
+
+In Docker Compose this is set on the dashboard service:
+
+```yaml
+dashboard:
+  environment:
+    - NEXT_PUBLIC_API_URL=http://localhost:8080
+```
+
+For custom deployments, set this to the externally reachable URL of your WorkerGraph server (e.g. `https://wg.example.com`).
+
 :::info Config-only fields
 
 The following fields are available in the YAML configuration but do not currently have environment variable overrides. Set them in `workergraph.yaml` directly.
