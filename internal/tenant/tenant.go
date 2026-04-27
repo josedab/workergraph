@@ -366,3 +366,137 @@ func QuotaEnforcementMiddleware(meter *UsageMeter, store *WorkspaceStore) func(h
 		})
 	}
 }
+
+// RBACMiddleware validates that the user's role has permission for the
+// requested HTTP method. Requires tenant.Middleware to set role in context.
+func RBACMiddleware(skipPaths ...string) func(http.Handler) http.Handler {
+	skip := make(map[string]struct{}, len(skipPaths))
+	for _, p := range skipPaths {
+		skip[p] = struct{}{}
+	}
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if _, ok := skip[r.URL.Path]; ok {
+				next.ServeHTTP(w, r)
+				return
+			}
+			wsID, _ := FromContext(r.Context())
+			if wsID == "" || wsID == "default" {
+				next.ServeHTTP(w, r)
+				return
+			}
+			role := RoleFromContext(r.Context())
+			if !HasPermission(role, r.Method) {
+				http.Error(w, fmt.Sprintf(`{"error":"forbidden","role":"%s","method":"%s"}`, role, r.Method), http.StatusForbidden)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// RateLimiter provides per-workspace request rate limiting using a token bucket.
+type RateLimiter struct {
+	mu      sync.Mutex
+	buckets map[string]*tokenBucket
+	quotas  map[string]QuotaConfig
+}
+
+type tokenBucket struct {
+	tokens    float64
+	maxTokens float64
+	refillRPS float64
+	lastFill  time.Time
+}
+
+// NewRateLimiter creates a per-workspace rate limiter.
+func NewRateLimiter(quotas map[string]QuotaConfig) *RateLimiter {
+	if quotas == nil {
+		quotas = DefaultQuotas()
+	}
+	return &RateLimiter{
+		buckets: make(map[string]*tokenBucket),
+		quotas:  quotas,
+	}
+}
+
+// Allow checks if a request from the given workspace is within rate limits.
+func (rl *RateLimiter) Allow(workspaceID, plan string) bool {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+
+	quota, ok := rl.quotas[plan]
+	if !ok {
+		quota = rl.quotas["free"]
+	}
+	if quota.RateLimitRPS <= 0 {
+		return true
+	}
+
+	bucket, exists := rl.buckets[workspaceID]
+	if !exists {
+		bucket = &tokenBucket{
+			tokens:    float64(quota.RateLimitRPS),
+			maxTokens: float64(quota.RateLimitRPS),
+			refillRPS: float64(quota.RateLimitRPS),
+			lastFill:  time.Now(),
+		}
+		rl.buckets[workspaceID] = bucket
+	}
+
+	now := time.Now()
+	elapsed := now.Sub(bucket.lastFill).Seconds()
+	bucket.tokens += elapsed * bucket.refillRPS
+	if bucket.tokens > bucket.maxTokens {
+		bucket.tokens = bucket.maxTokens
+	}
+	bucket.lastFill = now
+
+	if bucket.tokens < 1.0 {
+		return false
+	}
+	bucket.tokens--
+	return true
+}
+
+// RateLimitMiddleware enforces per-workspace rate limits on all requests.
+func RateLimitMiddleware(limiter *RateLimiter, store *WorkspaceStore) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			wsID, err := FromContext(r.Context())
+			if err != nil || wsID == "" || wsID == "default" {
+				next.ServeHTTP(w, r)
+				return
+			}
+			ws, err := store.Get(wsID)
+			if err != nil {
+				next.ServeHTTP(w, r)
+				return
+			}
+			if !limiter.Allow(wsID, ws.Plan) {
+				w.Header().Set("Retry-After", "1")
+				http.Error(w, `{"error":"rate limit exceeded"}`, http.StatusTooManyRequests)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// CrossTenantGuard rejects requests where the workspace in the URL path
+// parameter doesn't match the authenticated workspace context.
+func CrossTenantGuard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		wsID, _ := FromContext(r.Context())
+		if wsID == "" || wsID == "default" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		// Check query parameter for workspace_id mismatch
+		if qws := r.URL.Query().Get("workspace_id"); qws != "" && qws != wsID {
+			http.Error(w, `{"error":"cross-tenant access denied"}`, http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
