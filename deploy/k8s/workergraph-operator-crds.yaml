@@ -1,0 +1,168 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: queuemonitors.workergraph.io
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.14.0
+spec:
+  group: workergraph.io
+  names:
+    kind: QueueMonitor
+    listKind: QueueMonitorList
+    plural: queuemonitors
+    singular: queuemonitor
+    shortNames:
+      - qm
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              properties:
+                queueSelector:
+                  type: object
+                  additionalProperties:
+                    type: string
+                  description: Label selector for target queues.
+                thresholds:
+                  type: object
+                  properties:
+                    maxBacklog:
+                      type: integer
+                      minimum: 0
+                      description: Maximum backlog depth before alerting.
+                    maxRetryRate:
+                      type: number
+                      format: double
+                      minimum: 0
+                      maximum: 1
+                      description: Maximum retry rate (0-1) before alerting.
+                    maxDrainTimeSeconds:
+                      type: integer
+                      minimum: 0
+                      description: Maximum drain ETA in seconds.
+                    minWorkerCount:
+                      type: integer
+                      minimum: 0
+                      description: Minimum number of healthy workers.
+                alertPolicy:
+                  type: string
+                  enum: [immediate, debounce, aggregate]
+                  default: debounce
+                  description: How to handle threshold violations.
+            status:
+              type: object
+              properties:
+                phase:
+                  type: string
+                  enum: [Pending, Ready, Error, Degraded]
+                message:
+                  type: string
+                lastSyncAt:
+                  type: string
+                  format: date-time
+                conditions:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                      status:
+                        type: string
+                      reason:
+                        type: string
+                      message:
+                        type: string
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: Alert Policy
+          type: string
+          jsonPath: .spec.alertPolicy
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: playbookpolicies.workergraph.io
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.14.0
+spec:
+  group: workergraph.io
+  names:
+    kind: PlaybookPolicy
+    listKind: PlaybookPolicyList
+    plural: playbookpolicies
+    singular: playbookpolicy
+    shortNames:
+      - pp
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required: [playbookRef]
+              properties:
+                playbookRef:
+                  type: string
+                  description: Reference to the playbook to apply.
+                targetSelector:
+                  type: object
+                  additionalProperties:
+                    type: string
+                  description: Label selector for target workloads.
+                approvalMode:
+                  type: string
+                  enum: [auto, require_operator, require_admin]
+                  default: require_operator
+                  description: Approval mode for remediation actions.
+                dryRun:
+                  type: boolean
+                  default: false
+                  description: If true, actions are simulated but not executed.
+            status:
+              type: object
+              properties:
+                phase:
+                  type: string
+                message:
+                  type: string
+                lastSyncAt:
+                  type: string
+                  format: date-time
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: Playbook
+          type: string
+          jsonPath: .spec.playbookRef
+        - name: Approval
+          type: string
+          jsonPath: .spec.approvalMode
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
