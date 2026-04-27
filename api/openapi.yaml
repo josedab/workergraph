@@ -414,6 +414,28 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  queue_id:
+                    type: string
+                  points:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        timestamp:
+                          type: string
+                          format: date-time
+                        backlog_depth:
+                          type: integer
+                        throughput:
+                          type: number
+                          format: double
+                        error_rate:
+                          type: number
+                          format: double
+                        latency_p99_ms:
+                          type: number
+                          format: double
         "404":
           $ref: "#/components/responses/NotFound"
 
@@ -435,6 +457,20 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  queue_id:
+                    type: string
+                  drain_eta_seconds:
+                    type: integer
+                  predicted_clear_at:
+                    type: string
+                    format: date-time
+                  trend:
+                    type: string
+                    enum: [improving, stable, degrading]
+                  confidence:
+                    type: number
+                    format: double
         "404":
           $ref: "#/components/responses/NotFound"
 
@@ -480,6 +516,18 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  target:
+                    type: number
+                  queue_id:
+                    type: string
+                  created_at:
+                    type: string
+                    format: date-time
         "400":
           $ref: "#/components/responses/BadRequest"
 
@@ -501,6 +549,23 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  target:
+                    type: number
+                  queue_id:
+                    type: string
+                  current_value:
+                    type: number
+                  status:
+                    type: string
+                    enum: [met, at_risk, breached]
+                  created_at:
+                    type: string
+                    format: date-time
         "404":
           $ref: "#/components/responses/NotFound"
     delete:
@@ -531,6 +596,24 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        queue_id:
+                          type: string
+                        queue_name:
+                          type: string
+                        estimated_cost_usd:
+                          type: number
+                          format: double
+                        worker_hours:
+                          type: number
+                          format: double
+                        period:
+                          type: string
 
   /v1/cost/owners:
     get:
@@ -544,6 +627,23 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        owner_id:
+                          type: string
+                        team_name:
+                          type: string
+                        total_cost_usd:
+                          type: number
+                          format: double
+                        queue_count:
+                          type: integer
+                        period:
+                          type: string
 
   /v1/cost/anomalies:
     get:
@@ -557,6 +657,28 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        queue_id:
+                          type: string
+                        anomaly_type:
+                          type: string
+                        expected_cost_usd:
+                          type: number
+                          format: double
+                        actual_cost_usd:
+                          type: number
+                          format: double
+                        deviation_pct:
+                          type: number
+                          format: double
+                        detected_at:
+                          type: string
+                          format: date-time
 
   /v1/federation/clusters:
     get:
@@ -570,6 +692,24 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+                        endpoint:
+                          type: string
+                        status:
+                          type: string
+                          enum: [healthy, degraded, unreachable]
+                        last_heartbeat_at:
+                          type: string
+                          format: date-time
     post:
       operationId: registerFederationCluster
       summary: Register a federation cluster
@@ -593,6 +733,16 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  endpoint:
+                    type: string
+                  registered_at:
+                    type: string
+                    format: date-time
         "400":
           $ref: "#/components/responses/BadRequest"
 
@@ -614,6 +764,15 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  status:
+                    type: string
+                    example: accepted
+                  cluster_id:
+                    type: string
+                  received_at:
+                    type: string
+                    format: date-time
 
   /v1/federation/heartbeat:
     post:
@@ -637,6 +796,15 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  cluster_id:
+                    type: string
+                  acknowledged_at:
+                    type: string
+                    format: date-time
 
   /v1/federation/health:
     get:
@@ -650,6 +818,21 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [healthy, degraded, critical]
+                  cluster_count:
+                    type: integer
+                  healthy_clusters:
+                    type: integer
+                  total_queues:
+                    type: integer
+                  total_incidents:
+                    type: integer
+                  checked_at:
+                    type: string
+                    format: date-time
 
   /v1/federation/incidents:
     get:
@@ -663,6 +846,18 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        cluster_id:
+                          type: string
+                        cluster_name:
+                          type: string
+                        incident:
+                          $ref: "#/components/schemas/Incident"
 
   /v1/incidents/{incident_id}/root-cause:
     get:
@@ -682,6 +877,18 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  incident_id:
+                    type: string
+                  root_cause:
+                    type: string
+                  confidence:
+                    type: number
+                    format: double
+                  contributing_factors:
+                    type: array
+                    items:
+                      type: string
         "404":
           $ref: "#/components/responses/NotFound"
 
@@ -697,6 +904,25 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        cluster_id:
+                          type: string
+                        incident_ids:
+                          type: array
+                          items:
+                            type: string
+                        correlation_score:
+                          type: number
+                          format: double
+                        common_queue_ids:
+                          type: array
+                          items:
+                            type: string
 
   /v1/incidents/{incident_id}/action:
     post:
@@ -726,6 +952,17 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  incident_id:
+                    type: string
+                  action:
+                    type: string
+                  status:
+                    type: string
+                    example: executed
+                  executed_at:
+                    type: string
+                    format: date-time
         "400":
           $ref: "#/components/responses/BadRequest"
         "404":
@@ -749,6 +986,25 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  incident_id:
+                    type: string
+                  correlated_incidents:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Incident"
+                  deployment_events:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        service:
+                          type: string
+                        version:
+                          type: string
+                        deployed_at:
+                          type: string
+                          format: date-time
         "404":
           $ref: "#/components/responses/NotFound"
 
@@ -778,6 +1034,18 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  id:
+                    type: string
+                  service:
+                    type: string
+                  version:
+                    type: string
+                  environment:
+                    type: string
+                  deployed_at:
+                    type: string
+                    format: date-time
         "400":
           $ref: "#/components/responses/BadRequest"
     get:
@@ -791,6 +1059,23 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        service:
+                          type: string
+                        version:
+                          type: string
+                        environment:
+                          type: string
+                        deployed_at:
+                          type: string
+                          format: date-time
 
   /v1/workspaces:
     post:
@@ -816,6 +1101,16 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  slug:
+                    type: string
+                  created_at:
+                    type: string
+                    format: date-time
         "400":
           $ref: "#/components/responses/BadRequest"
     get:
@@ -829,6 +1124,21 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+                        slug:
+                          type: string
+                        created_at:
+                          type: string
+                          format: date-time
 
   /v1/workspaces/{workspace_id}/invitations:
     post:
@@ -860,6 +1170,18 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  id:
+                    type: string
+                  workspace_id:
+                    type: string
+                  email:
+                    type: string
+                  role:
+                    type: string
+                  invited_at:
+                    type: string
+                    format: date-time
         "400":
           $ref: "#/components/responses/BadRequest"
 
@@ -1107,6 +1429,13 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  valid:
+                    type: boolean
+                  errors:
+                    type: array
+                    items:
+                      type: string
         "400":
           $ref: "#/components/responses/BadRequest"
 
@@ -1370,6 +1699,19 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  key:
+                    type: string
+                    description: Full API key (only shown once at creation)
+                  role:
+                    type: string
+                  created_at:
+                    type: string
+                    format: date-time
         "400":
           $ref: "#/components/responses/BadRequest"
     get:
@@ -1383,6 +1725,24 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+                        role:
+                          type: string
+                        prefix:
+                          type: string
+                          description: First 8 characters of the key
+                        created_at:
+                          type: string
+                          format: date-time
 
   /v1/api-keys/{key_id}:
     delete:
@@ -1436,6 +1796,13 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  query:
+                    type: string
+                  result:
+                    type: object
+                  interpreted_as:
+                    type: string
         "400":
           $ref: "#/components/responses/BadRequest"
 
@@ -1451,6 +1818,16 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  suggestions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        query:
+                          type: string
+                        description:
+                          type: string
 
   /v1/snapshot:
     get:
@@ -1464,6 +1841,22 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  queues:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Queue"
+                  workers:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Worker"
+                  incidents:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Incident"
+                  generated_at:
+                    type: string
+                    format: date-time
 
   /v1/snapshot/diff:
     get:
@@ -1483,8 +1876,964 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  since:
+                    type: string
+                    format: date-time
+                  added:
+                    type: object
+                  removed:
+                    type: object
+                  changed:
+                    type: object
         "400":
           $ref: "#/components/responses/BadRequest"
+
+  /v1/queues/{queue_id}/capacity-plan:
+    get:
+      operationId: getQueueCapacityPlan
+      summary: Get capacity planning recommendations for a queue
+      tags: [Queues]
+      parameters:
+        - name: queue_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Capacity plan recommendations
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  queue_id:
+                    type: string
+                  recommended_workers:
+                    type: integer
+                  current_workers:
+                    type: integer
+                  utilization_pct:
+                    type: number
+                    format: double
+                  recommendation:
+                    type: string
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/traces:
+    get:
+      operationId: listTraces
+      summary: List cross-queue transaction traces
+      tags: [Traces]
+      responses:
+        "200":
+          description: List of trace correlation IDs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        correlation_id:
+                          type: string
+                        queue_ids:
+                          type: array
+                          items:
+                            type: string
+                        status:
+                          type: string
+                        started_at:
+                          type: string
+                          format: date-time
+
+  /v1/traces/{correlation_id}:
+    get:
+      operationId: getTrace
+      summary: Get a transaction trace by correlation ID
+      tags: [Traces]
+      parameters:
+        - name: correlation_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Transaction trace with timeline
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  correlation_id:
+                    type: string
+                  spans:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        queue_id:
+                          type: string
+                        job_id:
+                          type: string
+                        status:
+                          type: string
+                        started_at:
+                          type: string
+                          format: date-time
+                        ended_at:
+                          type: string
+                          format: date-time
+                        is_bottleneck:
+                          type: boolean
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/replay/sessions:
+    post:
+      operationId: createReplaySession
+      summary: Create a time-travel replay session
+      tags: [Replay]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [incident_id]
+              properties:
+                incident_id:
+                  type: string
+                window_minutes:
+                  type: integer
+      responses:
+        "201":
+          description: Replay session created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  session_id:
+                    type: string
+                  incident_id:
+                    type: string
+                  total_steps:
+                    type: integer
+                  current_step:
+                    type: integer
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /v1/replay/sessions/{session_id}:
+    get:
+      operationId: getReplaySession
+      summary: Get replay session state
+      tags: [Replay]
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Replay session state
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  session_id:
+                    type: string
+                  current_step:
+                    type: integer
+                  total_steps:
+                    type: integer
+                  snapshot:
+                    type: object
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/replay/sessions/{session_id}/forward:
+    post:
+      operationId: stepReplayForward
+      summary: Step forward in replay timeline
+      tags: [Replay]
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Stepped forward
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  current_step:
+                    type: integer
+                  total_steps:
+                    type: integer
+                  snapshot:
+                    type: object
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/replay/sessions/{session_id}/backward:
+    post:
+      operationId: stepReplayBackward
+      summary: Step backward in replay timeline
+      tags: [Replay]
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Stepped backward
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  current_step:
+                    type: integer
+                  total_steps:
+                    type: integer
+                  snapshot:
+                    type: object
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/replay/sessions/{session_id}/jump:
+    post:
+      operationId: jumpReplayToStep
+      summary: Jump to a specific point in replay timeline
+      tags: [Replay]
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                timestamp:
+                  type: string
+                  format: date-time
+                step:
+                  type: integer
+      responses:
+        "200":
+          description: Jumped to step
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  current_step:
+                    type: integer
+                  total_steps:
+                    type: integer
+                  snapshot:
+                    type: object
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/compliance/frameworks:
+    get:
+      operationId: listComplianceFrameworks
+      summary: List available compliance frameworks
+      tags: [Compliance]
+      responses:
+        "200":
+          description: List of compliance frameworks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+                        description:
+                          type: string
+
+  /v1/compliance/reports:
+    post:
+      operationId: generateComplianceReport
+      summary: Generate a compliance report
+      tags: [Compliance]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                framework_id:
+                  type: string
+      responses:
+        "200":
+          description: Compliance report
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  framework:
+                    type: string
+                  status:
+                    type: string
+                  checks:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        passed:
+                          type: boolean
+                        details:
+                          type: string
+
+  /v1/alerts/states:
+    get:
+      operationId: listAlertStates
+      summary: List current alert states
+      tags: [Alerts]
+      responses:
+        "200":
+          description: Alert states
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        incident_id:
+                          type: string
+                        fingerprint:
+                          type: string
+                        state:
+                          type: string
+                          enum: [firing, acknowledged, snoozed, resolved]
+                        updated_at:
+                          type: string
+                          format: date-time
+
+  /v1/alerts/{incident_id}/acknowledge:
+    post:
+      operationId: acknowledgeAlert
+      summary: Acknowledge an alert
+      tags: [Alerts]
+      parameters:
+        - name: incident_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                acknowledger:
+                  type: string
+      responses:
+        "200":
+          description: Alert acknowledged
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: acknowledged
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/alerts/{fingerprint}/snooze:
+    post:
+      operationId: snoozeAlert
+      summary: Snooze alerts matching a fingerprint
+      tags: [Alerts]
+      parameters:
+        - name: fingerprint
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [duration_minutes]
+              properties:
+                duration_minutes:
+                  type: integer
+      responses:
+        "200":
+          description: Alert snoozed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: snoozed
+                  until:
+                    type: string
+                    format: date-time
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/alerts/fatigue/{fingerprint}:
+    get:
+      operationId: getAlertFatigue
+      summary: Get alert fatigue analysis for a fingerprint
+      tags: [Alerts]
+      parameters:
+        - name: fingerprint
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Alert fatigue metrics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  fingerprint:
+                    type: string
+                  fire_count_24h:
+                    type: integer
+                  fire_count_7d:
+                    type: integer
+                  noise_score:
+                    type: number
+                    format: double
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/fingerprints:
+    get:
+      operationId: listFingerprints
+      summary: List known incident fingerprints
+      tags: [Fingerprints]
+      responses:
+        "200":
+          description: List of fingerprints
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        pattern:
+                          type: string
+                        occurrence_count:
+                          type: integer
+                        last_seen_at:
+                          type: string
+                          format: date-time
+
+  /v1/fingerprints/{id}:
+    get:
+      operationId: getFingerprint
+      summary: Get a fingerprint by ID
+      tags: [Fingerprints]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Fingerprint details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  pattern:
+                    type: string
+                  occurrence_count:
+                    type: integer
+                  suggested_playbooks:
+                    type: array
+                    items:
+                      type: string
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/fingerprints/match:
+    post:
+      operationId: matchFingerprint
+      summary: Match an event against known fingerprints
+      tags: [Fingerprints]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                event_type:
+                  type: string
+                queue_id:
+                  type: string
+                severity:
+                  type: string
+      responses:
+        "200":
+          description: Matching fingerprints and playbook suggestions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  matches:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        fingerprint_id:
+                          type: string
+                        score:
+                          type: number
+                          format: double
+                  suggested_playbooks:
+                    type: array
+                    items:
+                      type: string
+
+  /v1/federation/mesh/peers:
+    get:
+      operationId: listMeshPeers
+      summary: List federation mesh peers
+      tags: [Federation Mesh]
+      responses:
+        "200":
+          description: List of mesh peers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        node_id:
+                          type: string
+                        endpoint:
+                          type: string
+                        role:
+                          type: string
+                          enum: [leader, follower]
+                        last_seen_at:
+                          type: string
+                          format: date-time
+    post:
+      operationId: addMeshPeer
+      summary: Register a new mesh peer
+      tags: [Federation Mesh]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [node_id, endpoint]
+              properties:
+                node_id:
+                  type: string
+                endpoint:
+                  type: string
+      responses:
+        "201":
+          description: Peer registered
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  node_id:
+                    type: string
+                  status:
+                    type: string
+                    example: registered
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /v1/federation/mesh/peers/{node_id}:
+    delete:
+      operationId: removeMeshPeer
+      summary: Remove a mesh peer
+      tags: [Federation Mesh]
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Peer removed
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/federation/mesh/leader:
+    get:
+      operationId: getMeshLeader
+      summary: Get the current mesh leader
+      tags: [Federation Mesh]
+      responses:
+        "200":
+          description: Current mesh leader
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  node_id:
+                    type: string
+                  endpoint:
+                    type: string
+                  elected_at:
+                    type: string
+                    format: date-time
+
+  /v1/federation/mesh/incidents:
+    get:
+      operationId: getCrossRegionIncidents
+      summary: Get incidents across the federation mesh
+      tags: [Federation Mesh]
+      responses:
+        "200":
+          description: Cross-region incidents
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        node_id:
+                          type: string
+                        incident:
+                          $ref: "#/components/schemas/Incident"
+
+  /v1/federation/mesh/gossip:
+    post:
+      operationId: receiveGossip
+      summary: Gossip protocol endpoint for mesh state sync
+      tags: [Federation Mesh]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [node_id]
+              properties:
+                node_id:
+                  type: string
+                state:
+                  type: object
+      responses:
+        "200":
+          description: Gossip received
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+
+  /v1/rooms:
+    get:
+      operationId: listWarRooms
+      summary: List active war rooms
+      tags: [War Rooms]
+      responses:
+        "200":
+          description: List of war rooms
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+                        status:
+                          type: string
+                          enum: [active, resolved]
+                        incident_ids:
+                          type: array
+                          items:
+                            type: string
+                        created_at:
+                          type: string
+                          format: date-time
+    post:
+      operationId: createWarRoom
+      summary: Create a new war room
+      tags: [War Rooms]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                incident_ids:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        "201":
+          description: War room created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  status:
+                    type: string
+                  created_at:
+                    type: string
+                    format: date-time
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /v1/rooms/{room_id}:
+    get:
+      operationId: getWarRoom
+      summary: Get war room details
+      tags: [War Rooms]
+      parameters:
+        - name: room_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: War room details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  status:
+                    type: string
+                  incident_ids:
+                    type: array
+                    items:
+                      type: string
+                  annotations:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        author:
+                          type: string
+                        text:
+                          type: string
+                        created_at:
+                          type: string
+                          format: date-time
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/rooms/{room_id}/annotations:
+    post:
+      operationId: addWarRoomAnnotation
+      summary: Add an annotation to a war room
+      tags: [War Rooms]
+      parameters:
+        - name: room_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [author, text]
+              properties:
+                author:
+                  type: string
+                text:
+                  type: string
+      responses:
+        "201":
+          description: Annotation added
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: added
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/rooms/{room_id}/resolve:
+    post:
+      operationId: resolveWarRoom
+      summary: Resolve a war room
+      tags: [War Rooms]
+      parameters:
+        - name: room_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                resolution:
+                  type: string
+      responses:
+        "200":
+          description: War room resolved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  status:
+                    type: string
+                    example: resolved
+                  resolved_at:
+                    type: string
+                    format: date-time
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/rooms/{room_id}/report:
+    get:
+      operationId: getWarRoomReport
+      summary: Generate a post-mortem report for a war room
+      tags: [War Rooms]
+      parameters:
+        - name: room_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Post-mortem report
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  room_id:
+                    type: string
+                  title:
+                    type: string
+                  timeline:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        timestamp:
+                          type: string
+                          format: date-time
+                        event:
+                          type: string
+                  resolution:
+                    type: string
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /metrics:
     get:
