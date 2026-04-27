@@ -80,17 +80,118 @@ func (s *Store) Graph() storepkg.GraphStore              { return s }
 func (s *Store) SLOs() storepkg.SLOStore                 { return s }
 func (s *Store) MaintenanceWindows() storepkg.MaintenanceWindowStore { return s }
 
-// Migrate creates all required tables and indexes.
+// Migrate creates all required tables, indexes, and the migration tracking table.
 func (s *Store) Migrate(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	for _, stmt := range migrationStatements {
+	// Create migration tracking table
+	if _, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
+		version INTEGER PRIMARY KEY,
+		applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		description TEXT NOT NULL DEFAULT ''
+	)`); err != nil {
+		return fmt.Errorf("postgres: create schema_migrations: %w", err)
+	}
+	for i, stmt := range migrationStatements {
+		version := i + 1
+		var exists bool
+		err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=$1)`, version).Scan(&exists)
+		if err != nil {
+			return fmt.Errorf("postgres: check migration %d: %w", version, err)
+		}
+		if exists {
+			continue
+		}
 		if _, err := s.db.ExecContext(ctx, stmt); err != nil {
-			return fmt.Errorf("postgres: migration failed: %w", err)
+			return fmt.Errorf("postgres: migration %d failed: %w", version, err)
+		}
+		if _, err := s.db.ExecContext(ctx, `INSERT INTO schema_migrations (version, description) VALUES ($1, $2)`,
+			version, fmt.Sprintf("migration_%03d", version)); err != nil {
+			return fmt.Errorf("postgres: record migration %d: %w", version, err)
 		}
 	}
 	return nil
+}
+
+// MigrateDown rolls back the last N migrations.
+func (s *Store) MigrateDown(ctx context.Context, steps int) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if steps <= 0 {
+		steps = 1
+	}
+	for i := 0; i < steps; i++ {
+		var version int
+		err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&version)
+		if err != nil || version == 0 {
+			return nil
+		}
+		if version-1 < len(rollbackStatements) {
+			if _, err := s.db.ExecContext(ctx, rollbackStatements[version-1]); err != nil {
+				return fmt.Errorf("postgres: rollback migration %d failed: %w", version, err)
+			}
+		}
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM schema_migrations WHERE version=$1`, version); err != nil {
+			return fmt.Errorf("postgres: remove migration %d: %w", version, err)
+		}
+	}
+	return nil
+}
+
+// InTx executes fn within a database transaction.
+func (s *Store) InTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("postgres: begin tx: %w", err)
+	}
+	if err := fn(tx); err != nil {
+		if rbErr := tx.Rollback(); rbErr != nil {
+			return fmt.Errorf("postgres: rollback failed (%v) after: %w", rbErr, err)
+		}
+		return err
+	}
+	return tx.Commit()
+}
+
+// Seed inserts demo data for development and testing.
+func (s *Store) Seed(ctx context.Context) error {
+	return s.InTx(ctx, func(tx *sql.Tx) error {
+		seeds := []string{
+			`INSERT INTO queues (id, workspace_id, name, technology, environment, status, risk_score, backlog_depth) VALUES
+				('seed:default:emails', 'seed', 'emails', 'sidekiq', 'production', 'degraded', 0.72, 45),
+				('seed:default:payments', 'seed', 'payments', 'celery', 'production', 'healthy', 0.15, 3),
+				('seed:default:notifications', 'seed', 'notifications', 'bullmq', 'staging', 'stalled', 0.95, 200)
+			ON CONFLICT (id) DO NOTHING`,
+			`INSERT INTO workers (id, workspace_id, pool_id, technology, host, region, status, occupancy) VALUES
+				('seed:worker-1', 'seed', 'sidekiq-workers', 'sidekiq', 'worker-1.local', 'us-east-1', 'busy', 0.78),
+				('seed:worker-2', 'seed', 'celery-workers', 'celery', 'worker-2.local', 'us-west-2', 'idle', 0.12)
+			ON CONFLICT (id) DO NOTHING`,
+			`INSERT INTO incidents (id, workspace_id, inc_type, severity, status, queue_ids, findings) VALUES
+				('seed:inc-1', 'seed', 'backlog_spike', 'sev2', 'active', '["seed:default:emails"]', '[]')
+			ON CONFLICT (id) DO NOTHING`,
+			`INSERT INTO owners (id, workspace_id, team_name, slack_channel) VALUES
+				('seed:platform', 'seed', 'Platform Engineering', '#platform-alerts')
+			ON CONFLICT (id) DO NOTHING`,
+		}
+		for _, stmt := range seeds {
+			if _, err := tx.ExecContext(ctx, stmt); err != nil {
+				return fmt.Errorf("postgres: seed failed: %w", err)
+			}
+		}
+		return nil
+	})
+}
+
+// MigrationVersion returns the current schema version.
+func (s *Store) MigrationVersion(ctx context.Context) (int, error) {
+	var version int
+	err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&version)
+	if err != nil {
+		return 0, wrapErr(err)
+	}
+	return version, nil
 }
 
 var migrationStatements = []string{
@@ -265,6 +366,75 @@ var migrationStatements = []string{
 		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 	)`,
 	`CREATE INDEX IF NOT EXISTS idx_maintenance_windows_time ON maintenance_windows(start_time, end_time)`,
+	// Workspace-scoped indexes for multi-tenant filtering
+	`CREATE INDEX IF NOT EXISTS idx_queues_workspace_id ON queues(workspace_id)`,
+	`CREATE INDEX IF NOT EXISTS idx_jobs_workspace_id ON jobs(workspace_id)`,
+	`CREATE INDEX IF NOT EXISTS idx_attempts_workspace_id ON attempts(workspace_id)`,
+	`CREATE INDEX IF NOT EXISTS idx_workers_workspace_id ON workers(workspace_id)`,
+	`CREATE INDEX IF NOT EXISTS idx_worker_pools_workspace_id ON worker_pools(workspace_id)`,
+	`CREATE INDEX IF NOT EXISTS idx_incidents_workspace_id ON incidents(workspace_id)`,
+	`CREATE INDEX IF NOT EXISTS idx_policies_workspace_id ON policies(workspace_id)`,
+	`CREATE INDEX IF NOT EXISTS idx_remediation_plans_workspace_id ON remediation_plans(workspace_id)`,
+	`CREATE INDEX IF NOT EXISTS idx_deployments_workspace_id ON deployments(workspace_id)`,
+	`CREATE INDEX IF NOT EXISTS idx_owners_workspace_id ON owners(workspace_id)`,
+	`CREATE INDEX IF NOT EXISTS idx_audit_entries_workspace_id ON audit_entries(workspace_id)`,
+	`CREATE INDEX IF NOT EXISTS idx_slos_workspace_id ON slos(workspace_id)`,
+	`CREATE INDEX IF NOT EXISTS idx_maintenance_windows_workspace_id ON maintenance_windows(workspace_id)`,
+	// Composite indexes for time-series queries
+	`CREATE INDEX IF NOT EXISTS idx_audit_entries_workspace_created ON audit_entries(workspace_id, created_at DESC)`,
+	`CREATE INDEX IF NOT EXISTS idx_incidents_workspace_status ON incidents(workspace_id, status)`,
+}
+
+// rollbackStatements maps 1:1 with migrationStatements for down migrations.
+var rollbackStatements = []string{
+	`DROP TABLE IF EXISTS queues`,
+	`DROP INDEX IF EXISTS idx_queues_environment`,
+	`DROP INDEX IF EXISTS idx_queues_status`,
+	`DROP INDEX IF EXISTS idx_queues_technology`,
+	`DROP INDEX IF EXISTS idx_queues_owner_id`,
+	`DROP TABLE IF EXISTS jobs`,
+	`DROP INDEX IF EXISTS idx_jobs_queue_id`,
+	`DROP INDEX IF EXISTS idx_jobs_status`,
+	`DROP INDEX IF EXISTS idx_jobs_correlation_id`,
+	`DROP TABLE IF EXISTS attempts`,
+	`DROP INDEX IF EXISTS idx_attempts_job_id`,
+	`DROP INDEX IF EXISTS idx_attempts_worker_id`,
+	`DROP TABLE IF EXISTS workers`,
+	`DROP INDEX IF EXISTS idx_workers_pool_id`,
+	`DROP INDEX IF EXISTS idx_workers_status`,
+	`DROP INDEX IF EXISTS idx_workers_technology`,
+	`DROP TABLE IF EXISTS worker_pools`,
+	`DROP TABLE IF EXISTS incidents`,
+	`DROP INDEX IF EXISTS idx_incidents_status`,
+	`DROP INDEX IF EXISTS idx_incidents_severity`,
+	`DROP TABLE IF EXISTS policies`,
+	`DROP TABLE IF EXISTS remediation_plans`,
+	`DROP INDEX IF EXISTS idx_remediation_plans_incident_id`,
+	`DROP TABLE IF EXISTS deployments`,
+	`DROP INDEX IF EXISTS idx_deployments_service`,
+	`DROP TABLE IF EXISTS owners`,
+	`DROP TABLE IF EXISTS audit_entries`,
+	`DROP INDEX IF EXISTS idx_audit_entries_target`,
+	`DROP INDEX IF EXISTS idx_audit_entries_created_at`,
+	`DROP TABLE IF EXISTS slos`,
+	`DROP INDEX IF EXISTS idx_slos_queue_id`,
+	`DROP TABLE IF EXISTS maintenance_windows`,
+	`DROP INDEX IF EXISTS idx_maintenance_windows_time`,
+	`DROP INDEX IF EXISTS idx_queues_workspace_id`,
+	`DROP INDEX IF EXISTS idx_jobs_workspace_id`,
+	`DROP INDEX IF EXISTS idx_attempts_workspace_id`,
+	`DROP INDEX IF EXISTS idx_workers_workspace_id`,
+	`DROP INDEX IF EXISTS idx_worker_pools_workspace_id`,
+	`DROP INDEX IF EXISTS idx_incidents_workspace_id`,
+	`DROP INDEX IF EXISTS idx_policies_workspace_id`,
+	`DROP INDEX IF EXISTS idx_remediation_plans_workspace_id`,
+	`DROP INDEX IF EXISTS idx_deployments_workspace_id`,
+	`DROP INDEX IF EXISTS idx_owners_workspace_id`,
+	`DROP INDEX IF EXISTS idx_audit_entries_workspace_id`,
+	`DROP INDEX IF EXISTS idx_slos_workspace_id`,
+	`DROP INDEX IF EXISTS idx_maintenance_windows_workspace_id`,
+	`DROP INDEX IF EXISTS idx_audit_entries_workspace_created`,
+	`DROP INDEX IF EXISTS idx_incidents_workspace_status`,
 }
 
 func currentUTC() time.Time { return time.Now().UTC() }
