@@ -136,7 +136,7 @@ func (a *SidekiqAdapter) redisPoll(ctx context.Context, _ time.Time) ([]domain.E
 		})
 	}
 
-	// Read retry set size
+	// Read retry set size and scan recent retries
 	retrySize, _ := a.client.ZCard(ctx, prefix+"retry").Result()
 	if retrySize > 0 {
 		queueID := fmt.Sprintf("%s:%s:_retry", a.cfg.WorkspaceID, ns)
@@ -156,6 +156,51 @@ func (a *SidekiqAdapter) redisPoll(ctx context.Context, _ time.Time) ([]domain.E
 				"backlog_depth": int(retrySize),
 			},
 		})
+
+		// Scan recent retries scheduled within next 5 minutes
+		retryMembers, _ := a.client.ZRangeByScore(ctx, prefix+"retry", &redis.ZRangeBy{
+			Min: "-inf",
+			Max: fmt.Sprintf("%d", now.Add(5*time.Minute).Unix()),
+		}).Result()
+		for i, raw := range retryMembers {
+			if i >= 10 {
+				break
+			}
+			var jobData map[string]interface{}
+			if json.Unmarshal([]byte(raw), &jobData) != nil {
+				continue
+			}
+			jid, _ := jobData["jid"].(string)
+			if jid == "" {
+				continue
+			}
+			jobID := fmt.Sprintf("%s:%s:retry-%s", a.cfg.WorkspaceID, ns, jid)
+			jobClass, _ := jobData["class"].(string)
+			retryCount := 0
+			if rc, ok := jobData["retry_count"].(float64); ok {
+				retryCount = int(rc)
+			}
+			errorMsg, _ := jobData["error_message"].(string)
+			if len(errorMsg) > 200 {
+				errorMsg = errorMsg[:200]
+			}
+			envelopes = append(envelopes, domain.Envelope{
+				EventID:     fmt.Sprintf("sidekiq-retry-job-%s-%d", jid, now.UnixNano()),
+				WorkspaceID: a.cfg.WorkspaceID,
+				Source:      domain.SourceInfo{Technology: domain.TechnologySidekiq, AdapterVersion: "redis", Cluster: a.cfg.RedisAddr},
+				EntityType:  "job",
+				EntityID:    jobID,
+				EventType:   "job.retrying",
+				OccurredAt:  now,
+				Normalized:  domain.NormalizedData{QueueID: queueID, JobID: jobID, FailureReason: errorMsg},
+				SourceMetadata: map[string]interface{}{
+					"jid":         jid,
+					"job_type":    jobClass,
+					"retry_count": retryCount,
+					"environment": "production",
+				},
+			})
+		}
 	}
 
 	// Read dead set size
