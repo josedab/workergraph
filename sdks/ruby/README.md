@@ -147,6 +147,13 @@ rescue WorkerGraph::APIError => e
 end
 ```
 
+## Resources
+
+- 📖 [Documentation](https://workergraph.dev)
+- 📡 [REST API Reference](https://workergraph.dev/docs/api-reference/rest-api)
+- 📝 [Changelog](https://github.com/workergraph/workergraph/blob/main/CHANGELOG.md)
+- 🤝 [Contributing](https://github.com/workergraph/workergraph/blob/main/CONTRIBUTING.md)
+
 ## License
 
 Apache-2.0
