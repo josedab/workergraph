@@ -273,7 +273,7 @@ func buildAdapters(cfg *config.Config, registry *adapter.Registry) ([]registered
 			name: "celery", enabled: cfg.Adapters.Celery.Enabled,
 			pollInterval: cfg.Adapters.Celery.PollInterval,
 			newAdapter: func(interval time.Duration) adapter.Adapter {
-				return celeryadapter.New(celeryadapter.Config{BrokerURL: cfg.Adapters.Celery.BrokerURL, ResultBackend: cfg.Adapters.Celery.ResultBackend, RedisAddr: cfg.Adapters.Celery.RedisAddr, RedisPassword: cfg.Adapters.Celery.RedisPassword, RedisDB: cfg.Adapters.Celery.RedisDB, RedisTLS: cfg.Adapters.Celery.RedisTLS, PollInterval: interval, WorkspaceID: cfg.Adapters.Celery.WorkspaceID, DemoMode: cfg.Adapters.Celery.DemoMode})
+				return celeryadapter.New(celeryadapter.Config{BrokerURL: cfg.Adapters.Celery.BrokerURL, ResultBackend: cfg.Adapters.Celery.ResultBackend, RedisAddr: cfg.Adapters.Celery.RedisAddr, RedisPassword: cfg.Adapters.Celery.RedisPassword, RedisDB: cfg.Adapters.Celery.RedisDB, RedisTLS: cfg.Adapters.Celery.RedisTLS, SentinelAddrs: cfg.Adapters.Celery.SentinelAddrs, SentinelMaster: cfg.Adapters.Celery.SentinelMaster, PoolSize: cfg.Adapters.Celery.PoolSize, PollInterval: interval, WorkspaceID: cfg.Adapters.Celery.WorkspaceID, DemoMode: cfg.Adapters.Celery.DemoMode})
 			},
 		},
 		{

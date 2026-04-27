@@ -3,6 +3,7 @@ package celeryadapter
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync/atomic"
@@ -16,22 +17,25 @@ import (
 
 // Config holds the connection and polling settings for the Celery adapter.
 type Config struct {
-	BrokerURL     string
-	ResultBackend string
-	RedisAddr     string
-	RedisPassword string
-	RedisDB       int
-	RedisTLS      bool
-	PollInterval  time.Duration
-	WorkspaceID   string
-	DemoMode      bool
+	BrokerURL      string
+	ResultBackend  string
+	RedisAddr      string
+	RedisPassword  string
+	RedisDB        int
+	RedisTLS       bool
+	SentinelAddrs  []string
+	SentinelMaster string
+	PoolSize       int
+	PollInterval   time.Duration
+	WorkspaceID    string
+	DemoMode       bool
 }
 
 // CeleryAdapter polls Celery task state and emits normalized envelopes.
 type CeleryAdapter struct {
 	cfg    Config
 	seq    uint64
-	client *redis.Client
+	client redis.UniversalClient
 }
 
 // New creates a new CeleryAdapter with the given configuration.
@@ -42,6 +46,9 @@ func New(cfg Config) *CeleryAdapter {
 	if cfg.PollInterval <= 0 {
 		cfg.PollInterval = 20 * time.Second
 	}
+	if cfg.PoolSize <= 0 {
+		cfg.PoolSize = 10
+	}
 
 	a := &CeleryAdapter{cfg: cfg}
 	if !cfg.DemoMode {
@@ -49,16 +56,27 @@ func New(cfg Config) *CeleryAdapter {
 		if addr == "" && cfg.BrokerURL != "" {
 			addr = parseBrokerAddr(cfg.BrokerURL)
 		}
-		if addr != "" {
-			opts := &redis.Options{
-				Addr:     addr,
-				Password: cfg.RedisPassword,
-				DB:       cfg.RedisDB,
-			}
-			if cfg.RedisTLS {
-				opts.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
-			}
-			a.client = redis.NewClient(opts)
+		var tlsCfg *tls.Config
+		if cfg.RedisTLS {
+			tlsCfg = &tls.Config{MinVersion: tls.VersionTLS12}
+		}
+		if len(cfg.SentinelAddrs) > 0 && cfg.SentinelMaster != "" {
+			a.client = redis.NewFailoverClient(&redis.FailoverOptions{
+				MasterName:    cfg.SentinelMaster,
+				SentinelAddrs: cfg.SentinelAddrs,
+				Password:      cfg.RedisPassword,
+				DB:            cfg.RedisDB,
+				PoolSize:      cfg.PoolSize,
+				TLSConfig:     tlsCfg,
+			})
+		} else if addr != "" {
+			a.client = redis.NewClient(&redis.Options{
+				Addr:      addr,
+				Password:  cfg.RedisPassword,
+				DB:        cfg.RedisDB,
+				PoolSize:  cfg.PoolSize,
+				TLSConfig: tlsCfg,
+			})
 		}
 	}
 	return a
@@ -178,6 +196,64 @@ func (a *CeleryAdapter) redisPoll(ctx context.Context, _ time.Time) ([]domain.En
 				"occupancy": occupancy,
 			},
 		})
+	}
+
+	// Scan celery-task-meta-* keys for task result tracking
+	var taskCursor uint64
+	var taskCount int
+	var failedCount int
+	for {
+		keys, next, err := a.client.Scan(ctx, taskCursor, "celery-task-meta-*", 100).Result()
+		if err != nil {
+			break
+		}
+		for _, key := range keys {
+			taskCount++
+			raw, err := a.client.Get(ctx, key).Result()
+			if err != nil {
+				continue
+			}
+			var result map[string]interface{}
+			if json.Unmarshal([]byte(raw), &result) != nil {
+				continue
+			}
+			status, _ := result["status"].(string)
+			if status == "FAILURE" {
+				failedCount++
+			}
+			taskID := strings.TrimPrefix(key, "celery-task-meta-")
+			jobID := fmt.Sprintf("%s:celery:task-%s", a.cfg.WorkspaceID, taskID)
+			eventType := "job.completed"
+			if status == "FAILURE" {
+				eventType = "job.failed"
+			}
+			failureReason := ""
+			if traceback, ok := result["traceback"].(string); ok && traceback != "" {
+				failureReason = traceback
+				if len(failureReason) > 200 {
+					failureReason = failureReason[:200]
+				}
+			}
+			envelopes = append(envelopes, domain.Envelope{
+				EventID:     fmt.Sprintf("celery-result-%s-%d", taskID, now.UnixNano()),
+				WorkspaceID: a.cfg.WorkspaceID,
+				Source:      domain.SourceInfo{Technology: domain.TechnologyCelery, AdapterVersion: "redis", Cluster: a.cfg.RedisAddr},
+				EntityType:  "job",
+				EntityID:    jobID,
+				EventType:   eventType,
+				OccurredAt:  now,
+				Normalized:  domain.NormalizedData{QueueID: fmt.Sprintf("%s:celery:celery", a.cfg.WorkspaceID), JobID: jobID, FailureReason: failureReason},
+				SourceMetadata: map[string]interface{}{
+					"task_id":     taskID,
+					"status":     status,
+					"environment": "production",
+				},
+			})
+		}
+		taskCursor = next
+		if taskCursor == 0 {
+			break
+		}
 	}
 
 	return envelopes, nil
