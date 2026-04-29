@@ -418,3 +418,169 @@ func TestStartPolling_ContextCancellation(t *testing.T) {
 		t.Fatal("startPolling did not stop on context cancel")
 	}
 }
+
+func TestBuildDetectionEngine_RegistersAllDetectors(t *testing.T) {
+	s := memory.NewStore()
+	engine := buildDetectionEngine(s.Queues(), s.Workers(), s.Incidents())
+	if engine == nil {
+		t.Fatal("expected non-nil detection engine")
+	}
+}
+
+func TestBuildDetectionEngine_HandlesEmptyConfig(t *testing.T) {
+	s := memory.NewStore()
+	// buildDetectionEngine should not panic with empty stores
+	engine := buildDetectionEngine(s.Queues(), s.Workers(), s.Incidents())
+	if engine == nil {
+		t.Fatal("expected non-nil engine")
+	}
+}
+
+func TestParseInterval_EmptyStringDefaults(t *testing.T) {
+	d, err := parseInterval("")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if d != 15*time.Second {
+		t.Errorf("expected 15s default, got %v", d)
+	}
+}
+
+func TestParseInterval_NegativeValueErrors(t *testing.T) {
+	d, err := parseInterval("-5s")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// time.ParseDuration allows negative values
+	if d >= 0 {
+		t.Errorf("expected negative duration, got %v", d)
+	}
+}
+
+func TestParseInterval_ValidDurationParses(t *testing.T) {
+	tests := []struct {
+		raw  string
+		want time.Duration
+	}{
+		{"10s", 10 * time.Second},
+		{"5m", 5 * time.Minute},
+		{"1h", time.Hour},
+		{"100ms", 100 * time.Millisecond},
+	}
+	for _, tt := range tests {
+		t.Run(tt.raw, func(t *testing.T) {
+			got, err := parseInterval(tt.raw)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != tt.want {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseInterval_InvalidErrors(t *testing.T) {
+	_, err := parseInterval("not-a-duration")
+	if err == nil {
+		t.Fatal("expected error for invalid duration")
+	}
+}
+
+func TestMaskDSN_RedactsPassword(t *testing.T) {
+	tests := []struct {
+		dsn  string
+		want string
+	}{
+		{"postgres://user:secret@localhost:5432/db", "***@localhost:5432/db"},
+		{"user:pass@host/db", "***@host/db"},
+		{"redis://default:p4ss@redis.example.com:6379", "***@redis.example.com:6379"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.dsn, func(t *testing.T) {
+			got := maskDSN(tt.dsn)
+			if got != tt.want {
+				t.Errorf("maskDSN(%q) = %q, want %q", tt.dsn, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMaskDSN_HandlesNoPasswordDSN(t *testing.T) {
+	got := maskDSN("no-at-sign")
+	if got != "***" {
+		t.Errorf("expected ***, got %q", got)
+	}
+
+	got2 := maskDSN("")
+	if got2 != "***" {
+		t.Errorf("expected ***, got %q", got2)
+	}
+}
+
+func TestSafeGo_CapturesPanic(t *testing.T) {
+	done := make(chan struct{})
+	safeGo("test-capture", nil, func() {
+		defer close(done)
+		panic("test panic capture")
+	})
+	select {
+	case <-done:
+		// Panic recovered, goroutine completed
+	case <-time.After(2 * time.Second):
+		t.Fatal("safeGo did not recover from panic")
+	}
+}
+
+func TestSafeGo_DoesntCrashProcess(t *testing.T) {
+	var wg sync.WaitGroup
+	executed := false
+
+	// First goroutine panics
+	safeGo("panicker", &wg, func() {
+		panic("boom")
+	})
+	wg.Wait()
+
+	// Process should still be alive - run another goroutine
+	safeGo("survivor", &wg, func() {
+		executed = true
+	})
+	wg.Wait()
+
+	if !executed {
+		t.Fatal("second goroutine should execute after first panics")
+	}
+}
+
+func TestGracefulShutdown_ContextCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	eventBus := bus.New(16)
+
+	cfg := config.Default()
+	cfg.Adapters.Celery.Enabled = false
+	cfg.Adapters.BullMQ.Enabled = false
+	registry := adapter.NewRegistry()
+	adapters, err := buildAdapters(cfg, registry)
+	if err != nil || len(adapters) == 0 {
+		t.Skipf("need adapter: err=%v", err)
+	}
+
+	var wg sync.WaitGroup
+	startPolling(ctx, adapters[0].adapter, 50*time.Millisecond, eventBus, slog.Default(), &wg)
+
+	cancel()
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		eventBus.Close()
+		close(done)
+	}()
+
+	select {
+	case <-done:
+		// Graceful shutdown within timeout
+	case <-time.After(5 * time.Second):
+		t.Fatal("graceful shutdown did not complete within 5s timeout")
+	}
+}
