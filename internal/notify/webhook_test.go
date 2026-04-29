@@ -78,3 +78,81 @@ func TestWebhookSubscriber_MissingURL(t *testing.T) {
 		t.Fatal("expected error for missing URL")
 	}
 }
+
+func TestValidateWebhookURLScheme_HTTPSAllowed(t *testing.T) {
+	if err := validateWebhookURLScheme("https://example.com/webhook"); err != nil {
+		t.Errorf("HTTPS should be allowed, got error: %v", err)
+	}
+}
+
+func TestValidateWebhookURLScheme_HTTPRejected(t *testing.T) {
+	if err := validateWebhookURLScheme("http://example.com/webhook"); err == nil {
+		t.Error("HTTP should be rejected")
+	}
+}
+
+func TestValidateWebhookURLScheme_FTPRejected(t *testing.T) {
+	if err := validateWebhookURLScheme("ftp://example.com/file"); err == nil {
+		t.Error("FTP should be rejected")
+	}
+}
+
+func TestValidateWebhookURLScheme_InvalidURL(t *testing.T) {
+	if err := validateWebhookURLScheme("://invalid"); err == nil {
+		t.Error("invalid URL should be rejected")
+	}
+}
+
+func TestValidateWebhookURLScheme_EmptyScheme(t *testing.T) {
+	if err := validateWebhookURLScheme("example.com/webhook"); err == nil {
+		t.Error("URL without scheme should be rejected")
+	}
+}
+
+func TestValidateWebhookDestinationIP_LoopbackRejected(t *testing.T) {
+	err := validateWebhookDestinationIP("https://127.0.0.1/webhook")
+	if err == nil {
+		t.Error("loopback IP should be rejected")
+	}
+}
+
+func TestValidateWebhookDestinationIP_LocalhostRejected(t *testing.T) {
+	err := validateWebhookDestinationIP("https://localhost/webhook")
+	if err == nil {
+		t.Error("localhost should be rejected")
+	}
+}
+
+func TestValidateWebhookDestinationIP_PrivateRejected(t *testing.T) {
+	for _, addr := range []string{"https://10.0.0.1/webhook", "https://192.168.1.1/webhook", "https://172.16.0.1/webhook"} {
+		err := validateWebhookDestinationIP(addr)
+		if err == nil {
+			t.Errorf("private IP %s should be rejected", addr)
+		}
+	}
+}
+
+func TestValidateWebhookDestinationIP_LinkLocalRejected(t *testing.T) {
+	err := validateWebhookDestinationIP("https://169.254.169.254/latest/meta-data")
+	if err == nil {
+		t.Error("link-local IP (AWS metadata) should be rejected")
+	}
+}
+
+func TestValidateWebhookDestinationIP_UnresolvableRejected(t *testing.T) {
+	err := validateWebhookDestinationIP("https://this-does-not-exist-abc123xyz.invalid/webhook")
+	if err == nil {
+		t.Error("unresolvable host should be rejected")
+	}
+}
+
+func TestWebhookSubscriber_HTTPSchemeRejected(t *testing.T) {
+	sub := NewWebhookSubscriber(WebhookConfig{URL: "http://example.com/webhook"})
+	ch := make(chan domain.Envelope)
+	close(ch)
+
+	err := sub.Run(context.Background(), ch)
+	if err == nil {
+		t.Fatal("expected error for HTTP scheme")
+	}
+}
