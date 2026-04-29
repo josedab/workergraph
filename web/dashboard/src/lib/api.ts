@@ -385,3 +385,45 @@ export async function fetchTrace(correlationId: string): Promise<Transaction> {
   }
   return payload as Transaction;
 }
+
+// --- Playbook API ---
+
+export interface PlaybookTrigger {
+  incident_type?: string;
+  severity?: string[];
+  queue_pattern?: string;
+}
+
+export interface PlaybookAction {
+  type: string;
+  target?: string;
+  parameters?: Record<string, unknown>;
+}
+
+export interface Playbook {
+  id: string;
+  name: string;
+  description?: string;
+  enabled: boolean;
+  trigger: PlaybookTrigger;
+  actions: PlaybookAction[];
+  approval_required: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export async function fetchPlaybooks(): Promise<Playbook[]> {
+  const payload = await request<unknown>("/v1/playbooks");
+  return normalizeListPayload<Playbook>(payload).data;
+}
+
+export async function createPlaybook(playbook: Partial<Playbook>): Promise<Playbook> {
+  return request<Playbook>("/v1/playbooks", {
+    method: "POST",
+    body: JSON.stringify(playbook),
+  });
+}
+
+export async function deployPlaybook(id: string): Promise<void> {
+  await request<unknown>(`/v1/playbooks/${id}/deploy`, { method: "POST" });
+}
