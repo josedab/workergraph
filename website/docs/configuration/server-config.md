@@ -158,7 +158,7 @@ Environment variables override YAML values. After loading `workergraph.yaml`, th
 | --- | --- | --- | --- |
 | `WG_SERVER_HTTP_ADDR` | string | `:8080` | HTTP listen address |
 | `WG_SERVER_CORS_ORIGINS` | string | `http://localhost:3000` | comma-separated CORS allowed origins |
-| `WG_DEV_MODE` | bool | `false` | enable development mode (`true`/`false`) |
+| `WG_DEV_MODE` | bool | `false` | enable development mode: exposes GraphiQL playground and pretty-prints GraphQL responses |
 | `WG_API_KEY` | string | `""` | API key for request authentication |
 | `WG_RATE_LIMIT` | int | `0` | per-IP requests per minute; `0` disables |
 | `WG_DATABASE_DRIVER` | string | `memory` | store backend (`memory` or `postgres`) |
