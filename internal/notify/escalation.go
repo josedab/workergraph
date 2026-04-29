@@ -191,17 +191,21 @@ func (uae *UnifiedAlertEngine) ProcessAlert(ctx context.Context, envelope domain
 	if severityLevel(severity) > severityLevel(group.Severity) {
 		group.Severity = severity
 	}
+	// Copy fields before releasing the mutex to avoid a data race.
+	groupID := group.ID
+	alertCount := group.Count
+	currentLevel := group.CurrentLevel
 	uae.mu.Unlock()
 
 	// Route via existing AlertRouter
 	result, err := uae.router.Route(ctx, envelope)
 
 	return &AlertProcessResult{
-		GroupID:       group.ID,
+		GroupID:       groupID,
 		GroupKey:      groupKey,
 		IsDuplicate:   isDuplicate,
-		AlertCount:    group.Count,
-		CurrentLevel:  group.CurrentLevel,
+		AlertCount:    alertCount,
+		CurrentLevel:  currentLevel,
 		RoutingResult: result,
 	}, err
 }
