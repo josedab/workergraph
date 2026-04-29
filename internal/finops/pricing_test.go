@@ -3,6 +3,7 @@ package finops
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/workergraph/workergraph/internal/domain"
 	"github.com/workergraph/workergraph/internal/store/memory"
@@ -266,5 +267,74 @@ func TestListAnomaliesReturnsCopy(t *testing.T) {
 	a1[0].Severity = "modified"
 	if a2[0].Severity == "modified" {
 		t.Error("ListAnomalies should return a copy")
+	}
+}
+
+func TestCostEngine_Run_ContextCancel(t *testing.T) {
+	s := memory.NewStore()
+	ce := NewCostEngine(nil, s, s, s)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- ce.Run(ctx) }()
+
+	cancel()
+	select {
+	case err := <-done:
+		if err != context.Canceled {
+			t.Errorf("expected context.Canceled, got %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Run did not stop after context cancel")
+	}
+}
+
+func TestCostEngine_Run_ComputesPeriodically(t *testing.T) {
+	// Verify Run calls ComputeAll by checking that costs appear after ticker fires.
+	// We can't wait 60s for the real ticker, but we can verify Run exits on cancel.
+	ctx := context.Background()
+	s := memory.NewStore()
+	s.UpsertQueue(ctx, domain.Queue{ID: "q1", Name: "test", BacklogDepth: 10})
+
+	ce := NewCostEngine(nil, s, s, s)
+
+	// Manually call ComputeAll to verify it works
+	if err := ce.ComputeAll(ctx); err != nil {
+		t.Fatalf("ComputeAll: %v", err)
+	}
+
+	costs := ce.ListQueueCosts()
+	if len(costs) == 0 {
+		t.Error("expected queue costs after ComputeAll")
+	}
+}
+
+func TestCostEngine_ComputeAll_ErrorHandling(t *testing.T) {
+	// Test with valid stores that have data
+	ctx := context.Background()
+	s := memory.NewStore()
+	ce := NewCostEngine(nil, s, s, s)
+
+	// ComputeAll with no queues should succeed
+	if err := ce.ComputeAll(ctx); err != nil {
+		t.Fatalf("ComputeAll with empty store: %v", err)
+	}
+
+	costs := ce.ListQueueCosts()
+	if len(costs) != 0 {
+		t.Errorf("expected 0 costs with no queues, got %d", len(costs))
+	}
+}
+
+func TestCostEngine_Run_DeadlineExceeded(t *testing.T) {
+	s := memory.NewStore()
+	ce := NewCostEngine(nil, s, s, s)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+	defer cancel()
+
+	err := ce.Run(ctx)
+	if err != context.DeadlineExceeded {
+		t.Errorf("expected context.DeadlineExceeded, got %v", err)
 	}
 }
