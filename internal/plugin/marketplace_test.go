@@ -348,3 +348,132 @@ func TestIsInstalled_NotInstalled(t *testing.T) {
 		t.Fatal("expected not installed for nonexistent plugin")
 	}
 }
+
+func TestIsInstalled_Exists(t *testing.T) {
+	dir := InstallDir("test-plugin-exists", "1.0.0")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(filepath.Join(PluginDir(), "test-plugin-exists"))
+
+	if !IsInstalled("test-plugin-exists", "1.0.0") {
+		t.Error("plugin should be detected as installed")
+	}
+}
+
+func TestListInstalled_Empty(t *testing.T) {
+	// Use a temp dir to avoid interference
+	origHome := os.Getenv("HOME")
+	tmpDir := t.TempDir()
+	os.Setenv("HOME", tmpDir)
+	defer os.Setenv("HOME", origHome)
+
+	installed, err := ListInstalled()
+	if err != nil {
+		t.Fatalf("ListInstalled: %v", err)
+	}
+	if len(installed) != 0 {
+		t.Errorf("expected empty list, got %d", len(installed))
+	}
+}
+
+func TestListInstalled_MultiplePlugins(t *testing.T) {
+	origHome := os.Getenv("HOME")
+	tmpDir := t.TempDir()
+	os.Setenv("HOME", tmpDir)
+	defer os.Setenv("HOME", origHome)
+
+	manifests := []*Manifest{
+		{Name: "alpha-plugin", Version: "1.0.0", Type: PluginTypeAdapter, Description: "Alpha"},
+		{Name: "beta-plugin", Version: "2.0.0", Type: PluginTypeDetector, Description: "Beta"},
+	}
+	for _, m := range manifests {
+		if err := WriteManifest(m); err != nil {
+			t.Fatalf("WriteManifest: %v", err)
+		}
+	}
+
+	installed, err := ListInstalled()
+	if err != nil {
+		t.Fatalf("ListInstalled: %v", err)
+	}
+	if len(installed) != 2 {
+		t.Fatalf("expected 2 installed, got %d", len(installed))
+	}
+	// Should be sorted by name
+	if installed[0].Name != "alpha-plugin" {
+		t.Errorf("first plugin = %s, want alpha-plugin", installed[0].Name)
+	}
+}
+
+func TestSplitVersion_VPrefix(t *testing.T) {
+	parts := splitVersion("v1.2.3")
+	if len(parts) != 3 || parts[0] != 1 || parts[1] != 2 || parts[2] != 3 {
+		t.Errorf("splitVersion(v1.2.3) = %v, want [1,2,3]", parts)
+	}
+}
+
+func TestSplitVersion_NoPrefix(t *testing.T) {
+	parts := splitVersion("2.0.0")
+	if len(parts) != 3 || parts[0] != 2 || parts[1] != 0 || parts[2] != 0 {
+		t.Errorf("splitVersion(2.0.0) = %v, want [2,0,0]", parts)
+	}
+}
+
+func TestCompareVersions_Equal(t *testing.T) {
+	if compareVersions("1.2.3", "1.2.3") != 0 {
+		t.Error("equal versions should return 0")
+	}
+}
+
+func TestCompareVersions_LessThan(t *testing.T) {
+	if compareVersions("1.0.0", "2.0.0") != -1 {
+		t.Error("1.0.0 < 2.0.0 should return -1")
+	}
+	if compareVersions("1.2.3", "1.2.4") != -1 {
+		t.Error("1.2.3 < 1.2.4 should return -1")
+	}
+}
+
+func TestVersionCompatibility_Compatible(t *testing.T) {
+	m := &Manifest{MinVersion: "1.0.0"}
+	if !VersionCompatibility(m, "1.5.0") {
+		t.Error("1.5.0 should be compatible with min 1.0.0")
+	}
+}
+
+func TestVersionCompatibility_Incompatible(t *testing.T) {
+	m := &Manifest{MinVersion: "2.0.0"}
+	if VersionCompatibility(m, "1.5.0") {
+		t.Error("1.5.0 should NOT be compatible with min 2.0.0")
+	}
+}
+
+func TestVersionCompatibility_NoMinVersion(t *testing.T) {
+	m := &Manifest{MinVersion: ""}
+	if !VersionCompatibility(m, "1.0.0") {
+		t.Error("no min version means always compatible")
+	}
+}
+
+func TestGetSDKInfos_AllLanguages(t *testing.T) {
+	sdks := GetSDKInfos()
+	if len(sdks) != 3 {
+		t.Fatalf("expected 3 SDKs, got %d", len(sdks))
+	}
+	languages := map[string]bool{}
+	for _, s := range sdks {
+		languages[s.Language] = true
+		if s.Package == "" {
+			t.Errorf("SDK %s has empty package", s.Language)
+		}
+		if len(s.Interfaces) == 0 {
+			t.Errorf("SDK %s has no interfaces", s.Language)
+		}
+	}
+	for _, lang := range []string{"go", "node", "python"} {
+		if !languages[lang] {
+			t.Errorf("missing SDK for %s", lang)
+		}
+	}
+}
