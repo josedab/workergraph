@@ -270,3 +270,132 @@ func TestEnumValid(t *testing.T) {
 		}
 	})
 }
+
+func TestEnumValid_TableDriven(t *testing.T) {
+	t.Parallel()
+
+	t.Run("QueueStatus", func(t *testing.T) {
+		tests := []struct {
+			val  QueueStatus
+			want bool
+		}{
+			{QueueStatusHealthy, true},
+			{QueueStatusDegraded, true},
+			{QueueStatusStalled, true},
+			{QueueStatusUnknown, true},
+			{"", true},
+			{"random_string", false},
+			{"HEALTHY", false},
+		}
+		for _, tt := range tests {
+			if got := tt.val.Valid(); got != tt.want {
+				t.Errorf("QueueStatus(%q).Valid() = %v, want %v", tt.val, got, tt.want)
+			}
+		}
+	})
+
+	t.Run("IncidentSeverity", func(t *testing.T) {
+		tests := []struct {
+			val  IncidentSeverity
+			want bool
+		}{
+			{IncidentSeveritySEV1, true},
+			{IncidentSeveritySEV2, true},
+			{IncidentSeveritySEV3, true},
+			{IncidentSeveritySEV4, true},
+			{IncidentSeveritySEV5, true},
+			{"", true},
+			{"sev0", false},
+			{"sev99", false},
+			{"critical", false},
+		}
+		for _, tt := range tests {
+			if got := tt.val.Valid(); got != tt.want {
+				t.Errorf("IncidentSeverity(%q).Valid() = %v, want %v", tt.val, got, tt.want)
+			}
+		}
+	})
+
+	t.Run("Role", func(t *testing.T) {
+		tests := []struct {
+			val  Role
+			want bool
+		}{
+			{RoleViewer, true},
+			{RoleOperator, true},
+			{RoleApprover, true},
+			{RoleAdmin, true},
+			{RoleAdapterManager, true},
+			{"", true},
+			{"superuser", false},
+			{"root", false},
+		}
+		for _, tt := range tests {
+			if got := tt.val.Valid(); got != tt.want {
+				t.Errorf("Role(%q).Valid() = %v, want %v", tt.val, got, tt.want)
+			}
+		}
+	})
+
+	t.Run("Technology", func(t *testing.T) {
+		tests := []struct {
+			val  Technology
+			want bool
+		}{
+			{TechnologySidekiq, true},
+			{TechnologyCelery, true},
+			{TechnologyBullMQ, true},
+			{TechnologyTemporal, true},
+			{TechnologySQS, true},
+			{TechnologyKafka, true},
+			{TechnologyKubernetesJob, true},
+			{TechnologyGeneric, true},
+			{"", true},
+			{"rabbitmq", false},
+			{"nats", false},
+		}
+		for _, tt := range tests {
+			if got := tt.val.Valid(); got != tt.want {
+				t.Errorf("Technology(%q).Valid() = %v, want %v", tt.val, got, tt.want)
+			}
+		}
+	})
+}
+
+func TestRoleLevel(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		role Role
+		want int
+	}{
+		{RoleAdmin, 3},
+		{RoleOperator, 2},
+		{RoleApprover, 2},
+		{RoleAdapterManager, 2},
+		{RoleViewer, 1},
+		{"", 0},
+		{"unknown", 0},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.role), func(t *testing.T) {
+			if got := tt.role.Level(); got != tt.want {
+				t.Errorf("Role(%q).Level() = %d, want %d", tt.role, got, tt.want)
+			}
+		})
+	}
+
+	// Verify ordering: Admin > Operator > Viewer > empty
+	if RoleAdmin.Level() <= RoleOperator.Level() {
+		t.Error("Admin should have higher level than Operator")
+	}
+	if RoleOperator.Level() <= RoleViewer.Level() {
+		t.Error("Operator should have higher level than Viewer")
+	}
+	if RoleViewer.Level() <= Role("").Level() {
+		t.Error("Viewer should have higher level than empty")
+	}
+	if Role("unknown").Level() != 0 {
+		t.Error("unknown role should return 0")
+	}
+}
