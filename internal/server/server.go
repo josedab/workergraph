@@ -466,6 +466,11 @@ func buildDetectionEngine(queues store.QueueStore, workers store.WorkerStore, in
 	engine.Register(detect.NewStalledQueueDetector(15, 60))
 	engine.Register(detect.NewHeartbeatGapDetector(45 * time.Second))
 	engine.Register(detect.NewDeadLetterSurgeDetector(nil, 5))
+
+	// ML-based anomaly detectors
+	mlBuffer := detect.NewMetricBuffer(2000, 48*time.Hour)
+	engine.Register(detect.NewIsolationForestDetector(mlBuffer, 0.65))
+	engine.Register(detect.NewDBSCANDetector(mlBuffer, 2.0, 3))
 	return engine
 }
 
