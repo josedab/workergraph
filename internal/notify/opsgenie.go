@@ -134,15 +134,15 @@ func mapToOpsGeniePriority(sev string) string {
 
 // OnCallSchedule represents an on-call rotation schedule.
 type OnCallSchedule struct {
-	ID          string         `json:"id" yaml:"id"`
-	Name        string         `json:"name" yaml:"name"`
-	TeamID      string         `json:"team_id" yaml:"team_id"`
-	Timezone    string         `json:"timezone" yaml:"timezone"`
-	Rotations   []OnCallRotation `json:"rotations" yaml:"rotations"`
+	ID          string                `json:"id" yaml:"id"`
+	Name        string                `json:"name" yaml:"name"`
+	TeamID      string                `json:"team_id" yaml:"team_id"`
+	Timezone    string                `json:"timezone" yaml:"timezone"`
+	Rotations   []ScheduleRotationSlot `json:"rotations" yaml:"rotations"`
 }
 
-// OnCallRotation defines a single rotation within a schedule.
-type OnCallRotation struct {
+// ScheduleRotationSlot defines a single rotation slot within a schedule.
+type ScheduleRotationSlot struct {
 	Name       string   `json:"name" yaml:"name"`
 	StartHour  int      `json:"start_hour" yaml:"start_hour"`
 	EndHour    int      `json:"end_hour" yaml:"end_hour"`
