@@ -1,9 +1,13 @@
 package metrics
 
 import (
+	"context"
 	"math"
 	"testing"
 	"time"
+
+	"github.com/workergraph/workergraph/internal/domain"
+	"github.com/workergraph/workergraph/internal/store/memory"
 )
 
 func TestNewMetricsStore(t *testing.T) {
@@ -227,5 +231,171 @@ func TestResolutionName(t *testing.T) {
 		if got != tt.want {
 			t.Errorf("resolutionName(%v) = %q, want %q", tt.d, got, tt.want)
 		}
+	}
+}
+
+func TestNewRecorder(t *testing.T) {
+	s := memory.NewStore()
+	ms := NewMetricsStore(time.Hour)
+	r := NewRecorder(s, s, ms)
+	if r == nil {
+		t.Fatal("NewRecorder returned nil")
+	}
+	if r.store != ms {
+		t.Error("recorder store mismatch")
+	}
+}
+
+func TestRecorder_Snapshot(t *testing.T) {
+	ctx := context.Background()
+	s := memory.NewStore()
+	s.UpsertQueue(ctx, domain.Queue{ID: "q1", Name: "test-q", BacklogDepth: 10, RetryRate: 0.5, RiskScore: 25})
+	s.UpsertQueue(ctx, domain.Queue{ID: "q2", Name: "test-q2", BacklogDepth: 5, RetryRate: 0.1, RiskScore: 10})
+	s.UpsertWorker(ctx, domain.Worker{ID: "w1", PoolID: "q1", Status: domain.WorkerStatusBusy})
+	s.UpsertWorker(ctx, domain.Worker{ID: "w2", PoolID: "q1", Status: domain.WorkerStatusIdle})
+	s.UpsertWorker(ctx, domain.Worker{ID: "w3", PoolID: "q2", Status: domain.WorkerStatusBusy})
+
+	ms := NewMetricsStore(time.Hour)
+	r := NewRecorder(s, s, ms)
+	r.snapshot(ctx)
+
+	ms.mu.RLock()
+	count := len(ms.points)
+	ms.mu.RUnlock()
+
+	if count != 2 {
+		t.Errorf("snapshot recorded %d points, want 2", count)
+	}
+
+	// Verify point data
+	now := time.Now().UTC()
+	results := ms.Query("q1", now.Add(-time.Minute), now.Add(time.Minute), time.Minute)
+	if len(results) == 0 {
+		t.Fatal("no results for q1")
+	}
+	if results[0].WorkerCountAvg != 2 {
+		t.Errorf("worker count for q1 = %f, want 2", results[0].WorkerCountAvg)
+	}
+}
+
+func TestRecorder_PerformRollups(t *testing.T) {
+	s := memory.NewStore()
+	ms := NewMetricsStore(24 * time.Hour)
+	r := NewRecorder(s, s, ms)
+
+	// Insert points from 2 hours ago to trigger rollup
+	baseTime := time.Now().UTC().Add(-2 * time.Hour)
+	for i := 0; i < 10; i++ {
+		ms.Record(MetricPoint{
+			Timestamp:    baseTime.Add(time.Duration(i) * time.Minute),
+			QueueID:      "q1",
+			BacklogDepth: 10 + i,
+			RetryRate:    float64(i) * 0.01,
+			WorkerCount:  3,
+			RiskScore:    20.0,
+		})
+	}
+
+	r.performRollups()
+
+	ms.mu.RLock()
+	rollupCount := len(ms.rollups)
+	ms.mu.RUnlock()
+
+	if rollupCount == 0 {
+		t.Error("performRollups should create at least one rollup")
+	}
+
+	// Query with 1h resolution should use rollups
+	results := ms.Query("q1", baseTime.Add(-time.Minute), baseTime.Add(time.Hour), time.Hour)
+	if len(results) == 0 {
+		t.Error("expected rollup results for 1h resolution")
+	}
+}
+
+func TestRecorder_PerformRollups_GarbageCollection(t *testing.T) {
+	s := memory.NewStore()
+	ms := NewMetricsStore(24 * time.Hour)
+	r := NewRecorder(s, s, ms)
+
+	// Add old points that should be garbage collected (>2 hours)
+	oldTime := time.Now().UTC().Add(-3 * time.Hour)
+	ms.Record(MetricPoint{Timestamp: oldTime, QueueID: "q1", BacklogDepth: 5})
+	// Add recent point that should be kept
+	ms.Record(MetricPoint{Timestamp: time.Now().UTC(), QueueID: "q1", BacklogDepth: 5})
+
+	ms.mu.RLock()
+	beforeCount := len(ms.points)
+	ms.mu.RUnlock()
+
+	r.performRollups()
+
+	ms.mu.RLock()
+	afterCount := len(ms.points)
+	ms.mu.RUnlock()
+
+	if afterCount >= beforeCount {
+		t.Errorf("GC should remove old points: before=%d, after=%d", beforeCount, afterCount)
+	}
+}
+
+func TestRecorder_RunContextCancel(t *testing.T) {
+	s := memory.NewStore()
+	ms := NewMetricsStore(time.Hour)
+	r := NewRecorder(s, s, ms)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- r.Run(ctx) }()
+
+	cancel()
+	select {
+	case err := <-done:
+		if err != context.Canceled {
+			t.Errorf("expected context.Canceled, got %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Run did not stop after context cancel")
+	}
+}
+
+func TestQuery_EmptyRange(t *testing.T) {
+	ms := NewMetricsStore(time.Hour)
+	ms.Record(MetricPoint{Timestamp: time.Now().UTC(), QueueID: "q1", BacklogDepth: 5})
+
+	// Query for a different queue
+	results := ms.Query("nonexistent", time.Now().Add(-time.Hour), time.Now().Add(time.Hour), time.Minute)
+	if len(results) != 0 {
+		t.Errorf("expected empty results, got %d", len(results))
+	}
+}
+
+func TestComputeRollup_ZeroPoints(t *testing.T) {
+	result := computeRollup(nil, "q1", time.Now(), "1h")
+	if result.QueueID != "q1" {
+		t.Errorf("queueID = %s, want q1", result.QueueID)
+	}
+	if result.SampleCount != 0 {
+		t.Errorf("sample count = %d, want 0", result.SampleCount)
+	}
+}
+
+func TestComputeRollup_P95Correct(t *testing.T) {
+	points := make([]MetricPoint, 100)
+	for i := 0; i < 100; i++ {
+		points[i] = MetricPoint{
+			Timestamp: time.Now().Add(time.Duration(i) * time.Second),
+			QueueID:   "q1",
+			RetryRate: float64(i) * 0.01, // 0.0 to 0.99
+		}
+	}
+
+	result := computeRollup(points, "q1", time.Now(), "1h")
+	// P95 of 0..0.99 should be ~0.95
+	if math.Abs(result.RetryRateP95-0.95) > 0.02 {
+		t.Errorf("P95 = %f, expected ~0.95", result.RetryRateP95)
+	}
+	if result.SampleCount != 100 {
+		t.Errorf("sample count = %d, want 100", result.SampleCount)
 	}
 }
