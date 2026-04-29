@@ -10,11 +10,13 @@ const items = [
   { href: "/", label: "Dashboard", description: "Overview" },
   { href: "/queues", label: "Queues", description: "Backlog + risk" },
   { href: "/workers", label: "Workers", description: "Capacity" },
+  { href: "/topology", label: "Topology", description: "Live graph view" },
   { href: "/incidents", label: "Incidents", description: "Active alerts" },
   { href: "/traces", label: "Traces", description: "Transaction tracing" },
   { href: "/slos", label: "SLOs", description: "Burn-rate tracking" },
   { href: "/cost", label: "Cost", description: "FinOps dashboard" },
   { href: "/rooms", label: "War Rooms", description: "Incident response" },
+  { href: "/playbooks", label: "Playbooks", description: "Automation builder" },
   { href: "/policies", label: "Policies", description: "Guardrails" },
 ];
 
