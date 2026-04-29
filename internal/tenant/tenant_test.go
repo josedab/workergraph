@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestWithWorkspace_FromContext(t *testing.T) {
@@ -399,5 +400,226 @@ func TestWorkspaceStore_Invitations(t *testing.T) {
 	}
 	if invs[0].Status != "pending" {
 		t.Errorf("expected pending status, got %s", invs[0].Status)
+	}
+}
+
+func TestHasPermission_AdminAllAccess(t *testing.T) {
+	for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
+		if !HasPermission(RoleAdmin, method) {
+			t.Errorf("admin should have %s permission", method)
+		}
+	}
+}
+
+func TestHasPermission_ViewerReadOnly(t *testing.T) {
+	if !HasPermission(RoleViewer, "GET") {
+		t.Error("viewer should have GET permission")
+	}
+	for _, method := range []string{"POST", "PUT", "PATCH", "DELETE"} {
+		if HasPermission(RoleViewer, method) {
+			t.Errorf("viewer should NOT have %s permission", method)
+		}
+	}
+}
+
+func TestHasPermission_UnknownRole(t *testing.T) {
+	if HasPermission(Role("unknown"), "GET") {
+		t.Error("unknown role should have no permissions")
+	}
+}
+
+func TestRecordEvent_WindowRollover(t *testing.T) {
+	quotas := map[string]QuotaConfig{
+		"free": {MaxEventsPerHour: 5},
+	}
+	meter := NewUsageMeter(quotas)
+
+	// Force an expired window by manually setting window end in the past
+	meter.mu.Lock()
+	meter.counts["ws1"] = &usageWindow{count: 999, windowEnd: time.Now().Add(-1 * time.Minute)}
+	meter.mu.Unlock()
+
+	// Next RecordEvent should start a new window
+	allowed, _ := meter.RecordEvent("ws1", "free")
+	if !allowed {
+		t.Error("should be allowed after window rollover")
+	}
+	count, _ := meter.GetUsage("ws1")
+	if count != 1 {
+		t.Errorf("count after rollover = %d, want 1", count)
+	}
+}
+
+func TestGetUsage_NoWindow(t *testing.T) {
+	meter := NewUsageMeter(nil)
+	count, windowEnd := meter.GetUsage("nonexistent")
+	if count != 0 {
+		t.Errorf("count = %d, want 0", count)
+	}
+	if !windowEnd.IsZero() {
+		t.Error("window end should be zero for nonexistent workspace")
+	}
+}
+
+func TestRateLimiter_AllowWithinLimit(t *testing.T) {
+	quotas := map[string]QuotaConfig{
+		"free": {RateLimitRPS: 10},
+	}
+	rl := NewRateLimiter(quotas)
+
+	// First request should always be allowed (bucket starts full)
+	if !rl.Allow("ws1", "free") {
+		t.Error("first request should be allowed")
+	}
+}
+
+func TestRateLimiter_ExceedsLimit(t *testing.T) {
+	quotas := map[string]QuotaConfig{
+		"test": {RateLimitRPS: 2},
+	}
+	rl := NewRateLimiter(quotas)
+
+	// Exhaust tokens
+	rl.Allow("ws1", "test")
+	rl.Allow("ws1", "test")
+
+	// Immediately try again (no time for refill)
+	rl.mu.Lock()
+	if b, ok := rl.buckets["ws1"]; ok {
+		b.lastFill = time.Now()
+		b.tokens = 0
+	}
+	rl.mu.Unlock()
+
+	if rl.Allow("ws1", "test") {
+		t.Error("should be rate limited after exhausting tokens")
+	}
+}
+
+func TestRateLimiter_UnknownPlanFallsToFree(t *testing.T) {
+	quotas := map[string]QuotaConfig{
+		"free": {RateLimitRPS: 5},
+	}
+	rl := NewRateLimiter(quotas)
+	// Unknown plan should fall back to "free"
+	if !rl.Allow("ws1", "unknown_plan") {
+		t.Error("should be allowed using free plan fallback")
+	}
+}
+
+func TestCrossTenantGuard_MatchingWorkspace(t *testing.T) {
+	handler := CrossTenantGuard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequest("GET", "/api/test?workspace_id=ws1", nil)
+	ctx := WithWorkspace(req.Context(), "ws1")
+	req = req.WithContext(ctx)
+
+	rr := httptest.NewRecorder()
+	handler.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Errorf("status = %d, want 200", rr.Code)
+	}
+}
+
+func TestCrossTenantGuard_MismatchBlocked(t *testing.T) {
+	handler := CrossTenantGuard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequest("GET", "/api/test?workspace_id=ws-other", nil)
+	ctx := WithWorkspace(req.Context(), "ws1")
+	req = req.WithContext(ctx)
+
+	rr := httptest.NewRecorder()
+	handler.ServeHTTP(rr, req)
+	if rr.Code != http.StatusForbidden {
+		t.Errorf("status = %d, want 403", rr.Code)
+	}
+}
+
+func TestCrossTenantGuard_DefaultWorkspacePassthrough(t *testing.T) {
+	handler := CrossTenantGuard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequest("GET", "/api/test?workspace_id=ws-other", nil)
+	ctx := WithWorkspace(req.Context(), "default")
+	req = req.WithContext(ctx)
+
+	rr := httptest.NewRecorder()
+	handler.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Errorf("status = %d, want 200 for default workspace", rr.Code)
+	}
+}
+
+func TestRBACMiddleware_ViewerBlocked(t *testing.T) {
+	mw := RBACMiddleware()
+	handler := mw(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequest("DELETE", "/api/queues", nil)
+	ctx := WithWorkspace(req.Context(), "ws1")
+	ctx = WithRole(ctx, RoleViewer)
+	req = req.WithContext(ctx)
+
+	rr := httptest.NewRecorder()
+	handler.ServeHTTP(rr, req)
+	if rr.Code != http.StatusForbidden {
+		t.Errorf("status = %d, want 403", rr.Code)
+	}
+}
+
+func TestRBACMiddleware_AdminAllowed(t *testing.T) {
+	mw := RBACMiddleware()
+	handler := mw(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequest("DELETE", "/api/queues", nil)
+	ctx := WithWorkspace(req.Context(), "ws1")
+	ctx = WithRole(ctx, RoleAdmin)
+	req = req.WithContext(ctx)
+
+	rr := httptest.NewRecorder()
+	handler.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Errorf("status = %d, want 200", rr.Code)
+	}
+}
+
+func TestRBACMiddleware_SkipPaths(t *testing.T) {
+	mw := RBACMiddleware("/health")
+	handler := mw(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequest("DELETE", "/health", nil)
+	ctx := WithWorkspace(req.Context(), "ws1")
+	ctx = WithRole(ctx, RoleViewer)
+	req = req.WithContext(ctx)
+
+	rr := httptest.NewRecorder()
+	handler.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Errorf("status = %d, want 200 for skip path", rr.Code)
+	}
+}
+
+func TestRBACMiddleware_DefaultWorkspacePassthrough(t *testing.T) {
+	mw := RBACMiddleware()
+	handler := mw(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequest("DELETE", "/api/queues", nil)
+	// No workspace in context → default passthrough
+	rr := httptest.NewRecorder()
+	handler.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Errorf("status = %d, want 200", rr.Code)
 	}
 }
