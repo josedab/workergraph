@@ -66,6 +66,7 @@ type Handler struct {
 	meshHub          *federation.MeshHub
 	warRoomStore     *warroom.RoomStore
 	warRoomSync      *warroom.SyncHub
+	correlationEngine *graph.CorrelationEngine
 }
 
 type remediationActionRequest struct {
@@ -126,7 +127,8 @@ func NewHandler(
 	meshFed := federation.NewMeshHub("local", "default")
 	wrStore := warroom.NewRoomStore()
 	wrSync := warroom.NewSyncHub(wrStore)
-	return &Handler{queues: queues, jobs: jobs, attempts: attempts, workers: workers, pools: pools, incidents: incidents, policies: policies, remediations: remediations, deployments: deployments, owners: owners, audit: audit, graph: graphStore, adapters: adapters, bus: bus, metrics: metricsStore, correlator: correlator, workspaces: tenant.NewWorkspaceStore(), playbookEngine: playbook.NewEngine(nil), clusterEngine: ce, changeCorrelator: cc, sloStore: sloStore, sloComputer: sc, eventLog: eventLog, replayEngine: re, costEngine: costEng, adapterMetrics: adapterMet, federationHub: fedHub, queryParser: qParser, cascadeEngine: cascadeEng, pluginRegistry: plugin.NewRegistry(), marketplaceClient: plugin.NewMarketplaceClient(""), traceAssembler: traceAsm, timeTravelEngine: tte, alertRouter: alertRtr, fingerprintLib: fpLib, meshHub: meshFed, warRoomStore: wrStore, warRoomSync: wrSync}
+	corrEng := graph.NewCorrelationEngine(depGraph, queues, incidents, deployments, 5*time.Minute)
+	return &Handler{queues: queues, jobs: jobs, attempts: attempts, workers: workers, pools: pools, incidents: incidents, policies: policies, remediations: remediations, deployments: deployments, owners: owners, audit: audit, graph: graphStore, adapters: adapters, bus: bus, metrics: metricsStore, correlator: correlator, workspaces: tenant.NewWorkspaceStore(), playbookEngine: playbook.NewEngine(nil), clusterEngine: ce, changeCorrelator: cc, sloStore: sloStore, sloComputer: sc, eventLog: eventLog, replayEngine: re, costEngine: costEng, adapterMetrics: adapterMet, federationHub: fedHub, queryParser: qParser, cascadeEngine: cascadeEng, pluginRegistry: plugin.NewRegistry(), marketplaceClient: plugin.NewMarketplaceClient(""), traceAssembler: traceAsm, timeTravelEngine: tte, alertRouter: alertRtr, fingerprintLib: fpLib, meshHub: meshFed, warRoomStore: wrStore, warRoomSync: wrSync, correlationEngine: corrEng}
 }
 
 // RegisterAdapter handles POST /v1/adapters/register. This endpoint is a

@@ -165,6 +165,10 @@ func NewRouter(h *Handler, cfg RouterConfig) http.Handler {
 	sseHandler := NewSSEHandler(h.bus, cfg.AuthEnabled)
 	r.Get("/v1/stream", sseHandler.ServeHTTP)
 
+	// Correlation graph endpoints
+	r.Get("/v1/incidents/{incident_id}/correlation-graph", h.GetIncidentCorrelationGraph)
+	r.Get("/v1/correlations/query", h.QueryCorrelations)
+
 	// WebSocket streaming endpoint
 	wsHandler := NewWebSocketHandler(h.bus, cfg.AuthEnabled, cfg.CORSOrigins)
 	r.Get("/v1/ws", wsHandler.ServeHTTP)
