@@ -69,7 +69,11 @@ func (s *Store) ListIncidents(ctx context.Context, filters domain.IncidentFilter
 	if filters.QueueID != "" {
 		n++
 		query += fmt.Sprintf(" AND queue_ids @> $%d::jsonb", n)
-		args = append(args, fmt.Sprintf(`["%s"]`, filters.QueueID))
+		qidJSON, err := json.Marshal([]string{filters.QueueID})
+		if err != nil {
+			return nil, fmt.Errorf("marshal queue_id filter: %w", err)
+		}
+		args = append(args, string(qidJSON))
 	}
 	query += " ORDER BY first_seen_at DESC, id"
 	if filters.Limit > 0 {
