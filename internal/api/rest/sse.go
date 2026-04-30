@@ -87,6 +87,7 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	sub := h.bus.Subscribe()
 	ctx := r.Context()
+	callerWsID := callerWorkspaceID(ctx)
 
 	heartbeat := time.NewTicker(15 * time.Second)
 	defer heartbeat.Stop()
@@ -112,6 +113,10 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case envelope, ok := <-sub:
 			if !ok {
 				return
+			}
+			// Workspace isolation: skip events from other workspaces
+			if callerWsID != "" && envelope.WorkspaceID != "" && envelope.WorkspaceID != callerWsID {
+				continue
 			}
 			if !matchesFilter(envelope, entityType, queueID, severity) {
 				continue
