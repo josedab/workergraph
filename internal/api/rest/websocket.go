@@ -154,7 +154,7 @@ type wsFilterUpdate struct {
 func (h *WebSocketHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Reject unauthenticated clients when auth is enabled
 	if h.authEnabled && apimiddleware.GetAPIKey(r.Context()) == nil {
-		http.Error(w, `{"code":401,"message":"authentication required"}`, http.StatusUnauthorized)
+		writeError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
 
@@ -162,13 +162,13 @@ func (h *WebSocketHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	origin := r.Header.Get("Origin")
 	if origin != "" && !h.allowAllOrigins {
 		if _, ok := h.allowedOrigins[origin]; !ok {
-			http.Error(w, "origin not allowed", http.StatusForbidden)
+			writeError(w, http.StatusForbidden, "origin not allowed")
 			return
 		}
 	}
 
 	if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
-		http.Error(w, "expected websocket upgrade", http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, "expected websocket upgrade")
 		return
 	}
 
@@ -177,7 +177,7 @@ func (h *WebSocketHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.ipConnsMu.Lock()
 	if h.ipConns[clientIP] >= maxWSConnectionsPerIP {
 		h.ipConnsMu.Unlock()
-		http.Error(w, "too many WebSocket connections from this IP", http.StatusTooManyRequests)
+		writeError(w, http.StatusTooManyRequests, "too many WebSocket connections from this IP")
 		return
 	}
 	h.ipConns[clientIP]++
@@ -193,7 +193,7 @@ func (h *WebSocketHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	key := r.Header.Get("Sec-WebSocket-Key")
 	if key == "" {
-		http.Error(w, "missing Sec-WebSocket-Key", http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, "missing Sec-WebSocket-Key")
 		return
 	}
 
@@ -204,14 +204,14 @@ func (h *WebSocketHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	hj, ok := w.(http.Hijacker)
 	if !ok {
-		http.Error(w, "websocket not supported", http.StatusInternalServerError)
+		writeError(w, http.StatusInternalServerError, "websocket not supported")
 		return
 	}
 
 	conn, bufrw, err := hj.Hijack()
 	if err != nil {
 		slog.Error("ws: hijack failed", "error", err)
-		http.Error(w, "websocket upgrade failed", http.StatusInternalServerError)
+		writeError(w, http.StatusInternalServerError, "websocket upgrade failed")
 		return
 	}
 	defer conn.Close()

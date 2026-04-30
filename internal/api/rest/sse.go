@@ -45,13 +45,13 @@ func NewSSEHandler(eventBus *bus.EventBus, authEnabled bool) *SSEHandler {
 func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Reject unauthenticated clients when auth is enabled
 	if h.authEnabled && apimiddleware.GetAPIKey(r.Context()) == nil {
-		http.Error(w, `{"code":401,"message":"authentication required"}`, http.StatusUnauthorized)
+		writeError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
 
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		http.Error(w, "streaming not supported", http.StatusInternalServerError)
+		writeError(w, http.StatusInternalServerError, "streaming not supported")
 		return
 	}
 
@@ -60,7 +60,7 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.ipConnsMu.Lock()
 	if h.ipConns[clientIP] >= maxSSEConnectionsPerIP {
 		h.ipConnsMu.Unlock()
-		http.Error(w, "too many SSE connections from this IP", http.StatusTooManyRequests)
+		writeError(w, http.StatusTooManyRequests, "too many SSE connections from this IP")
 		return
 	}
 	h.ipConns[clientIP]++
