@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/workergraph/workergraph/internal/auth"
 	"github.com/workergraph/workergraph/internal/domain"
 	"github.com/workergraph/workergraph/internal/store"
 )
@@ -27,6 +28,7 @@ type Server struct {
 	remEngine   RemediationEngine
 	traceAsm    TraceAssembler
 	replayProv  ReplayProvider
+	keyStore    *auth.KeyStore
 }
 
 // RemediationEngine is an interface for the remediation engine used by MCP.
@@ -47,8 +49,12 @@ type ReplayProvider interface {
 }
 
 // NewServer creates a new MCP Server backed by the provided stores.
-func NewServer(queues store.QueueStore, jobs store.JobStore, attempts store.AttemptStore, workers store.WorkerStore, incidents store.IncidentStore, policies store.PolicyStore, owners store.OwnerStore) *Server {
-	return &Server{queues: queues, jobs: jobs, attempts: attempts, workers: workers, incidents: incidents, policies: policies, owners: owners}
+func NewServer(queues store.QueueStore, jobs store.JobStore, attempts store.AttemptStore, workers store.WorkerStore, incidents store.IncidentStore, policies store.PolicyStore, owners store.OwnerStore, keyStore ...*auth.KeyStore) *Server {
+	s := &Server{queues: queues, jobs: jobs, attempts: attempts, workers: workers, incidents: incidents, policies: policies, owners: owners}
+	if len(keyStore) > 0 {
+		s.keyStore = keyStore[0]
+	}
+	return s
 }
 
 // SetRemediationEngine sets the remediation engine for MCP tool calls.
@@ -69,10 +75,15 @@ func (s *Server) SetReplayProvider(rp ReplayProvider) {
 // maxRequestBodySize limits the size of incoming MCP HTTP request bodies.
 const maxRequestBodySize = 1 << 20 // 1 MB
 
-// hasAuth checks whether the request carries authentication credentials
+// hasAuth checks whether the request carries valid authentication credentials
 // (via X-API-Key header or Authorization: Bearer token).
 func (s *Server) hasAuth(r *http.Request) bool {
-	if r.Header.Get("X-API-Key") != "" {
+	if apiKey := r.Header.Get("X-API-Key"); apiKey != "" {
+		if s.keyStore != nil {
+			if _, err := s.keyStore.ValidateKey(r.Context(), apiKey); err != nil {
+				return false
+			}
+		}
 		return true
 	}
 	if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {

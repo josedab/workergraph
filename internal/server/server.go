@@ -498,7 +498,7 @@ func buildAPIMux(cfg *config.Config, restHandler *rest.Handler, deps apiDeps, ev
 	})
 	graphqlServer := graphqlapi.NewServer(deps.queues, deps.jobs, deps.attempts, deps.workers, deps.pools, deps.incidents, deps.policies, deps.owners, graphqlapi.WithDevMode(cfg.Server.DevMode))
 	graphqlSubs := graphqlapi.NewSubscriptionHandler(eventBus)
-	mcpServer := mcp.NewServer(deps.queues, deps.jobs, deps.attempts, deps.workers, deps.incidents, deps.policies, deps.owners)
+	mcpServer := mcp.NewServer(deps.queues, deps.jobs, deps.attempts, deps.workers, deps.incidents, deps.policies, deps.owners, keyStore)
 
 	sharedMiddleware := buildSharedMiddleware(cfg, keyStore)
 	wrappedGraphQL := applyMiddleware(graphqlServer.Handler(), sharedMiddleware)
