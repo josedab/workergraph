@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 WorkerGraph Contributors
+
 // Package main provides the WorkerGraph edge agent binary.
 // The agent is a lightweight Go process that polls local queue infrastructure
 // (Redis, etc.) and pushes envelopes to the WorkerGraph control plane over TLS.

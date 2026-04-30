@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 WorkerGraph Contributors
+
 package celeryadapter
 
 import "testing"

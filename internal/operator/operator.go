@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 WorkerGraph Contributors
+
 // Package operator implements a Kubernetes operator for managing WorkerGraph
 // resources via Custom Resource Definitions.
 package operator

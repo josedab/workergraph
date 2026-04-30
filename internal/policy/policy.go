@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 WorkerGraph Contributors
+
 // Package policy provides validation and helper functions for Policy entities.
 package policy
 

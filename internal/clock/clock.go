@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 WorkerGraph Contributors
+
 // Package clock provides an abstraction over time.Now() to enable
 // deterministic testing of time-dependent components.
 package clock

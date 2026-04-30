@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 WorkerGraph Contributors
+
 // Package main implements the WorkerGraph CLI (workergraph).
 // It provides commands for querying a running server, managing adapters,
 // starting an MCP server, applying policies via GitOps, and detecting

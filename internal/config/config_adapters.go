@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 WorkerGraph Contributors
+
 package config
 
 // SidekiqAdapterConfig configures the Sidekiq Redis-based job queue adapter.

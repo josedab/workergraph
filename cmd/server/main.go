@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 WorkerGraph Contributors
+
 // Package main implements the WorkerGraph API server entrypoint.
 // It loads configuration from workergraph.yaml (or falls back to defaults)
 // and starts the HTTP server with REST, GraphQL, and MCP endpoints.

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 WorkerGraph Contributors
+
 // Package workergraph re-exports the WorkerGraph Go SDK from pkg/sdk for
 // standalone consumption. Import this package when using WorkerGraph as a
 // library dependency in Go applications.
