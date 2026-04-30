@@ -1,4 +1,4 @@
-# ADR-0003: MCP Protocol Integration
+# ADR-0006: MCP Protocol Integration
 
 ## Status
 
