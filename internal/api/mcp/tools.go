@@ -77,7 +77,7 @@ func (s *Server) handleToolCall(ctx context.Context, id any, request map[string]
 
 	switch name {
 	case "snapshot":
-		payload, err := s.snapshot(ctx)
+		payload, err := s.snapshot(ctx, "")
 		if err != nil {
 			return nil, err
 		}

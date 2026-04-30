@@ -13,6 +13,7 @@ import (
 
 	"github.com/workergraph/workergraph/internal/auth"
 	"github.com/workergraph/workergraph/internal/domain"
+	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
 	"github.com/workergraph/workergraph/internal/store"
 )
 
@@ -86,7 +87,13 @@ func (s *Server) hasAuth(r *http.Request) bool {
 		}
 		return true
 	}
-	if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+	if token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "); token != "" && token != r.Header.Get("Authorization") {
+		// Validate Bearer tokens against the key store when available
+		if s.keyStore != nil {
+			if _, err := s.keyStore.ValidateKey(r.Context(), token); err != nil {
+				return false
+			}
+		}
 		return true
 	}
 	return false
@@ -105,7 +112,15 @@ func (s *Server) HTTPHandler() http.Handler {
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodySize)
-		payload, err := s.snapshot(r.Context())
+
+		// Extract workspace scope from authenticated API key (handles both
+		// X-API-Key and Bearer token via shared middleware context).
+		var wsID string
+		if apiKey := apimiddleware.GetAPIKey(r.Context()); apiKey != nil {
+			wsID = apiKey.WorkspaceID
+		}
+
+		payload, err := s.snapshot(r.Context(), wsID)
 		if err != nil {
 			slog.Error("failed to generate MCP snapshot", "error", err)
 			w.WriteHeader(http.StatusInternalServerError)
@@ -170,7 +185,7 @@ func (s *Server) dispatch(ctx context.Context, line string) (map[string]any, err
 				"capabilities":    map[string]any{"tools": map[string]any{}},
 			}), nil
 		case "snapshot", "resources/read":
-			payload, err := s.snapshot(ctx)
+			payload, err := s.snapshot(ctx, "")
 			if err != nil {
 				return nil, err
 			}
@@ -182,7 +197,7 @@ func (s *Server) dispatch(ctx context.Context, line string) (map[string]any, err
 		}
 	}
 	if line == "snapshot" || line == "status" {
-		return s.snapshot(ctx)
+		return s.snapshot(ctx, "")
 	}
 	return map[string]any{"server": "workergraph-mcp", "commands": []string{"snapshot", "status"}, "time": time.Now().UTC()}, nil
 }
@@ -199,24 +214,24 @@ func rpcError(id any, code int, message string) map[string]any {
 // to prevent unbounded data dumps.
 const snapshotLimit = 500
 
-func (s *Server) snapshot(ctx context.Context) (map[string]any, error) {
-	queues, err := s.queues.ListQueues(ctx, domain.QueueFilters{Limit: snapshotLimit})
+func (s *Server) snapshot(ctx context.Context, workspaceID string) (map[string]any, error) {
+	queues, err := s.queues.ListQueues(ctx, domain.QueueFilters{Limit: snapshotLimit, WorkspaceID: workspaceID})
 	if err != nil {
 		return nil, err
 	}
-	jobs, err := s.jobs.ListJobs(ctx, domain.JobFilters{Limit: snapshotLimit})
+	jobs, err := s.jobs.ListJobs(ctx, domain.JobFilters{Limit: snapshotLimit, WorkspaceID: workspaceID})
 	if err != nil {
 		return nil, err
 	}
-	attempts, err := s.attempts.ListAttempts(ctx, domain.JobFilters{Limit: snapshotLimit})
+	attempts, err := s.attempts.ListAttempts(ctx, domain.JobFilters{Limit: snapshotLimit, WorkspaceID: workspaceID})
 	if err != nil {
 		return nil, err
 	}
-	workers, err := s.workers.ListWorkers(ctx, domain.WorkerFilters{Limit: snapshotLimit})
+	workers, err := s.workers.ListWorkers(ctx, domain.WorkerFilters{Limit: snapshotLimit, WorkspaceID: workspaceID})
 	if err != nil {
 		return nil, err
 	}
-	incidents, err := s.incidents.ListIncidents(ctx, domain.IncidentFilters{Limit: snapshotLimit})
+	incidents, err := s.incidents.ListIncidents(ctx, domain.IncidentFilters{Limit: snapshotLimit, WorkspaceID: workspaceID})
 	if err != nil {
 		return nil, err
 	}
