@@ -25,11 +25,24 @@ make test
 
 ### Install git hooks
 
+Two options are available for pre-commit hooks:
+
+**Option A — Makefile hook (recommended):**
+
 ```bash
 make install-hooks
 ```
 
 This installs a pre-commit hook that runs `make check` (format check, vet, and tests) before each commit.
+
+**Option B — pre-commit framework:**
+
+```bash
+pip install pre-commit
+pre-commit install
+```
+
+This uses `.pre-commit-config.yaml` which runs `make check-fast` (format check, vet, and short tests).
 
 ### Running locally
 
@@ -192,6 +205,20 @@ make build
 - **Adapter changes**: envelopes, health, polling behavior
 - **API changes**: status codes, payload shape, filtering behavior
 - **Detection changes**: thresholds, severity, evidence, false-positive behavior
+
+## Working with SDKs
+
+The `sdks/` directory contains client SDKs for integrating with WorkerGraph:
+
+| Directory | Description | Test Command |
+|-----------|-------------|--------------|
+| [`sdks/go`](sdks/go) | Go SDK for the WorkerGraph API | `cd sdks/go && go test ./...` |
+| [`sdks/node`](sdks/node) | Node.js/TypeScript SDK | `cd sdks/node && npm test` |
+| [`sdks/python`](sdks/python) | Python SDK (zero external dependencies) | `cd sdks/python && python -m pytest` |
+| [`sdks/ruby`](sdks/ruby) | Ruby SDK with retry logic and typed models | `cd sdks/ruby && bundle exec rake test` |
+| [`sdks/widgets`](sdks/widgets) | Embeddable JS widgets (badges, feeds, gauges) | `cd sdks/widgets && npm run build` |
+
+Each SDK has its own README with setup and usage instructions. When modifying an SDK, please run its tests before opening a PR.
 
 ## Pull Request Process
 
