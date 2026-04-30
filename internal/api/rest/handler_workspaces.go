@@ -40,7 +40,18 @@ func (h *Handler) CreateWorkspace(w http.ResponseWriter, r *http.Request) {
 
 // ListWorkspaces handles GET /v1/workspaces.
 func (h *Handler) ListWorkspaces(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"data": h.workspaces.List()})
+	wsID := callerWorkspaceID(r.Context())
+	all := h.workspaces.List()
+	if wsID != "" {
+		filtered := make([]tenant.Workspace, 0)
+		for _, ws := range all {
+			if ws.ID == wsID {
+				filtered = append(filtered, ws)
+			}
+		}
+		all = filtered
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": all})
 }
 
 // InviteToWorkspace handles POST /v1/workspaces/{workspace_id}/invitations.

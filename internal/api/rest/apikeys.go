@@ -59,6 +59,14 @@ func (h *APIKeyHandler) CreateKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Non-admin callers must create keys within their own workspace
+	if callerKey != nil && callerKey.Role != domain.RoleAdmin && callerKey.WorkspaceID != "" {
+		if req.WorkspaceID != callerKey.WorkspaceID {
+			writeError(w, http.StatusForbidden, "cannot create API key for a different workspace")
+			return
+		}
+	}
+
 	var expiresAt time.Time
 	if req.ExpiresIn != "" {
 		d, err := time.ParseDuration(req.ExpiresIn)
