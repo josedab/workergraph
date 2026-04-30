@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -137,7 +138,10 @@ func (a *SidekiqAdapter) redisPoll(ctx context.Context, _ time.Time) ([]domain.E
 	}
 
 	// Read retry set size and scan recent retries
-	retrySize, _ := a.client.ZCard(ctx, prefix+"retry").Result()
+	retrySize, err := a.client.ZCard(ctx, prefix+"retry").Result()
+	if err != nil {
+		slog.Warn("redis op failed", "key", prefix+"retry", "error", err)
+	}
 	if retrySize > 0 {
 		queueID := fmt.Sprintf("%s:%s:_retry", a.cfg.WorkspaceID, ns)
 		envelopes = append(envelopes, domain.Envelope{
@@ -158,16 +162,20 @@ func (a *SidekiqAdapter) redisPoll(ctx context.Context, _ time.Time) ([]domain.E
 		})
 
 		// Scan recent retries scheduled within next 5 minutes
-		retryMembers, _ := a.client.ZRangeByScore(ctx, prefix+"retry", &redis.ZRangeBy{
+		retryMembers, err := a.client.ZRangeByScore(ctx, prefix+"retry", &redis.ZRangeBy{
 			Min: "-inf",
 			Max: fmt.Sprintf("%d", now.Add(5*time.Minute).Unix()),
 		}).Result()
+		if err != nil {
+			slog.Warn("redis op failed", "key", prefix+"retry", "error", err)
+		}
 		for i, raw := range retryMembers {
 			if i >= 10 {
 				break
 			}
 			var jobData map[string]interface{}
-			if json.Unmarshal([]byte(raw), &jobData) != nil {
+			if err := json.Unmarshal([]byte(raw), &jobData); err != nil {
+				slog.Warn("failed to unmarshal retry job data", "raw", raw, "error", err)
 				continue
 			}
 			jid, _ := jobData["jid"].(string)
@@ -204,7 +212,10 @@ func (a *SidekiqAdapter) redisPoll(ctx context.Context, _ time.Time) ([]domain.E
 	}
 
 	// Read dead set size
-	deadSize, _ := a.client.ZCard(ctx, prefix+"dead").Result()
+	deadSize, err := a.client.ZCard(ctx, prefix+"dead").Result()
+	if err != nil {
+		slog.Warn("redis op failed", "key", prefix+"dead", "error", err)
+	}
 	if deadSize > 0 {
 		queueID := fmt.Sprintf("%s:%s:_dead", a.cfg.WorkspaceID, ns)
 		envelopes = append(envelopes, domain.Envelope{
@@ -226,7 +237,10 @@ func (a *SidekiqAdapter) redisPoll(ctx context.Context, _ time.Time) ([]domain.E
 	}
 
 	// Read scheduled set size
-	schedSize, _ := a.client.ZCard(ctx, prefix+"schedule").Result()
+	schedSize, err := a.client.ZCard(ctx, prefix+"schedule").Result()
+	if err != nil {
+		slog.Warn("redis op failed", "key", prefix+"schedule", "error", err)
+	}
 	if schedSize > 0 {
 		queueID := fmt.Sprintf("%s:%s:_scheduled", a.cfg.WorkspaceID, ns)
 		envelopes = append(envelopes, domain.Envelope{
@@ -248,7 +262,10 @@ func (a *SidekiqAdapter) redisPoll(ctx context.Context, _ time.Time) ([]domain.E
 	}
 
 	// Read worker heartbeats from the "processes" set
-	processes, _ := a.client.SMembers(ctx, prefix+"processes").Result()
+	processes, err := a.client.SMembers(ctx, prefix+"processes").Result()
+	if err != nil {
+		slog.Warn("redis op failed", "key", prefix+"processes", "error", err)
+	}
 	for _, processKey := range processes {
 		infoRaw, err := a.client.HGetAll(ctx, prefix+processKey).Result()
 		if err != nil {
@@ -285,7 +302,9 @@ func (a *SidekiqAdapter) redisPoll(ctx context.Context, _ time.Time) ([]domain.E
 
 		var queuesHandled []string
 		if qRaw, ok := infoRaw["queues"]; ok {
-			json.Unmarshal([]byte(qRaw), &queuesHandled)
+			if err := json.Unmarshal([]byte(qRaw), &queuesHandled); err != nil {
+				slog.Warn("failed to unmarshal worker queues", "raw", qRaw, "error", err)
+			}
 		}
 
 		envelopes = append(envelopes, domain.Envelope{
