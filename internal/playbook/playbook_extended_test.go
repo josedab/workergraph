@@ -68,6 +68,7 @@ func TestMatches_TableDriven(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			pb := &Playbook{Trigger: tt.trigger}
 			if got := pb.Matches(tt.incident); got != tt.want {
 				t.Errorf("Matches() = %v, want %v", got, tt.want)

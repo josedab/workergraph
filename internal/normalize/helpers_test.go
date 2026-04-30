@@ -34,6 +34,7 @@ func TestStatusFromEventType(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.eventType+"/"+tt.entityType, func(t *testing.T) {
+			t.Parallel()
 			got := statusFromEventType(tt.eventType, tt.entityType)
 			if got != tt.want {
 				t.Errorf("statusFromEventType(%q, %q) = %q, want %q", tt.eventType, tt.entityType, got, tt.want)
@@ -63,6 +64,7 @@ func TestEndedAt(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got := endedAt(tt.existing, tt.eventType, now)
 			if tt.wantZero && !got.IsZero() {
 				t.Errorf("expected zero time, got %v", got)
@@ -91,6 +93,7 @@ func TestParseQueueStatus(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.raw, func(t *testing.T) {
+			t.Parallel()
 			if got := parseQueueStatus(tt.raw); got != tt.want {
 				t.Errorf("parseQueueStatus(%q) = %q, want %q", tt.raw, got, tt.want)
 			}
@@ -116,6 +119,7 @@ func TestParseJobStatus(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.raw, func(t *testing.T) {
+			t.Parallel()
 			if got := parseJobStatus(tt.raw); got != tt.want {
 				t.Errorf("parseJobStatus(%q) = %q, want %q", tt.raw, got, tt.want)
 			}
@@ -137,6 +141,7 @@ func TestParseAttemptStatus(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.raw, func(t *testing.T) {
+			t.Parallel()
 			if got := parseAttemptStatus(tt.raw); got != tt.want {
 				t.Errorf("parseAttemptStatus(%q) = %q, want %q", tt.raw, got, tt.want)
 			}
@@ -158,6 +163,7 @@ func TestParseWorkerStatus(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.raw, func(t *testing.T) {
+			t.Parallel()
 			if got := parseWorkerStatus(tt.raw); got != tt.want {
 				t.Errorf("parseWorkerStatus(%q) = %q, want %q", tt.raw, got, tt.want)
 			}

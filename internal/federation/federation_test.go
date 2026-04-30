@@ -307,6 +307,7 @@ func TestIsNewer(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got := hub.isNewer(tt.incoming, tt.existing)
 			if got != tt.want {
 				t.Errorf("isNewer(%v, %v) = %v, want %v", tt.incoming, tt.existing, got, tt.want)

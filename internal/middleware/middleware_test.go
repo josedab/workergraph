@@ -73,6 +73,7 @@ func TestCORS(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			handler := middleware.CORS(tt.origins)(okHandler)
 			req := httptest.NewRequest(tt.method, "/test", nil)
 			if tt.requestOrigin != "" {
@@ -121,6 +122,7 @@ func TestRecovery(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			handler := middleware.Recovery(tt.handler)
 			req := httptest.NewRequest(http.MethodGet, "/test", nil)
 			rec := httptest.NewRecorder()
@@ -179,6 +181,7 @@ func TestAPIKeyAuth(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			handler := middleware.APIKeyAuth(validKey, "/health")(okHandler)
 			req := httptest.NewRequest(http.MethodGet, tt.path, nil)
 			if tt.header != "" {
@@ -220,6 +223,7 @@ func TestRateLimiter(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			handler := middleware.RateLimiter(tt.rpm, middleware.WithContext(ctx))(okHandler)
 			var lastCode int
 			for i := 0; i < tt.requests; i++ {

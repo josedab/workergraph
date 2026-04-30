@@ -97,6 +97,7 @@ func TestDemoPoll_TableDriven(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			a := sidekiqadapter.New(tt.cfg)
 			events, err := a.Poll(context.Background(), time.Time{})
 			if err != nil {
@@ -182,6 +183,7 @@ func TestDemoPoll_EnvelopeFields(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			if tt.event.EntityType != tt.wantEntity {
 				t.Errorf("entity type: want %q, got %q", tt.wantEntity, tt.event.EntityType)
 			}
@@ -243,6 +245,7 @@ func TestHealth_TableDriven(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			a := sidekiqadapter.New(tt.cfg)
 			health, err := a.Health(context.Background())
 			if err != nil {
@@ -323,6 +326,7 @@ func TestNew_ConfigDefaults(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			a := sidekiqadapter.New(tt.cfg)
 			events, err := a.Poll(context.Background(), time.Time{})
 			if err != nil {

@@ -33,6 +33,7 @@ func TestDeadLetterSurgeDetector_SeverityThresholds(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			snapshot := &Snapshot{
 				Queues: []domain.Queue{{
 					ID:             "q-1",
@@ -79,6 +80,7 @@ func TestDeadLetterSurgeDetector_TypeAssertionChain(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			snapshot := &Snapshot{
 				Queues: []domain.Queue{{
 					ID:             "q-1",
@@ -112,6 +114,7 @@ func TestDeadLetterSurgeDetector_KeyFallback(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			snapshot := &Snapshot{
 				Queues: []domain.Queue{{
 					ID:             "q-1",

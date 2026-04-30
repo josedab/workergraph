@@ -106,6 +106,7 @@ func TestNewLogger(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			logger := newLogger(tt.cfg)
 			if logger == nil {
 				t.Fatal("expected non-nil logger")
@@ -469,6 +470,7 @@ func TestParseInterval_ValidDurationParses(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.raw, func(t *testing.T) {
+			t.Parallel()
 			got, err := parseInterval(tt.raw)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
@@ -498,6 +500,7 @@ func TestMaskDSN_RedactsPassword(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.dsn, func(t *testing.T) {
+			t.Parallel()
 			got := maskDSN(tt.dsn)
 			if got != tt.want {
 				t.Errorf("maskDSN(%q) = %q, want %q", tt.dsn, got, tt.want)

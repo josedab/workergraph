@@ -47,6 +47,7 @@ func TestMatchesFilter(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got := matchesFilter(base, tt.entityType, tt.queueID, tt.severity)
 			if got != tt.want {
 				t.Fatalf("matchesFilter() = %v, want %v", got, tt.want)

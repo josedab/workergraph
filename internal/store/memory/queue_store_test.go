@@ -94,6 +94,7 @@ func TestQueueStoreListFilters(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			result, err := store.ListQueues(ctx, tt.filters)
 			if err != nil {
 				t.Fatalf("list: %v", err)

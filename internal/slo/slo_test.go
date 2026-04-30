@@ -70,6 +70,7 @@ func TestEvaluateMetrics(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			sloStore.UpsertSLO(ctx, domain.SLO{ID: "test-slo", QueueID: "q1", Metric: tt.metric, Target: tt.target})
 			c := NewComputer(sloStore, s)
 			c.ComputeAll(ctx)

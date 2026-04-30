@@ -66,6 +66,7 @@ func TestEnvelopeRoundTrip(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			data, err := json.Marshal(tt.env)
 			if err != nil {
 				t.Fatalf("marshal: %v", err)
@@ -127,6 +128,7 @@ func TestQueueFiltersRoundTrip(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			data, err := json.Marshal(tt.f)
 			if err != nil {
 				t.Fatalf("marshal: %v", err)
@@ -170,6 +172,7 @@ func TestIncidentFiltersRoundTrip(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			data, err := json.Marshal(tt.f)
 			if err != nil {
 				t.Fatalf("marshal: %v", err)

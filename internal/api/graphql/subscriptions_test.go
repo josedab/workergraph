@@ -25,6 +25,7 @@ func TestDetectSubscriptionType(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got := detectSubscriptionType(tt.query)
 			if got != tt.want {
 				t.Fatalf("detectSubscriptionType(%q) = %d, want %d", tt.query, got, tt.want)
@@ -79,6 +80,7 @@ func TestMapEnvelopeToSubscription(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			result := mapEnvelopeToSubscription(tt.envelope, tt.subType)
 			if tt.wantNil {
 				if result != nil {

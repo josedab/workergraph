@@ -26,6 +26,7 @@ func TestParseInterval(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.raw, func(t *testing.T) {
+			t.Parallel()
 			got, err := parseInterval(tt.raw)
 			if tt.wantErr && err == nil {
 				t.Fatal("expected error")
@@ -57,6 +58,7 @@ func TestParseLevel(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.raw, func(t *testing.T) {
+			t.Parallel()
 			if got := parseLevel(tt.raw); got != tt.want {
 				t.Errorf("parseLevel(%q) = %v, want %v", tt.raw, got, tt.want)
 			}
@@ -77,6 +79,7 @@ func TestMaskDSN(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.dsn, func(t *testing.T) {
+			t.Parallel()
 			if got := maskDSN(tt.dsn); got != tt.want {
 				t.Errorf("maskDSN(%q) = %q, want %q", tt.dsn, got, tt.want)
 			}

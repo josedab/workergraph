@@ -244,6 +244,7 @@ func TestExtractThreshold(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.query, func(t *testing.T) {
+			t.Parallel()
 			got := extractThreshold(tt.query)
 			if got != tt.want {
 				t.Fatalf("extractThreshold(%q) = %f, want %f", tt.query, got, tt.want)

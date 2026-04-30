@@ -78,6 +78,7 @@ func TestValidate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			err := Validate(tt.policy)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("Validate() error = %v, wantErr %v", err, tt.wantErr)
@@ -126,6 +127,7 @@ func TestMatches(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			if got := Matches(tt.policy, tt.actionType, tt.scope); got != tt.want {
 				t.Errorf("Matches() = %v, want %v", got, tt.want)
 			}
@@ -148,6 +150,7 @@ func TestRequiresApproval(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			p := domain.Policy{ApprovalMode: tt.mode}
 			if got := RequiresApproval(p); got != tt.want {
 				t.Errorf("RequiresApproval() = %v, want %v", got, tt.want)

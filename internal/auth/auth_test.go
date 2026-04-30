@@ -33,6 +33,7 @@ func TestCreateKey(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			store := NewKeyStore()
 			rawKey, key, err := store.CreateKey(ctx, tt.keyName, tt.role, "ws-1", "tester", time.Time{})
 			if tt.wantErr {
@@ -102,6 +103,7 @@ func TestValidateKey(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			key, err := store.ValidateKey(ctx, tt.rawKey)
 			if tt.wantErr {
 				if err == nil {
@@ -143,6 +145,7 @@ func TestCheckPermission(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got := CheckPermission(tt.role, tt.method, tt.path)
 			if got != tt.want {
 				t.Fatalf("CheckPermission(%q, %q, %q) = %v, want %v", tt.role, tt.method, tt.path, got, tt.want)

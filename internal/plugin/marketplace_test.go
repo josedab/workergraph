@@ -230,6 +230,7 @@ func TestVersionCompatibility(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			m := &Manifest{MinVersion: tt.minVersion}
 			got := VersionCompatibility(m, tt.currentVersion)
 			if got != tt.want {
@@ -254,6 +255,7 @@ func TestCompareVersions(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.a+"_vs_"+tt.b, func(t *testing.T) {
+			t.Parallel()
 			got := compareVersions(tt.a, tt.b)
 			if got != tt.want {
 				t.Errorf("compareVersions(%q, %q) = %d, want %d", tt.a, tt.b, got, tt.want)

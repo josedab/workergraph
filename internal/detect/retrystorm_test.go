@@ -92,6 +92,7 @@ func TestRetryStormDetector(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			d := NewRetryStormDetector(tt.threshold)
 			if d.Name() != string(domain.IncidentTypeRetryStorm) {
 				t.Fatalf("Name() = %q", d.Name())

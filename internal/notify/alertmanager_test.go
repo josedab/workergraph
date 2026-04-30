@@ -373,6 +373,7 @@ func TestRoute_SeverityMatching(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.severity, func(t *testing.T) {
+			t.Parallel()
 			ch := &mockAlertChannel{name: tt.expectedChannel}
 			am := NewAlertManager(AlertManagerConfig{})
 			am.RegisterChannel(ch)

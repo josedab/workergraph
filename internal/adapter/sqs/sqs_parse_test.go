@@ -79,6 +79,7 @@ func TestExtractXMLValue(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got := extractXMLValue(tt.xml, tt.tag)
 			if got != tt.want {
 				t.Fatalf("extractXMLValue(%q) = %q, want %q", tt.tag, got, tt.want)
@@ -101,6 +102,7 @@ func TestExtractQueueName(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got := extractQueueName(tt.queueURL)
 			if got != tt.want {
 				t.Fatalf("extractQueueName(%q) = %q, want %q", tt.queueURL, got, tt.want)

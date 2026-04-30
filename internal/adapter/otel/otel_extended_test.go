@@ -31,6 +31,7 @@ func TestMapTechnology(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.system, func(t *testing.T) {
+			t.Parallel()
 			got := mapTechnology(tt.system)
 			if got != tt.expect {
 				t.Fatalf("expected %s, got %s", tt.expect, got)

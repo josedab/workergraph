@@ -27,6 +27,7 @@ func TestMaintenanceWindowIsActive(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			if got := mw.IsActive(tt.now); got != tt.want {
 				t.Errorf("IsActive(%v) = %v, want %v", tt.now, got, tt.want)
 			}
@@ -86,6 +87,7 @@ func TestMaintenanceWindowCoversQueue(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			if got := tt.mw.CoversQueue(tt.queueID, tt.environment); got != tt.want {
 				t.Errorf("CoversQueue(%q, %q) = %v, want %v", tt.queueID, tt.environment, got, tt.want)
 			}
@@ -298,6 +300,7 @@ func TestEnumValid_TableDriven(t *testing.T) {
 	})
 
 	t.Run("IncidentSeverity", func(t *testing.T) {
+		t.Parallel()
 		tests := []struct {
 			val  IncidentSeverity
 			want bool
@@ -320,6 +323,7 @@ func TestEnumValid_TableDriven(t *testing.T) {
 	})
 
 	t.Run("Role", func(t *testing.T) {
+		t.Parallel()
 		tests := []struct {
 			val  Role
 			want bool
@@ -341,6 +345,7 @@ func TestEnumValid_TableDriven(t *testing.T) {
 	})
 
 	t.Run("Technology", func(t *testing.T) {
+		t.Parallel()
 		tests := []struct {
 			val  Technology
 			want bool
@@ -382,6 +387,7 @@ func TestRoleLevel(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.role), func(t *testing.T) {
+			t.Parallel()
 			if got := tt.role.Level(); got != tt.want {
 				t.Errorf("Role(%q).Level() = %d, want %d", tt.role, got, tt.want)
 			}

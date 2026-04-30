@@ -308,6 +308,7 @@ func TestIntArg(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got := intArg(tt.args, tt.key)
 			if got != tt.want {
 				t.Errorf("intArg = %d, want %d", got, tt.want)

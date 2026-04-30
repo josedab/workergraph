@@ -88,6 +88,7 @@ func TestStalledQueueDetector(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			d := NewStalledQueueDetector(tt.backlog, tt.drain)
 			if d.Name() != string(domain.IncidentTypeStalledQueue) {
 				t.Fatalf("Name() = %q", d.Name())

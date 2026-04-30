@@ -53,6 +53,7 @@ func TestRegister(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			r := NewRegistry()
 			err := r.Register(tt.adapter)
 			if tt.wantErr {
@@ -69,6 +70,7 @@ func TestRegister(t *testing.T) {
 
 	// Duplicate name
 	t.Run("duplicate name", func(t *testing.T) {
+		t.Parallel()
 		r := NewRegistry()
 		require.NoError(t, r.Register(&stubAdapter{name: "dup", kind: "test"}))
 		err := r.Register(&stubAdapter{name: "dup", kind: "test"})

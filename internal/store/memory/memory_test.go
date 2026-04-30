@@ -167,6 +167,7 @@ func TestStoreReturnsNotFoundErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			err := tt.get()
 			if !errors.Is(err, storepkg.ErrNotFound) {
 				t.Fatalf("expected ErrNotFound, got %v", err)

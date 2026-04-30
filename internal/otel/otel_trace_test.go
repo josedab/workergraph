@@ -24,6 +24,7 @@ func TestSplitTraceparent(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			parts := splitTraceparent(tt.input)
 			if len(parts) != tt.wantLen {
 				t.Fatalf("splitTraceparent(%q) got %d parts, want %d: %v", tt.input, len(parts), tt.wantLen, parts)

@@ -204,6 +204,7 @@ func TestHasPermission(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.role)+"/"+tt.method, func(t *testing.T) {
+			t.Parallel()
 			got := HasPermission(tt.role, tt.method)
 			if got != tt.want {
 				t.Errorf("HasPermission(%s, %s) = %v, want %v", tt.role, tt.method, got, tt.want)

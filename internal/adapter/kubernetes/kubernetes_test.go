@@ -27,6 +27,7 @@ func TestMapJobStatus(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got := mapJobStatus(tt.job)
 			if got != tt.expect {
 				t.Fatalf("expected %s, got %s", tt.expect, got)
@@ -48,6 +49,7 @@ func TestMapPodStatus(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.phase, func(t *testing.T) {
+			t.Parallel()
 			got := mapPodStatus(k8sPod{Status: k8sPodStatus{Phase: tt.phase}})
 			if got != tt.expect {
 				t.Fatalf("expected %s, got %s", tt.expect, got)
