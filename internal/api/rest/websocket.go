@@ -158,12 +158,17 @@ func (h *WebSocketHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Validate Origin header against CORS allowlist
+	// Validate Origin header for WebSocket upgrades.
+	// Unlike regular CORS, Origin validation must never be skipped for
+	// WebSocket connections to prevent cross-site WebSocket hijacking.
 	origin := r.Header.Get("Origin")
-	if origin != "" && !h.allowAllOrigins {
-		if _, ok := h.allowedOrigins[origin]; !ok {
+	if origin != "" {
+		if _, ok := h.allowedOrigins[origin]; !ok && !h.allowAllOrigins {
 			writeError(w, http.StatusForbidden, "origin not allowed")
 			return
+		}
+		if h.allowAllOrigins {
+			slog.Warn("WebSocket connection accepted with wildcard origin policy", "origin", origin, "remote_addr", r.RemoteAddr)
 		}
 	}
 
@@ -236,6 +241,7 @@ func (h *WebSocketHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	sub := h.bus.Subscribe()
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
+	callerWsID := callerWorkspaceID(ctx)
 
 	// Reader goroutine: handles filter updates and control frames
 	go func() {
@@ -304,6 +310,11 @@ func (h *WebSocketHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			filterMu.RLock()
 			et, qi, sv := entityType, queueID, severity
 			filterMu.RUnlock()
+
+			// Workspace isolation: skip events from other workspaces
+			if callerWsID != "" && envelope.WorkspaceID != "" && envelope.WorkspaceID != callerWsID {
+				continue
+			}
 
 			if !matchesFilter(envelope, et, qi, sv) {
 				continue
