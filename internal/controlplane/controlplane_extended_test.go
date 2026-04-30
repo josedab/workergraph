@@ -225,7 +225,7 @@ func TestHTTPHandler_ProvisionEndpoint(t *testing.T) {
 	t.Run("valid provision", func(t *testing.T) {
 		body := `{"workspace_name":"test-ws","owner_email":"a@b.com","plan_id":"free"}`
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPost, "/v1/provision", strings.NewReader(body))
+		req := withAdminKey(httptest.NewRequest(http.MethodPost, "/v1/provision", strings.NewReader(body)))
 		req.Header.Set("Content-Type", "application/json")
 		handler.ServeHTTP(rec, req)
 		if rec.Code != http.StatusCreated {
@@ -236,7 +236,7 @@ func TestHTTPHandler_ProvisionEndpoint(t *testing.T) {
 	t.Run("missing workspace_name", func(t *testing.T) {
 		body := `{"owner_email":"a@b.com"}`
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPost, "/v1/provision", strings.NewReader(body))
+		req := withAdminKey(httptest.NewRequest(http.MethodPost, "/v1/provision", strings.NewReader(body)))
 		handler.ServeHTTP(rec, req)
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("got %d, want 400; body=%s", rec.Code, rec.Body.String())
@@ -270,7 +270,7 @@ func TestHTTPHandler_RevokeAgentToken(t *testing.T) {
 	t.Run("revoke existing", func(t *testing.T) {
 		body := `{"token":"` + token.Token + `"}`
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodDelete, "/v1/agent-tokens", strings.NewReader(body))
+		req := withAdminKey(httptest.NewRequest(http.MethodDelete, "/v1/agent-tokens", strings.NewReader(body)))
 		handler.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
@@ -280,7 +280,7 @@ func TestHTTPHandler_RevokeAgentToken(t *testing.T) {
 	t.Run("revoke nonexistent", func(t *testing.T) {
 		body := `{"token":"nonexistent"}`
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodDelete, "/v1/agent-tokens", strings.NewReader(body))
+		req := withAdminKey(httptest.NewRequest(http.MethodDelete, "/v1/agent-tokens", strings.NewReader(body)))
 		handler.ServeHTTP(rec, req)
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("got %d, want 404; body=%s", rec.Code, rec.Body.String())

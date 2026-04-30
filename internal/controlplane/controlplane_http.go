@@ -30,7 +30,14 @@ func (cp *ControlPlane) HTTPHandler() http.Handler {
 // requireAdmin wraps a handler to enforce admin-only access via RBAC context.
 func (cp *ControlPlane) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if key := apimiddleware.GetAPIKey(r.Context()); key != nil && key.Role != domain.RoleAdmin {
+		key := apimiddleware.GetAPIKey(r.Context())
+		// When no API key context is present (auth disabled or unauthenticated),
+		// deny access to admin-only endpoints as a defense-in-depth measure.
+		if key == nil {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "admin access required"})
+			return
+		}
+		if key.Role != domain.RoleAdmin {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "admin access required"})
 			return
 		}
@@ -84,6 +91,11 @@ func (cp *ControlPlane) handleCheckUsage(w http.ResponseWriter, r *http.Request)
 	wsID := r.URL.Query().Get("workspace_id")
 	if wsID == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "workspace_id required"})
+		return
+	}
+	// Enforce workspace scope from API key
+	if key := apimiddleware.GetAPIKey(r.Context()); key != nil && key.WorkspaceID != "" && key.WorkspaceID != wsID {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "workspace mismatch"})
 		return
 	}
 	ok, msg := cp.CheckUsage(wsID)
@@ -152,11 +164,22 @@ func (cp *ControlPlane) handleGetUser(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
 		return
 	}
+	// Enforce workspace isolation: non-admin callers can only view users in their workspace
+	if key := apimiddleware.GetAPIKey(r.Context()); key != nil && key.WorkspaceID != "" && key.Role != domain.RoleAdmin {
+		if user.WorkspaceID != key.WorkspaceID {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": user})
 }
 
 func (cp *ControlPlane) handleListSubscriptions(w http.ResponseWriter, r *http.Request) {
 	wsID := r.URL.Query().Get("workspace_id")
+	// Enforce workspace scope from API key when present
+	if key := apimiddleware.GetAPIKey(r.Context()); key != nil && key.WorkspaceID != "" {
+		wsID = key.WorkspaceID
+	}
 	cp.mu.RLock()
 	var subs []Subscription
 	for _, sub := range cp.subscriptions {

@@ -2,11 +2,23 @@ package controlplane
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/workergraph/workergraph/internal/auth"
+	"github.com/workergraph/workergraph/internal/domain"
+	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
 )
+
+// withAdminKey injects an admin API key into the request context for tests.
+func withAdminKey(r *http.Request) *http.Request {
+	key := &auth.APIKey{ID: "test-admin", Role: domain.RoleAdmin}
+	ctx := context.WithValue(r.Context(), apimiddleware.APIKeyContextKey, key)
+	return r.WithContext(ctx)
+}
 
 func TestHTTPHandler_ListPlans(t *testing.T) {
 	cp := New(nil)
@@ -37,7 +49,7 @@ func TestHTTPHandler_CreateSubscription(t *testing.T) {
 	t.Run("valid subscription", func(t *testing.T) {
 		body, _ := json.Marshal(map[string]string{"workspace_id": "ws-1", "plan_id": "pro"})
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPost, "/v1/subscriptions", bytes.NewReader(body))
+		req := withAdminKey(httptest.NewRequest(http.MethodPost, "/v1/subscriptions", bytes.NewReader(body)))
 		req.Header.Set("Content-Type", "application/json")
 		handler.ServeHTTP(rec, req)
 
@@ -55,7 +67,7 @@ func TestHTTPHandler_CreateSubscription(t *testing.T) {
 
 	t.Run("invalid request body", func(t *testing.T) {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPost, "/v1/subscriptions", bytes.NewReader([]byte("not json")))
+		req := withAdminKey(httptest.NewRequest(http.MethodPost, "/v1/subscriptions", bytes.NewReader([]byte("not json"))))
 		handler.ServeHTTP(rec, req)
 
 		if rec.Code != http.StatusBadRequest {
@@ -66,7 +78,7 @@ func TestHTTPHandler_CreateSubscription(t *testing.T) {
 	t.Run("unknown plan", func(t *testing.T) {
 		body, _ := json.Marshal(map[string]string{"workspace_id": "ws-1", "plan_id": "nonexistent"})
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPost, "/v1/subscriptions", bytes.NewReader(body))
+		req := withAdminKey(httptest.NewRequest(http.MethodPost, "/v1/subscriptions", bytes.NewReader(body)))
 		req.Header.Set("Content-Type", "application/json")
 		handler.ServeHTTP(rec, req)
 
@@ -82,7 +94,7 @@ func TestHTTPHandler_IssueAgentToken(t *testing.T) {
 
 	body, _ := json.Marshal(map[string]string{"workspace_id": "ws-1", "name": "agent-1"})
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/v1/agent-tokens", bytes.NewReader(body))
+	req := withAdminKey(httptest.NewRequest(http.MethodPost, "/v1/agent-tokens", bytes.NewReader(body)))
 	req.Header.Set("Content-Type", "application/json")
 	handler.ServeHTTP(rec, req)
 
