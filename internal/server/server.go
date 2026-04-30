@@ -407,6 +407,9 @@ func buildSharedMiddleware(cfg *config.Config, keyStore *auth.KeyStore) []func(h
 	if cfg.Server.Auth.Enabled && keyStore != nil {
 		mw = append(mw, apimiddleware.RBACAuth(keyStore, "/health", "/metrics"))
 	}
+	if !cfg.Server.Auth.Enabled {
+		slog.Warn("⚠️  Authentication is DISABLED — all endpoints are publicly accessible. Set server.auth.enabled=true or WG_AUTH_ENABLED=true for production use.")
+	}
 	return mw
 }
 
