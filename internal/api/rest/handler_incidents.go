@@ -86,6 +86,18 @@ func (h *Handler) GetIncidentRootCause(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := storeCtx(r)
 	defer cancel()
+	// Validate workspace ownership before returning root cause data
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" {
+		incident, err := h.incidents.GetIncident(ctx, incidentID)
+		if err != nil {
+			h.writeStoreError(w, err, "incident not found")
+			return
+		}
+		if incident.WorkspaceID != wsID {
+			writeError(w, http.StatusForbidden, "access denied: workspace mismatch")
+			return
+		}
+	}
 	rc, err := h.correlator.AnalyzeRootCause(ctx, incidentID)
 	if err != nil {
 		h.writeStoreError(w, err, "failed to analyze root cause")
@@ -106,6 +118,28 @@ func (h *Handler) ListIncidentClusters(w http.ResponseWriter, r *http.Request) {
 		slog.Error("failed to rebuild incident clusters", "error", err)
 	}
 	clusters := h.clusterEngine.ListClusters()
+
+	// Filter clusters by workspace to prevent cross-tenant data leakage
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" {
+		incidents, err := h.incidents.ListIncidents(ctx, domain.IncidentFilters{WorkspaceID: wsID})
+		if err == nil {
+			wsIncidentIDs := make(map[string]struct{}, len(incidents))
+			for _, inc := range incidents {
+				wsIncidentIDs[inc.ID] = struct{}{}
+			}
+			filtered := make([]domain.IncidentCluster, 0, len(clusters))
+			for _, c := range clusters {
+				for _, incID := range c.IncidentIDs {
+					if _, ok := wsIncidentIDs[incID]; ok {
+						filtered = append(filtered, c)
+						break
+					}
+				}
+			}
+			clusters = filtered
+		}
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{"data": clusters})
 }
 
@@ -206,6 +240,18 @@ func (h *Handler) GetIncidentCorrelations(w http.ResponseWriter, r *http.Request
 	}
 	ctx, cancel := storeCtx(r)
 	defer cancel()
+	// Validate workspace ownership
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" {
+		incident, err := h.incidents.GetIncident(ctx, incidentID)
+		if err != nil {
+			h.writeStoreError(w, err, "incident not found")
+			return
+		}
+		if incident.WorkspaceID != wsID {
+			writeError(w, http.StatusForbidden, "access denied: workspace mismatch")
+			return
+		}
+	}
 	correlations, err := h.changeCorrelator.CorrelateIncident(ctx, incidentID)
 	if err != nil {
 		h.writeStoreError(w, err, "failed to compute correlations")
@@ -227,6 +273,18 @@ func (h *Handler) GetCascadeAnalysis(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := storeCtx(r)
 	defer cancel()
+	// Validate workspace ownership
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" {
+		incident, err := h.incidents.GetIncident(ctx, incidentID)
+		if err != nil {
+			h.writeStoreError(w, err, "incident not found")
+			return
+		}
+		if incident.WorkspaceID != wsID {
+			writeError(w, http.StatusForbidden, "access denied: workspace mismatch")
+			return
+		}
+	}
 	result, err := h.cascadeEngine.FindRootCause(ctx, incidentID)
 	if err != nil {
 		h.writeStoreError(w, err, "failed to analyze cascade")
