@@ -44,3 +44,23 @@ updates:
     labels:
       - dependencies
       - ci
+
+  - package-ecosystem: npm
+    directory: /sdks/node
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - npm
+      - sdk
+
+  - package-ecosystem: npm
+    directory: /sdks/widgets
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - npm
+      - sdk
