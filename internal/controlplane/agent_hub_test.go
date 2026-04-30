@@ -266,6 +266,7 @@ func TestHTTPHandler_ListConnections(t *testing.T) {
 	hub.HTTPHandler().ServeHTTP(httptest.NewRecorder(), pushReq)
 
 	req := httptest.NewRequest("GET", "/v1/agent/connections", nil)
+	req.Header.Set("X-Agent-Token", token)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 

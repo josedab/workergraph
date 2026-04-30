@@ -522,7 +522,7 @@ func buildAPIMux(cfg *config.Config, restHandler *rest.Handler, deps apiDeps, ev
 		eventBus.Publish(env)
 	})
 	mux.Handle("/cp/", http.StripPrefix("/cp", applyMiddleware(cpHandler.HTTPHandler(), sharedMiddleware)))
-	mux.Handle("/cp/v1/agent/", http.StripPrefix("/cp", agentHub.HTTPHandler()))
+	mux.Handle("/cp/v1/agent/", http.StripPrefix("/cp", applyMiddleware(agentHub.HTTPHandler(), sharedMiddleware)))
 	mux.Handle("/", restRouter)
 	return mux
 }

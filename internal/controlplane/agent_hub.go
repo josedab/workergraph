@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/workergraph/workergraph/internal/domain"
+	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
 )
 
 // AgentConnection tracks a connected edge agent.
@@ -220,7 +221,18 @@ func (h *AgentHub) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-func (h *AgentHub) handleListConnections(w http.ResponseWriter, _ *http.Request) {
+func (h *AgentHub) handleListConnections(w http.ResponseWriter, r *http.Request) {
+	// Require authentication: either a valid agent token or an API key via RBAC middleware
+	token := r.Header.Get("X-Agent-Token")
+	if token != "" {
+		if _, err := h.cp.ValidateAgentToken(token); err != nil {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid token"})
+			return
+		}
+	} else if apimiddleware.GetAPIKey(r.Context()) == nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": h.ListConnections()})
 }
 
