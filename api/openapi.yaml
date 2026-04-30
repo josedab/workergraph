@@ -1649,6 +1649,70 @@ paths:
                     items:
                       $ref: "#/components/schemas/CascadeCorrelation"
 
+  /v1/incidents/{incident_id}/correlation-graph:
+    get:
+      operationId: getIncidentCorrelationGraph
+      summary: Get correlation graph for an incident
+      description: Returns a graph of correlated entities (queues, workers, incidents) for the specified incident.
+      tags: [Incidents]
+      parameters:
+        - name: incident_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Correlation graph
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      nodes:
+                        type: array
+                        items:
+                          type: object
+                      edges:
+                        type: array
+                        items:
+                          type: object
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/correlations/query:
+    get:
+      operationId: queryCorrelations
+      summary: Query correlation data
+      description: Query correlations across incidents and entities with flexible filters.
+      tags: [Incidents]
+      parameters:
+        - name: entity_type
+          in: query
+          description: Filter by entity type
+          schema:
+            type: string
+        - name: entity_id
+          in: query
+          description: Filter by entity ID
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Correlation query results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+
   /v1/ws:
     get:
       operationId: websocketStream
