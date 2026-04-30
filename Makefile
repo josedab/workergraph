@@ -148,6 +148,15 @@ check-all: check ## Run all checks including dashboard validation
 	cd $(DASHBOARD_DIR) && npm ci --prefer-offline && npm run lint && npx vitest run
 	@echo "==> All checks passed (Go + dashboard)."
 
+check-fast: ## Quick checks with -short flag (for pre-commit hooks)
+	@echo "==> Checking formatting..."
+	@test -z "$$(gofmt -l .)" || (echo "Files need formatting:" && gofmt -l . && exit 1)
+	@echo "==> Running vet..."
+	go vet ./...
+	@echo "==> Running short tests..."
+	go test -short -race $$(go list ./... | grep -v /node_modules/)
+	@echo "==> Fast checks passed."
+
 test-coverage: ## Generate HTML coverage report
 	go test -coverprofile=coverage.out $$(go list ./... | grep -v /node_modules/)
 	go tool cover -html=coverage.out -o coverage.html
