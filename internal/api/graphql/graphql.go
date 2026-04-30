@@ -7,10 +7,12 @@ import (
 	"io"
 	"net/http"
 	"sort"
+	"strings"
 
 	gql "github.com/graphql-go/graphql"
 	gqlhandler "github.com/graphql-go/handler"
 	"github.com/workergraph/workergraph/internal/domain"
+	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
 	"github.com/workergraph/workergraph/internal/store"
 )
 
@@ -73,7 +75,7 @@ func (s *Server) Handler() http.Handler {
 
 	h := gqlhandler.New(&gqlhandler.Config{Schema: &schema, Pretty: s.devMode, GraphiQL: s.devMode})
 
-	// Wrap with request body size limit and query depth check to mitigate DoS.
+	// Wrap with request body size limit, RBAC check, and query depth check to mitigate DoS.
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		body, err := io.ReadAll(r.Body)
@@ -81,6 +83,22 @@ func (s *Server) Handler() http.Handler {
 			http.Error(w, `{"errors":[{"message":"request body too large"}]}`, http.StatusRequestEntityTooLarge)
 			return
 		}
+
+		// GraphQL-level RBAC: enforce role based on operation type
+		if apiKey := apimiddleware.GetAPIKey(r.Context()); apiKey != nil {
+			if isMutationRequest(body) {
+				if apiKey.Role.Level() < domain.RoleOperator.Level() {
+					http.Error(w, `{"errors":[{"message":"mutations require operator role or above"}]}`, http.StatusForbidden)
+					return
+				}
+			} else {
+				if apiKey.Role.Level() < domain.RoleViewer.Level() {
+					http.Error(w, `{"errors":[{"message":"queries require viewer role or above"}]}`, http.StatusForbidden)
+					return
+				}
+			}
+		}
+
 		if queryExceedsDepth(body, maxQueryDepth) {
 			http.Error(w, `{"errors":[{"message":"query exceeds maximum depth"}]}`, http.StatusBadRequest)
 			return
@@ -394,6 +412,18 @@ var (
 	ownerValue    = extractValue[domain.Owner]
 	policyValue   = extractValue[domain.Policy]
 )
+
+// isMutationRequest returns true if the GraphQL request body contains a mutation operation.
+func isMutationRequest(body []byte) bool {
+	var req struct {
+		Query string `json:"query"`
+	}
+	if err := json.Unmarshal(body, &req); err != nil || req.Query == "" {
+		return false
+	}
+	trimmed := strings.TrimSpace(req.Query)
+	return strings.HasPrefix(trimmed, "mutation")
+}
 
 // queryExceedsDepth extracts the GraphQL query string from the JSON request
 // body and checks whether its brace-nesting depth exceeds max.
