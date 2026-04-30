@@ -263,13 +263,59 @@ Query params:
 curl "http://localhost:8080/v1/incidents?status=active&severity=sev2"
 ```
 
+```json
+{
+  "data": [
+    {
+      "id": "inc_backlog_growth_1705312200",
+      "workspace_id": "ws-1",
+      "type": "backlog_growth",
+      "severity": "sev2",
+      "status": "active",
+      "queue_ids": ["queue-payments"],
+      "findings": [
+        {
+          "summary": "Queue payments backlog depth is 50000 with risk score 92",
+          "confidence": 0.92,
+          "evidence_refs": ["queue:queue-payments", "metric:backlog_depth:50000"]
+        }
+      ],
+      "first_seen_at": "2025-05-02T15:55:00Z",
+      "last_seen_at": "2025-05-02T16:00:00Z"
+    }
+  ]
+}
+```
+
 ## GET `/v1/incidents/{incident_id}`
 
 ```bash
 curl http://localhost:8080/v1/incidents/incident-1
 ```
 
-Response includes `data`, optional `remediations`, and optional `audit` arrays.
+```json
+{
+  "data": {
+    "id": "inc_backlog_growth_1705312200",
+    "workspace_id": "ws-1",
+    "type": "backlog_growth",
+    "severity": "sev2",
+    "status": "active",
+    "queue_ids": ["queue-payments"],
+    "findings": [
+      {
+        "summary": "Queue payments backlog depth is 50000 with risk score 92",
+        "confidence": 0.92,
+        "evidence_refs": ["queue:queue-payments"]
+      }
+    ],
+    "first_seen_at": "2025-05-02T15:55:00Z",
+    "last_seen_at": "2025-05-02T16:00:00Z"
+  },
+  "remediations": [],
+  "audit": []
+}
+```
 
 ## GET /v1/policies
 
@@ -299,6 +345,23 @@ Returns:
 
 ```bash
 curl http://localhost:8080/v1/adapters/health
+```
+
+```json
+{
+  "adapters": {
+    "sidekiq": {
+      "healthy": true,
+      "message": "sidekiq demo adapter connected to localhost:6379",
+      "last_check_at": "2025-05-02T16:00:00Z"
+    },
+    "celery": {
+      "healthy": true,
+      "message": "celery adapter connected",
+      "last_check_at": "2025-05-02T16:00:00Z"
+    }
+  }
+}
 ```
 
 ## GET /metrics
@@ -369,6 +432,23 @@ curl http://localhost:8080/v1/remediations/plan \
 
 Returns a `RemediationPlan` object directly.
 
+```json
+{
+  "id": "plan_1705312200",
+  "incident_id": "incident-1",
+  "status": "pending_approval",
+  "actions": [
+    {
+      "type": "pause_queue",
+      "target": "queue-1",
+      "parameters": {"reason": "containment"},
+      "status": "pending"
+    }
+  ],
+  "created_at": "2025-05-02T16:00:00Z"
+}
+```
+
 ## POST `/v1/remediations/{id}/approve`
 
 ```bash
@@ -376,6 +456,23 @@ curl -X POST http://localhost:8080/v1/remediations/plan_123/approve
 ```
 
 Returns the updated `RemediationPlan` with `status: "approved"`.
+
+```json
+{
+  "id": "plan_123",
+  "incident_id": "incident-1",
+  "status": "approved",
+  "actions": [
+    {
+      "type": "pause_queue",
+      "target": "queue-1",
+      "parameters": {"reason": "containment"},
+      "status": "approved"
+    }
+  ],
+  "approved_at": "2025-05-02T16:01:00Z"
+}
+```
 
 ## GET `/v1/queues/{queue_id}/metrics`
 
@@ -403,6 +500,22 @@ List all configured SLOs.
 
 ```bash
 curl http://localhost:8080/v1/slos
+```
+
+```json
+{
+  "data": [
+    {
+      "id": "slo-1",
+      "name": "payments-latency",
+      "target": 0.999,
+      "queue_id": "queue-1",
+      "current": 0.995,
+      "status": "at_risk",
+      "created_at": "2025-05-02T15:00:00Z"
+    }
+  ]
+}
 ```
 
 ### POST /v1/slos
@@ -443,6 +556,21 @@ Returns cost attribution data per queue.
 curl http://localhost:8080/v1/cost/queues
 ```
 
+```json
+{
+  "data": [
+    {
+      "queue_id": "queue-1",
+      "queue_name": "payments",
+      "cost_per_hour": 2.45,
+      "cost_per_job": 0.0012,
+      "total_cost_24h": 58.80,
+      "efficiency_score": 0.78
+    }
+  ]
+}
+```
+
 ### GET /v1/cost/owners
 
 Returns cost attribution data grouped by owner.
@@ -451,12 +579,41 @@ Returns cost attribution data grouped by owner.
 curl http://localhost:8080/v1/cost/owners
 ```
 
+```json
+{
+  "data": [
+    {
+      "owner_id": "payments-team",
+      "team_name": "Payments",
+      "total_cost_24h": 142.50,
+      "queue_count": 3,
+      "worker_count": 12
+    }
+  ]
+}
+```
+
 ### GET /v1/cost/anomalies
 
 Returns detected cost anomalies.
 
 ```bash
 curl http://localhost:8080/v1/cost/anomalies
+```
+
+```json
+{
+  "data": [
+    {
+      "queue_id": "queue-1",
+      "anomaly_type": "cost_spike",
+      "expected_cost": 2.00,
+      "actual_cost": 8.50,
+      "deviation": 3.25,
+      "detected_at": "2025-05-02T16:00:00Z"
+    }
+  ]
+}
 ```
 
 ---
