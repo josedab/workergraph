@@ -3,7 +3,6 @@ package detect
 import (
 	"fmt"
 	"testing"
-	"time"
 
 	"github.com/workergraph/workergraph/internal/domain"
 )
@@ -147,8 +146,4 @@ func TestQueueOverlap(t *testing.T) {
 	if overlap != expected {
 		t.Fatalf("expected overlap %.2f, got %.2f", expected, overlap)
 	}
-}
-
-func init() {
-	_ = time.Now()
 }
