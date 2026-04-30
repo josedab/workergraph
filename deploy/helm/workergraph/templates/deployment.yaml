@@ -44,6 +44,14 @@ spec:
           args:
             - -config
             - /etc/workergraph/workergraph.yaml
+          {{- if .Values.postgres.enabled }}
+          env:
+            - name: WG_DATABASE_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Release.Name }}-workergraph-db
+                  key: dsn
+          {{- end }}
           ports:
             - name: http
               containerPort: {{ .Values.server.service.port }}
