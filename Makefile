@@ -1,4 +1,4 @@
-.PHONY: build test test-all test-integration lint lint-all run clean docker docker-up docker-down fmt fmt-all vet dashboard-dev test-dashboard run-dashboard run-all seed check check-all test-coverage dev install-hooks doctor setup test-single bench test-watch install-tools validate-api graph changelog help
+.PHONY: build test test-all test-integration lint lint-all run clean docker docker-up docker-down fmt fmt-all vet dashboard-dev test-dashboard run-dashboard run-all seed seed-all check check-all test-coverage dev install-hooks doctor setup test-single bench test-watch install-tools validate-api graph changelog help check-fast
 
 VERSION ?= 0.1.0
 RUN_ALL_TIMEOUT ?= 30
@@ -107,6 +107,32 @@ seed: build ## Start server with demo data (no Redis needed)
 	@echo ""
 	@echo "Press Ctrl+C to stop."
 	./$(BIN_DIR)/workergraph-server -config workergraph.yaml
+
+seed-all: build ## Start server with demo data and dashboard together
+	@if ! test -x ./$(BIN_DIR)/workergraph-server; then \
+		echo "Error: workergraph-server binary not found or not executable."; \
+		echo "Run 'make doctor' to check prerequisites, then 'make build' to compile."; \
+		exit 1; \
+	fi
+	@echo "Starting WorkerGraph server (demo mode) and dashboard..."
+	@echo ""
+	@echo "  Dashboard:  http://localhost:3000"
+	@echo "  API:        http://localhost:8080"
+	@echo "  GraphQL:    http://localhost:8080/graphql"
+	@echo ""
+	@echo "Press Ctrl+C to stop."
+	@trap 'kill 0' EXIT; \
+	./$(BIN_DIR)/workergraph-server -config workergraph.yaml & \
+	timeout=$(RUN_ALL_TIMEOUT); elapsed=0; \
+	until curl -sf http://localhost:8080/health >/dev/null 2>&1; do \
+		sleep 1; elapsed=$$((elapsed + 1)); \
+		if [ $$elapsed -ge $$timeout ]; then \
+			echo "Error: server did not become ready within $${timeout}s"; \
+			exit 1; \
+		fi; \
+	done; \
+	echo "Server is ready. Starting dashboard..."; \
+	cd $(DASHBOARD_DIR) && npm install && npm run dev
 
 check: ## Run format check, vet, and tests (Go only; see check-all for full validation)
 	@echo "==> Checking formatting..."
