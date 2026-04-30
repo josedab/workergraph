@@ -1,4 +1,4 @@
-# ADR-0002: Store Abstraction with Pluggable Backends
+# ADR-0005: Store Abstraction with Pluggable Backends
 
 ## Status
 

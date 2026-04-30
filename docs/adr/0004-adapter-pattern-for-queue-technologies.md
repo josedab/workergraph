@@ -1,4 +1,4 @@
-# ADR-0001: Adapter Pattern for Queue Technologies
+# ADR-0004: Adapter Pattern for Queue Technologies
 
 ## Status
 
