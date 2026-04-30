@@ -168,11 +168,9 @@ func matchesFilter(envelope domain.Envelope, entityType, queueID, severity strin
 }
 
 func extractIP(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		if ip := strings.TrimSpace(strings.SplitN(xff, ",", 2)[0]); ip != "" {
-			return ip
-		}
-	}
+	// Only use RemoteAddr for per-IP limits. X-Forwarded-For is untrusted here
+	// and could be spoofed to bypass connection limits. Trusted proxy handling
+	// is done by the middleware RateLimiter instead.
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
