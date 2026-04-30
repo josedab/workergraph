@@ -5,7 +5,7 @@ sidebar_position: 2
 
 # Adapter Configuration
 
-WorkerGraph defines typed config blocks for Sidekiq, Celery, BullMQ, Kubernetes, Temporal, SQS, and Kafka adapters.
+WorkerGraph defines typed config blocks for Sidekiq, Celery, BullMQ, Kubernetes, Temporal, SQS, Kafka, and OTEL adapters.
 
 ## Sidekiq config
 
@@ -173,3 +173,28 @@ adapters:
 | `poll_interval` | string | Go duration string such as `15s` |
 | `workspace_id` | string | namespace used for emitted entity ids |
 | `demo_mode` | bool | when true, generates synthetic Kafka data instead of connecting to real brokers |
+
+## OTEL config
+
+```yaml
+otel:
+  enabled: true
+  endpoint: localhost:4317
+  service_name: workergraph
+  sample_rate: 1.0
+```
+
+| Key | Type | Description |
+| --- | --- | --- |
+| `enabled` | bool | enable or disable OpenTelemetry span ingestion |
+| `endpoint` | string | gRPC endpoint for the OTel collector (e.g. `localhost:4317`) |
+| `service_name` | string | service name reported in OTel spans |
+| `sample_rate` | float64 | sampling rate for span ingestion (0.0–1.0, where 1.0 means ingest all spans) |
+
+### Environment variables
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `WG_OTEL_ENABLED` | `false` | Enable OTel span ingestion |
+| `WG_OTEL_ENDPOINT` | `localhost:4317` | OTel collector endpoint |
+| `WG_OTEL_SERVICE_NAME` | `workergraph` | Service name for OTel |

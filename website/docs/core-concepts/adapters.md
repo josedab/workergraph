@@ -101,6 +101,86 @@ adapters:
 
 The demo adapter emits a stalled queue, busy workers, failed jobs, and failed attempts.
 
+### Temporal
+
+```yaml
+adapters:
+  temporal:
+    enabled: true
+    host_port: localhost:7233
+    namespace: default
+    poll_interval: 15s
+    workspace_id: temporal-prod
+    demo_mode: false
+```
+
+The Temporal adapter maps workflows to queues and activity workers to WorkerGraph workers. It polls the Temporal frontend service for workflow execution status and task queue backlogs.
+
+### SQS
+
+```yaml
+adapters:
+  sqs:
+    enabled: true
+    region: us-east-1
+    queue_urls:
+      - https://sqs.us-east-1.amazonaws.com/123456789/my-queue
+    poll_interval: 30s
+    workspace_id: sqs-prod
+    demo_mode: false
+```
+
+The SQS adapter monitors AWS SQS queues, tracking message counts, in-flight messages, and dead-letter queue depth. Demo mode generates synthetic SQS data without connecting to AWS.
+
+### Kafka
+
+```yaml
+adapters:
+  kafka:
+    enabled: true
+    brokers:
+      - localhost:9092
+    group_id: workergraph-consumer
+    topics:
+      - my-topic
+    poll_interval: 15s
+    workspace_id: kafka-prod
+    demo_mode: false
+```
+
+The Kafka adapter monitors consumer group lag, partition assignment, and topic throughput. It maps consumer groups to worker pools and topics to queues.
+
+### Kubernetes
+
+```yaml
+adapters:
+  kubernetes:
+    enabled: true
+    api_server: https://kubernetes.default.svc
+    bearer_token: ""
+    namespace: default
+    poll_interval: 30s
+    workspace_id: k8s-prod
+    insecure: false
+```
+
+The Kubernetes adapter maps K8s Jobs to queues and Pods to workers. It polls the Kubernetes API for job status, pod health, and container restart counts.
+
+### OTEL
+
+The OTEL adapter ingests OpenTelemetry spans tagged with `messaging.*` semantic conventions and maps them to WorkerGraph entities. It exposes an HTTP endpoint for receiving spans:
+
+- Spans with `messaging.system` attributes are mapped to queues
+- `CONSUMER` kind spans are mapped to workers
+- The `messaging.destination.name` attribute determines the queue identity
+
+```yaml
+otel:
+  enabled: true
+  endpoint: localhost:4317
+  service_name: workergraph
+```
+
 ### Generic adapter
 
 The generic adapter accepts already-normalized envelopes over HTTP and can be embedded independently.
@@ -131,6 +211,10 @@ The server builds enabled adapters from config, registers them, then starts peri
 - Sidekiq interval defaults to `15s`
 - Celery interval defaults to `20s`
 - BullMQ interval defaults to `25s`
+- Temporal interval defaults to `15s`
+- SQS interval defaults to `15s`
+- Kafka interval defaults to `15s`
+- Kubernetes interval defaults to `30s`
 
 ## When to write a custom adapter
 
