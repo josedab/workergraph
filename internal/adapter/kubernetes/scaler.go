@@ -284,7 +284,11 @@ func GenerateScalerCRDManifest() []byte {
 			},
 		},
 	}
-	data, _ := json.MarshalIndent(manifest, "", "  ")
+	data, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		slog.Error("failed to marshal scaler CRD manifest", "error", err)
+		return nil
+	}
 	return data
 }
 
