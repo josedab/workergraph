@@ -41,6 +41,28 @@ query {
 }
 ```
 
+Example response:
+
+```json
+{
+  "data": {
+    "queues": [
+      {
+        "id": "queue-1",
+        "name": "payments",
+        "technology": "sidekiq",
+        "status": "healthy",
+        "riskScore": 85,
+        "backlogDepth": 1200,
+        "retryRate": 0.05,
+        "drainETASeconds": 120,
+        "ownerID": "payments-team"
+      }
+    ]
+  }
+}
+```
+
 ## Queue detail with nested owner and workers
 
 ```graphql
@@ -59,6 +81,33 @@ query {
       technology
       status
       occupancy
+    }
+  }
+}
+```
+
+Example response:
+
+```json
+{
+  "data": {
+    "queue": {
+      "id": "queue-1",
+      "ownerID": "payments-team",
+      "owner": {
+        "id": "payments-team",
+        "teamName": "Payments",
+        "slackChannel": "#payments-ops"
+      },
+      "workers": [
+        {
+          "id": "worker-1",
+          "poolID": "pool-1",
+          "technology": "sidekiq",
+          "status": "busy",
+          "occupancy": 0.82
+        }
+      ]
     }
   }
 }
@@ -86,6 +135,32 @@ query {
 }
 ```
 
+Example response:
+
+```json
+{
+  "data": {
+    "job": {
+      "id": "job-1",
+      "queueID": "queue-1",
+      "status": "failed",
+      "correlationID": "corr-1",
+      "payloadClassification": "restricted",
+      "attempts": [
+        {
+          "id": "attempt-1",
+          "jobID": "job-1",
+          "workerID": "worker-1",
+          "number": 2,
+          "status": "failed",
+          "failureReason": "timeout"
+        }
+      ]
+    }
+  }
+}
+```
+
 ## Incident and policy query
 
 ```graphql
@@ -103,6 +178,33 @@ query {
     actionType
     scope
     approvalMode
+  }
+}
+```
+
+Example response:
+
+```json
+{
+  "data": {
+    "incidents": [
+      {
+        "id": "inc_backlog_growth_1705312200",
+        "type": "backlog_growth",
+        "severity": "sev2",
+        "status": "active",
+        "queueIDs": ["queue-payments"],
+        "firstSeenAt": "2025-05-02T15:55:00Z"
+      }
+    ],
+    "policies": [
+      {
+        "id": "policy-1",
+        "actionType": "pause_queue",
+        "scope": "queue",
+        "approvalMode": "require_owner"
+      }
+    ]
   }
 }
 ```
