@@ -161,3 +161,179 @@ Routing rules map incident severity levels to notification channels. Each rule s
 | `channels` | []string | List of notification channels to activate. Valid values: `"slack"`, `"pagerduty"`, `"webhook"`. |
 
 When an incident is detected, WorkerGraph looks up the matching routing rule by severity and sends notifications to all configured channels in the rule. If no routing rule matches, the default behavior is to send to all enabled channels.
+
+---
+
+## Escalation Rules
+
+WorkerGraph supports multi-level escalation chains that automatically escalate unacknowledged alerts based on SLA timers. Escalation chains are configured under the `escalation` top-level key.
+
+### Escalation chain configuration
+
+```yaml
+escalation:
+  chains:
+    - id: critical
+      name: "Critical Incidents"
+      severity: ["sev1"]
+      repeat_after: 1h
+      levels:
+        - level: 1
+          name: "L1 - On-Call Engineer"
+          channels: ["pagerduty", "slack"]
+          sla_duration: 5m
+          auto_escalate: true
+        - level: 2
+          name: "L2 - Team Lead"
+          channels: ["pagerduty", "slack", "phone"]
+          sla_duration: 15m
+          auto_escalate: true
+        - level: 3
+          name: "L3 - Engineering Manager"
+          channels: ["pagerduty", "slack", "phone", "email"]
+          sla_duration: 30m
+          auto_escalate: true
+
+    - id: high
+      name: "High Severity"
+      severity: ["sev2"]
+      repeat_after: 2h
+      levels:
+        - level: 1
+          name: "L1 - On-Call Engineer"
+          channels: ["slack"]
+          sla_duration: 15m
+          auto_escalate: true
+        - level: 2
+          name: "L2 - Team Lead"
+          channels: ["pagerduty", "slack"]
+          sla_duration: 30m
+          auto_escalate: true
+
+    - id: medium
+      name: "Medium Severity"
+      severity: ["sev3", "sev4"]
+      repeat_after: 8h
+      levels:
+        - level: 1
+          name: "L1 - Team Channel"
+          channels: ["slack"]
+          sla_duration: 1h
+          auto_escalate: true
+        - level: 2
+          name: "L2 - On-Call Engineer"
+          channels: ["slack", "email"]
+          sla_duration: 4h
+          auto_escalate: false
+```
+
+### Escalation chain fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | string | Unique identifier for the escalation chain. |
+| `name` | string | Human-readable name for the chain. |
+| `severity` | []string | List of severity levels this chain applies to (e.g. `sev1`, `sev2`). |
+| `repeat_after` | duration | Re-notify the highest escalation level after this duration if the alert remains unacknowledged. |
+| `levels` | []EscalationLevel | Ordered list of escalation levels. |
+
+### Escalation level fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `level` | int | Escalation level number (1 = first responder). |
+| `name` | string | Human-readable name for the level. |
+| `channels` | []string | Notification channels to use at this level. |
+| `sla_duration` | duration | Time to wait before escalating to the next level. |
+| `auto_escalate` | bool | Whether to automatically escalate when the SLA duration is breached. |
+
+### Alert suppression
+
+Suppression rules prevent alerts from firing during planned maintenance or known-issue windows:
+
+```yaml
+escalation:
+  suppressions:
+    - id: maintenance-window
+      name: "Planned deployment window"
+      match_severity: ["sev3", "sev4"]
+      match_types: ["backlog_growth"]
+      match_queues: ["queue-payments"]
+      duration: 2h
+      reason: "Scheduled maintenance"
+      created_by: "ops-team"
+```
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | string | Unique identifier for the suppression rule. |
+| `name` | string | Human-readable name. |
+| `match_severity` | []string | Severity levels to suppress. |
+| `match_types` | []string | Incident types to suppress (e.g. `backlog_growth`, `retry_storm`). |
+| `match_queues` | []string | Queue ID patterns to suppress. |
+| `duration` | duration | How long the suppression lasts. |
+| `reason` | string | Reason for the suppression. |
+| `created_by` | string | Who created the suppression. |
+
+---
+
+## Advanced Alert Routing
+
+The alert routing engine provides context-aware routing with fatigue detection, flapping suppression, and SLA-based escalation. Configure it under the `alert_routing` key.
+
+### Alert routing configuration
+
+```yaml
+alert_routing:
+  fatigue_window: 15m
+  flapping_threshold: 5
+  auto_snooze_duration: 30m
+  escalation_check: 1m
+  rules:
+    - id: critical-payments
+      name: "Critical payment alerts"
+      severity: ["sev1", "sev2"]
+      incident_types: ["backlog_growth", "retry_storm"]
+      queue_patterns: ["payment"]
+      team_owners: ["payments-team"]
+      channels: ["pagerduty", "slack"]
+      escalate_after: 10m
+      escalate_to: ["phone", "email"]
+      snooze_duration: 30m
+```
+
+### Alert routing config fields
+
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `fatigue_window` | duration | `15m` | Time window for counting alert frequency. |
+| `flapping_threshold` | int | `5` | Number of alerts within the fatigue window that triggers flapping detection. |
+| `auto_snooze_duration` | duration | `30m` | Duration to auto-snooze a flapping alert. |
+| `escalation_check` | duration | `1m` | How often the engine checks for alerts needing escalation. |
+
+### Advanced routing rule fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | string | Unique rule identifier. |
+| `name` | string | Human-readable rule name. |
+| `severity` | []string | Match alerts with these severity levels. |
+| `incident_types` | []string | Match alerts with these incident types. |
+| `queue_patterns` | []string | Match alerts for queues containing these substrings. |
+| `team_owners` | []string | Match alerts owned by these teams. |
+| `channels` | []string | Notification channels to route to. |
+| `escalate_after` | duration | Time before escalating unacknowledged alerts. |
+| `escalate_to` | []string | Additional channels to notify on escalation. |
+| `snooze_duration` | duration | Manual snooze duration for this rule. |
+| `labels` | map[string]string | Arbitrary labels for rule metadata. |
+
+### Flapping detection
+
+When an alert fires more than `flapping_threshold` times within a `fatigue_window`, the routing engine detects it as flapping and auto-snoozes it for `auto_snooze_duration`. This prevents alert fatigue from noisy, oscillating alerts.
+
+### Default routing
+
+When no routing rules match an alert, the engine falls back to default routing:
+
+- **sev1/sev2**: routes to `slack` and `pagerduty`
+- **sev3–sev5**: routes to `slack` only
