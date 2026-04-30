@@ -192,7 +192,10 @@ func (a *BullMQAdapter) redisPoll(ctx context.Context, _ time.Time) ([]domain.En
 		queueID := fmt.Sprintf("%s:%s:%s", a.cfg.WorkspaceID, prefix, qName)
 
 		// Check active workers count from meta
-		activeCount, _ := a.client.ZCard(ctx, keyPrefix+"active").Result()
+		activeCount, err := a.client.ZCard(ctx, keyPrefix+"active").Result()
+		if err != nil {
+			slog.Warn("redis op failed", "key", keyPrefix+"active", "error", err)
+		}
 		workerID := fmt.Sprintf("%s:%s:%s:workers", a.cfg.WorkspaceID, prefix, qName)
 		workerStatus := string(domain.WorkerStatusIdle)
 		occupancy := 0.0

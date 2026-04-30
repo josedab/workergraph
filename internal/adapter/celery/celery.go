@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -173,7 +174,10 @@ func (a *CeleryAdapter) redisPoll(ctx context.Context, _ time.Time) ([]domain.En
 	}
 
 	// Check for unacked tasks (active workers) via "unacked" key
-	unackedCount, _ := a.client.HLen(ctx, "unacked").Result()
+	unackedCount, err := a.client.HLen(ctx, "unacked").Result()
+	if err != nil {
+		slog.Warn("redis op failed", "key", "unacked", "error", err)
+	}
 	if unackedCount > 0 {
 		workerID := fmt.Sprintf("%s:celery:workers", a.cfg.WorkspaceID)
 		occupancy := 0.5 + float64(unackedCount%10)*0.05
