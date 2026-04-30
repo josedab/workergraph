@@ -1,4 +1,4 @@
-.PHONY: build test test-all test-integration lint lint-all run clean docker docker-up docker-down fmt fmt-all vet dashboard-dev test-dashboard run-dashboard run-all seed seed-all check check-all test-coverage dev install-hooks doctor setup test-single bench test-watch install-tools validate-api graph changelog help check-fast
+.PHONY: build test test-all test-integration lint lint-fix lint-all run clean docker docker-up docker-down docker-logs fmt fmt-all vet dashboard-dev test-dashboard run-dashboard run-all seed seed-all check check-all test-coverage dev install-hooks doctor setup test-single bench test-watch install-tools validate-api validate graph changelog help check-fast
 
 VERSION ?= 0.1.0
 RUN_ALL_TIMEOUT ?= 30
@@ -28,6 +28,9 @@ test-integration: ## Run integration tests
 
 lint: ## Run golangci-lint
 	golangci-lint run
+
+lint-fix: ## Auto-fix lint issues
+	golangci-lint run --fix
 
 lint-all: lint ## Run all linters (Go + dashboard)
 	cd $(DASHBOARD_DIR) && npm run lint
@@ -67,6 +70,9 @@ docker-up: ## Start all services with Docker Compose
 
 docker-down: ## Stop Docker Compose services
 	$(COMPOSE) down --remove-orphans
+
+docker-logs: ## Follow Docker Compose service logs
+	$(COMPOSE) logs -f
 
 dashboard-dev: ## Start dashboard in development mode
 	cd $(DASHBOARD_DIR) && npm install && npm run dev
@@ -156,6 +162,9 @@ check-fast: ## Quick checks with -short flag (for pre-commit hooks)
 	@echo "==> Running short tests..."
 	go test -short -race $$(go list ./... | grep -v /node_modules/)
 	@echo "==> Fast checks passed."
+
+validate: check-all lint validate-api ## Full local validation before pushing
+	@echo "==> ✅ All validations passed. Safe to push."
 
 test-coverage: ## Generate HTML coverage report
 	go test -coverprofile=coverage.out $$(go list ./... | grep -v /node_modules/)
