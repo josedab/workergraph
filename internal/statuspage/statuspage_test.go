@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/stretchr/testify/require"
 	"github.com/workergraph/workergraph/internal/domain"
 	"github.com/workergraph/workergraph/internal/store/memory"
 )
@@ -54,8 +55,8 @@ func TestGenerator_RefreshPage(t *testing.T) {
 	store := memory.NewStore()
 	ctx := context.Background()
 
-	_ = store.UpsertQueue(ctx, domain.Queue{ID: "q1", Name: "orders", Status: domain.QueueStatusHealthy})
-	_ = store.UpsertQueue(ctx, domain.Queue{ID: "q2", Name: "payments", Status: domain.QueueStatusStalled})
+	require.NoError(t, store.UpsertQueue(ctx, domain.Queue{ID: "q1", Name: "orders", Status: domain.QueueStatusHealthy}))
+	require.NoError(t, store.UpsertQueue(ctx, domain.Queue{ID: "q2", Name: "payments", Status: domain.QueueStatusStalled}))
 
 	gen := NewGenerator(store.Queues(), store.Incidents())
 	gen.CreatePage("main", StatusPageConfig{Title: "Test"})

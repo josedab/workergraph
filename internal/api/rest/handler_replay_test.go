@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/workergraph/workergraph/internal/domain"
 )
 
@@ -65,10 +66,10 @@ func TestCreateAndStepReplaySession(t *testing.T) {
 	router, store := newTestRouter(t)
 
 	// Seed data to trigger events through the normalizer
-	_ = store.UpsertQueue(t.Context(), domain.Queue{
+	require.NoError(t, store.UpsertQueue(t.Context(), domain.Queue{
 		ID: "q-1", WorkspaceID: "ws-1", Name: "test",
 		Status: domain.QueueStatusHealthy,
-	})
+	}))
 
 	// Create a replay session
 	from := time.Now().Add(-1 * time.Hour).UTC().Format(time.RFC3339)

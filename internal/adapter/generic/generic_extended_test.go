@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/workergraph/workergraph/internal/domain"
 )
 
@@ -187,7 +188,8 @@ func TestStream_ContextCancellation(t *testing.T) {
 	sink := make(chan domain.Envelope, 100)
 
 	a.Ingest(domain.Envelope{EntityType: "queue", EntityID: "q1"})
-	_, _ = a.Stream(ctx, sink)
+	_, err := a.Stream(ctx, sink)
+	require.NoError(t, err)
 
 	select {
 	case e := <-sink:
@@ -208,7 +210,8 @@ func TestStream_EnvelopeDelivery(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	sink := make(chan domain.Envelope, 100)
-	_, _ = a.Stream(ctx, sink)
+	_, err := a.Stream(ctx, sink)
+	require.NoError(t, err)
 
 	// Ingest after stream starts
 	a.Ingest(domain.Envelope{EntityType: "queue", EntityID: "q2"})

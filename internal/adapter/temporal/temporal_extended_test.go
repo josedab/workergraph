@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/workergraph/workergraph/internal/domain"
 )
 
@@ -65,7 +66,8 @@ func TestStream_ContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	sink := make(chan domain.Envelope, 100)
 
-	_, _ = a.Stream(ctx, sink)
+	_, err := a.Stream(ctx, sink)
+	require.NoError(t, err)
 	select {
 	case <-sink:
 	case <-time.After(2 * time.Second):
@@ -77,13 +79,15 @@ func TestStream_ContextCancellation(t *testing.T) {
 
 func TestHealth_DemoVsLive(t *testing.T) {
 	demo := New(Config{DemoMode: true})
-	status, _ := demo.Health(context.Background())
+	status, err := demo.Health(context.Background())
+	require.NoError(t, err)
 	if !status.Healthy {
 		t.Fatal("expected healthy")
 	}
 
 	live := New(Config{DemoMode: false, HostPort: "temporal.local:7233"})
-	status, _ = live.Health(context.Background())
+	status, err = live.Health(context.Background())
+	require.NoError(t, err)
 	if !status.Healthy {
 		t.Fatal("expected healthy")
 	}

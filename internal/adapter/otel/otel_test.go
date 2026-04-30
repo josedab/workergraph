@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/workergraph/workergraph/internal/domain"
 )
 
@@ -69,7 +70,8 @@ func TestOTelAdapter_PollDrains(t *testing.T) {
 		t.Errorf("expected 1 envelope, got %d", len(envelopes))
 	}
 
-	envelopes, _ = a.Poll(context.Background(), time.Time{})
+	envelopes, err = a.Poll(context.Background(), time.Time{})
+	require.NoError(t, err)
 	if len(envelopes) != 0 {
 		t.Errorf("expected 0 envelopes after drain, got %d", len(envelopes))
 	}

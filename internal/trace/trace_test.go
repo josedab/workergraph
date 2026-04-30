@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/workergraph/workergraph/internal/domain"
 	"github.com/workergraph/workergraph/internal/store/memory"
 )
@@ -15,34 +16,34 @@ func setupTraceTest(t *testing.T) (*Assembler, context.Context) {
 	ctx := context.Background()
 
 	// Create queues
-	_ = store.UpsertQueue(ctx, domain.Queue{ID: "q-orders", Name: "OrderQueue"})
-	_ = store.UpsertQueue(ctx, domain.Queue{ID: "q-payments", Name: "PaymentQueue"})
-	_ = store.UpsertQueue(ctx, domain.Queue{ID: "q-fulfill", Name: "FulfillmentQueue"})
+	require.NoError(t, store.UpsertQueue(ctx, domain.Queue{ID: "q-orders", Name: "OrderQueue"}))
+	require.NoError(t, store.UpsertQueue(ctx, domain.Queue{ID: "q-payments", Name: "PaymentQueue"}))
+	require.NoError(t, store.UpsertQueue(ctx, domain.Queue{ID: "q-fulfill", Name: "FulfillmentQueue"}))
 
 	// Create a cross-queue transaction
 	now := time.Now()
-	_ = store.UpsertJob(ctx, domain.Job{
+	require.NoError(t, store.UpsertJob(ctx, domain.Job{
 		ID: "j1", QueueID: "q-orders", CorrelationID: "txn-100",
 		Status: domain.JobStatusSucceeded, JobType: "CreateOrder",
 		CreatedAt: now.Add(-3 * time.Second), UpdatedAt: now.Add(-2 * time.Second),
-	})
-	_ = store.UpsertJob(ctx, domain.Job{
+	}))
+	require.NoError(t, store.UpsertJob(ctx, domain.Job{
 		ID: "j2", QueueID: "q-payments", CorrelationID: "txn-100",
 		Status: domain.JobStatusSucceeded, JobType: "ChargePayment",
 		CreatedAt: now.Add(-2 * time.Second), UpdatedAt: now.Add(-1 * time.Second),
-	})
-	_ = store.UpsertJob(ctx, domain.Job{
+	}))
+	require.NoError(t, store.UpsertJob(ctx, domain.Job{
 		ID: "j3", QueueID: "q-fulfill", CorrelationID: "txn-100",
 		Status: domain.JobStatusSucceeded, JobType: "ShipOrder",
 		CreatedAt: now.Add(-1 * time.Second), UpdatedAt: now,
-	})
+	}))
 
 	// Single-queue job (should not appear in cross-queue traces)
-	_ = store.UpsertJob(ctx, domain.Job{
+	require.NoError(t, store.UpsertJob(ctx, domain.Job{
 		ID: "j4", QueueID: "q-orders", CorrelationID: "txn-200",
 		Status: domain.JobStatusSucceeded,
 		CreatedAt: now, UpdatedAt: now,
-	})
+	}))
 
 	return NewAssembler(store.Jobs(), store.Queues(), store.Attempts()), ctx
 }

@@ -3,6 +3,8 @@ package warroom
 import (
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestRoomLifecycle(t *testing.T) {
@@ -71,7 +73,8 @@ func TestChecklist(t *testing.T) {
 		t.Fatalf("toggle: %v", err)
 	}
 
-	got, _ := store.GetRoom(room.ID)
+	got, err := store.GetRoom(room.ID)
+	require.NoError(t, err)
 	if !got.Checklist[0].Checked {
 		t.Fatal("item should be checked after toggle")
 	}
@@ -80,7 +83,8 @@ func TestChecklist(t *testing.T) {
 	if err := store.ToggleChecklistItem(room.ID, item.ID, "user-1"); err != nil {
 		t.Fatalf("toggle back: %v", err)
 	}
-	got, _ = store.GetRoom(room.ID)
+	got, err = store.GetRoom(room.ID)
+	require.NoError(t, err)
 	if got.Checklist[0].Checked {
 		t.Fatal("item should be unchecked after second toggle")
 	}
@@ -89,13 +93,14 @@ func TestChecklist(t *testing.T) {
 func TestCursorUpdate(t *testing.T) {
 	store := NewRoomStore()
 	room, _ := store.CreateRoom("inc-1", "Test", "user-1")
-	_ = store.JoinRoom(room.ID, "user-1", "Alice", "commander")
+	require.NoError(t, store.JoinRoom(room.ID, "user-1", "Alice", "commander"))
 
 	if err := store.UpdateCursor(room.ID, "user-1", 100.5, 200.3); err != nil {
 		t.Fatalf("update cursor: %v", err)
 	}
 
-	got, _ := store.GetRoom(room.ID)
+	got, err := store.GetRoom(room.ID)
+	require.NoError(t, err)
 	if got.Participants[0].CursorX != 100.5 || got.Participants[0].CursorY != 200.3 {
 		t.Fatal("cursor not updated")
 	}
@@ -106,10 +111,11 @@ func TestResolveAndReport(t *testing.T) {
 	room, _ := store.CreateRoom("inc-1", "Test", "user-1")
 	// Set CreatedAt to a fixed time in the past to avoid zero-duration race.
 	room.CreatedAt = time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
-	_ = store.JoinRoom(room.ID, "user-1", "Alice", "commander")
-	_, _ = store.AddAnnotation(room.ID, "user-1", "Found issue", "finding")
+	require.NoError(t, store.JoinRoom(room.ID, "user-1", "Alice", "commander"))
+	_, err := store.AddAnnotation(room.ID, "user-1", "Found issue", "finding")
+	require.NoError(t, err)
 	item, _ := store.AddChecklistItem(room.ID, "Verify fix")
-	_ = store.ToggleChecklistItem(room.ID, item.ID, "user-1")
+	require.NoError(t, store.ToggleChecklistItem(room.ID, item.ID, "user-1"))
 
 	if err := store.ResolveRoom(room.ID); err != nil {
 		t.Fatalf("resolve: %v", err)

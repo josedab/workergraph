@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/workergraph/workergraph/internal/domain"
 )
 
@@ -66,7 +67,7 @@ func TestRegister(t *testing.T) {
 	// Duplicate name
 	t.Run("duplicate name", func(t *testing.T) {
 		r := NewRegistry()
-		_ = r.Register(&stubAdapter{name: "dup", kind: "test"})
+		require.NoError(t, r.Register(&stubAdapter{name: "dup", kind: "test"}))
 		err := r.Register(&stubAdapter{name: "dup", kind: "test"})
 		if err == nil {
 			t.Fatal("expected error for duplicate name")
@@ -76,7 +77,7 @@ func TestRegister(t *testing.T) {
 
 func TestGet(t *testing.T) {
 	r := NewRegistry()
-	_ = r.Register(&stubAdapter{name: "found", kind: "test"})
+	require.NoError(t, r.Register(&stubAdapter{name: "found", kind: "test"}))
 
 	a, ok := r.Get("found")
 	if !ok || a == nil {
@@ -91,9 +92,9 @@ func TestGet(t *testing.T) {
 
 func TestListSorted(t *testing.T) {
 	r := NewRegistry()
-	_ = r.Register(&stubAdapter{name: "charlie", kind: "test"})
-	_ = r.Register(&stubAdapter{name: "alpha", kind: "test"})
-	_ = r.Register(&stubAdapter{name: "bravo", kind: "test"})
+	require.NoError(t, r.Register(&stubAdapter{name: "charlie", kind: "test"}))
+	require.NoError(t, r.Register(&stubAdapter{name: "alpha", kind: "test"}))
+	require.NoError(t, r.Register(&stubAdapter{name: "bravo", kind: "test"}))
 
 	adapters := r.List()
 	if len(adapters) != 3 {
@@ -106,8 +107,8 @@ func TestListSorted(t *testing.T) {
 
 func TestHealthAll(t *testing.T) {
 	r := NewRegistry()
-	_ = r.Register(&stubAdapter{name: "healthy", kind: "test", healthy: true})
-	_ = r.Register(&stubAdapter{name: "failing", kind: "test", err: errors.New("connection refused")})
+	require.NoError(t, r.Register(&stubAdapter{name: "healthy", kind: "test", healthy: true}))
+	require.NoError(t, r.Register(&stubAdapter{name: "failing", kind: "test", err: errors.New("connection refused")}))
 
 	statuses := r.HealthAll(context.Background())
 	if len(statuses) != 2 {
@@ -134,7 +135,7 @@ func TestConcurrentRegisterAndGet(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			name := "adapter-" + string(rune('a'+i))
-			_ = r.Register(&stubAdapter{name: name, kind: "test"})
+			require.NoError(t, r.Register(&stubAdapter{name: name, kind: "test"}))
 			r.Get(name)
 			r.List()
 		}(i)

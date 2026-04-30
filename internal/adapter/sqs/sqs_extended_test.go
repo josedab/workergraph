@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/workergraph/workergraph/internal/domain"
 )
 
@@ -71,7 +72,8 @@ func TestStream_ContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	sink := make(chan domain.Envelope, 100)
 
-	_, _ = a.Stream(ctx, sink)
+	_, err := a.Stream(ctx, sink)
+	require.NoError(t, err)
 	select {
 	case <-sink:
 	case <-time.After(2 * time.Second):

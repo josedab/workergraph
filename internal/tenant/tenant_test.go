@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestWithWorkspace_FromContext(t *testing.T) {
@@ -29,7 +31,9 @@ func TestFromContext_Empty(t *testing.T) {
 func TestMiddleware_Header(t *testing.T) {
 	var captured string
 	handler := Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captured, _ = FromContext(r.Context())
+		var err error
+		captured, err = FromContext(r.Context())
+		require.NoError(t, err)
 		w.WriteHeader(http.StatusOK)
 	}))
 
@@ -46,7 +50,9 @@ func TestMiddleware_Header(t *testing.T) {
 func TestMiddleware_Default(t *testing.T) {
 	var captured string
 	handler := Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captured, _ = FromContext(r.Context())
+		var err error
+		captured, err = FromContext(r.Context())
+		require.NoError(t, err)
 		w.WriteHeader(http.StatusOK)
 	}))
 
@@ -372,7 +378,9 @@ func TestRoleFromContext_DefaultsToViewer(t *testing.T) {
 func TestMiddleware_QueryParam(t *testing.T) {
 	var captured string
 	handler := Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captured, _ = FromContext(r.Context())
+		var err error
+		captured, err = FromContext(r.Context())
+		require.NoError(t, err)
 		w.WriteHeader(http.StatusOK)
 	}))
 

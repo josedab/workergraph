@@ -3,13 +3,15 @@ package warroom
 import (
 	"sync"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestLeaveRoom(t *testing.T) {
 	store := NewRoomStore()
 	room, _ := store.CreateRoom("inc-1", "Test", "user-1")
-	_ = store.JoinRoom(room.ID, "user-1", "Alice", "commander")
-	_ = store.JoinRoom(room.ID, "user-2", "Bob", "responder")
+	require.NoError(t, store.JoinRoom(room.ID, "user-1", "Alice", "commander"))
+	require.NoError(t, store.JoinRoom(room.ID, "user-2", "Bob", "responder"))
 
 	t.Run("valid user leaves", func(t *testing.T) {
 		if err := store.LeaveRoom(room.ID, "user-1"); err != nil {
@@ -38,7 +40,7 @@ func TestLeaveRoom(t *testing.T) {
 
 	t.Run("last participant leaves", func(t *testing.T) {
 		r2, _ := store.CreateRoom("inc-2", "Solo", "user-1")
-		_ = store.JoinRoom(r2.ID, "user-1", "Alice", "commander")
+		require.NoError(t, store.JoinRoom(r2.ID, "user-1", "Alice", "commander"))
 		if err := store.LeaveRoom(r2.ID, "user-1"); err != nil {
 			t.Fatalf("leave: %v", err)
 		}

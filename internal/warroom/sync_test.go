@@ -6,6 +6,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestSyncHub_ConnectDisconnect(t *testing.T) {
@@ -152,7 +154,8 @@ func TestSyncHub_Broadcast(t *testing.T) {
 	hub := NewSyncHub(store)
 
 	client1, _ := hub.Connect(room.ID, "user-1")
-	_, _ = hub.Connect(room.ID, "user-2")
+	_, err := hub.Connect(room.ID, "user-2")
+	require.NoError(t, err)
 
 	msg := &SyncMessage{
 		Type:    SyncPresence,

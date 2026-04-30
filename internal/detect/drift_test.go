@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/stretchr/testify/require"
 	"github.com/workergraph/workergraph/internal/domain"
 	"github.com/workergraph/workergraph/internal/store/memory"
 )
@@ -24,7 +25,7 @@ func TestDriftEngine_NoDrift(t *testing.T) {
 	store := memory.NewStore()
 	ctx := context.Background()
 
-	_ = store.UpsertQueue(ctx, domain.Queue{ID: "q1", Name: "orders", Status: domain.QueueStatusHealthy})
+	require.NoError(t, store.UpsertQueue(ctx, domain.Queue{ID: "q1", Name: "orders", Status: domain.QueueStatusHealthy}))
 
 	baseline := &BaselineConfig{
 		Version:     "1.0",
@@ -75,8 +76,8 @@ func TestDriftEngine_ExtraQueue(t *testing.T) {
 	store := memory.NewStore()
 	ctx := context.Background()
 
-	_ = store.UpsertQueue(ctx, domain.Queue{ID: "q1", Name: "orders"})
-	_ = store.UpsertQueue(ctx, domain.Queue{ID: "q2", Name: "unknown-queue"})
+	require.NoError(t, store.UpsertQueue(ctx, domain.Queue{ID: "q1", Name: "orders"}))
+	require.NoError(t, store.UpsertQueue(ctx, domain.Queue{ID: "q2", Name: "unknown-queue"}))
 
 	baseline := &BaselineConfig{
 		Version: "1.0",
@@ -101,7 +102,7 @@ func TestDriftEngine_PolicyViolation(t *testing.T) {
 	store := memory.NewStore()
 	ctx := context.Background()
 
-	_ = store.UpsertQueue(ctx, domain.Queue{ID: "q1", Name: "orders", RetryRate: 0.50, BacklogDepth: 200})
+	require.NoError(t, store.UpsertQueue(ctx, domain.Queue{ID: "q1", Name: "orders", RetryRate: 0.50, BacklogDepth: 200}))
 
 	baseline := &BaselineConfig{
 		Version: "1.0",
@@ -125,7 +126,7 @@ func TestDriftEngine_StatusDrift(t *testing.T) {
 	store := memory.NewStore()
 	ctx := context.Background()
 
-	_ = store.UpsertQueue(ctx, domain.Queue{ID: "q1", Name: "orders", Status: domain.QueueStatusStalled})
+	require.NoError(t, store.UpsertQueue(ctx, domain.Queue{ID: "q1", Name: "orders", Status: domain.QueueStatusStalled}))
 
 	baseline := &BaselineConfig{
 		Version: "1.0",

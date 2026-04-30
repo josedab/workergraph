@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/workergraph/workergraph/internal/domain"
 	"github.com/workergraph/workergraph/internal/store/memory"
 )
@@ -45,11 +46,11 @@ func TestAuditStore_Ordering(t *testing.T) {
 	now := time.Now().UTC()
 
 	for i, id := range []string{"a-old", "a-new"} {
-		_ = s.AppendAuditEntry(ctx, domain.AuditEntry{
+		require.NoError(t, s.AppendAuditEntry(ctx, domain.AuditEntry{
 			ID:        id,
 			Action:    "test",
 			CreatedAt: now.Add(time.Duration(i) * time.Minute),
-		})
+		}))
 	}
 
 	entries, _ := s.ListAuditEntries(ctx)

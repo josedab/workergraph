@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/workergraph/workergraph/internal/domain"
 	"github.com/workergraph/workergraph/internal/store/memory"
 )
@@ -25,15 +26,15 @@ func TestMaintenanceSuppressor_ActiveWindow(t *testing.T) {
 	store := memory.NewStore()
 	ctx := context.Background()
 
-	_ = store.UpsertQueue(ctx, domain.Queue{ID: "q1", Name: "orders", Environment: "production"})
+	require.NoError(t, store.UpsertQueue(ctx, domain.Queue{ID: "q1", Name: "orders", Environment: "production"}))
 	mwStore := store.MaintenanceWindows()
-	_ = mwStore.UpsertMaintenanceWindow(ctx, domain.MaintenanceWindow{
+	require.NoError(t, mwStore.UpsertMaintenanceWindow(ctx, domain.MaintenanceWindow{
 		ID:             "mw-1",
 		StartTime:      time.Now().Add(-1 * time.Hour),
 		EndTime:        time.Now().Add(1 * time.Hour),
 		QueueIDs:       []string{"q1"},
 		SuppressAlerts: true,
-	})
+	}))
 
 	ms := NewMaintenanceSuppressor(mwStore, store.Queues())
 	incident := domain.Incident{ID: "inc-1", QueueIDs: []string{"q1"}}
@@ -48,13 +49,13 @@ func TestMaintenanceSuppressor_InactiveWindow(t *testing.T) {
 	ctx := context.Background()
 
 	mwStore := store.MaintenanceWindows()
-	_ = mwStore.UpsertMaintenanceWindow(ctx, domain.MaintenanceWindow{
+	require.NoError(t, mwStore.UpsertMaintenanceWindow(ctx, domain.MaintenanceWindow{
 		ID:             "mw-1",
 		StartTime:      time.Now().Add(-2 * time.Hour),
 		EndTime:        time.Now().Add(-1 * time.Hour),
 		QueueIDs:       []string{"q1"},
 		SuppressAlerts: true,
-	})
+	}))
 
 	ms := NewMaintenanceSuppressor(mwStore, store.Queues())
 	incident := domain.Incident{ID: "inc-1", QueueIDs: []string{"q1"}}
@@ -68,17 +69,17 @@ func TestMaintenanceSuppressor_FilterIncidents(t *testing.T) {
 	store := memory.NewStore()
 	ctx := context.Background()
 
-	_ = store.UpsertQueue(ctx, domain.Queue{ID: "q1", Name: "orders"})
-	_ = store.UpsertQueue(ctx, domain.Queue{ID: "q2", Name: "payments"})
+	require.NoError(t, store.UpsertQueue(ctx, domain.Queue{ID: "q1", Name: "orders"}))
+	require.NoError(t, store.UpsertQueue(ctx, domain.Queue{ID: "q2", Name: "payments"}))
 
 	mwStore := store.MaintenanceWindows()
-	_ = mwStore.UpsertMaintenanceWindow(ctx, domain.MaintenanceWindow{
+	require.NoError(t, mwStore.UpsertMaintenanceWindow(ctx, domain.MaintenanceWindow{
 		ID:             "mw-1",
 		StartTime:      time.Now().Add(-1 * time.Hour),
 		EndTime:        time.Now().Add(1 * time.Hour),
 		QueueIDs:       []string{"q1"},
 		SuppressAlerts: true,
-	})
+	}))
 
 	ms := NewMaintenanceSuppressor(mwStore, store.Queues())
 	incidents := []domain.Incident{
@@ -133,7 +134,7 @@ func TestPostWindowHealthCheck(t *testing.T) {
 	store := memory.NewStore()
 	ctx := context.Background()
 
-	_ = store.UpsertQueue(ctx, domain.Queue{ID: "q1", Name: "orders", Status: domain.QueueStatusHealthy})
+	require.NoError(t, store.UpsertQueue(ctx, domain.Queue{ID: "q1", Name: "orders", Status: domain.QueueStatusHealthy}))
 
 	ms := NewMaintenanceSuppressor(store.MaintenanceWindows(), store.Queues())
 	window := domain.MaintenanceWindow{

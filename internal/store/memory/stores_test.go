@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/workergraph/workergraph/internal/domain"
 	storepkg "github.com/workergraph/workergraph/internal/store"
 	memory "github.com/workergraph/workergraph/internal/store/memory"
@@ -52,9 +53,9 @@ func TestWorkerStorePoolIDFiltering(t *testing.T) {
 	ctx := context.Background()
 	store := memory.NewStore()
 
-	_ = store.UpsertWorker(ctx, domain.Worker{ID: "w-1", PoolID: "pool-a", Technology: domain.TechnologySidekiq, Status: domain.WorkerStatusBusy})
-	_ = store.UpsertWorker(ctx, domain.Worker{ID: "w-2", PoolID: "pool-b", Technology: domain.TechnologySidekiq, Status: domain.WorkerStatusIdle})
-	_ = store.UpsertWorker(ctx, domain.Worker{ID: "w-3", PoolID: "pool-a", Technology: domain.TechnologyCelery, Status: domain.WorkerStatusBusy})
+	require.NoError(t, store.UpsertWorker(ctx, domain.Worker{ID: "w-1", PoolID: "pool-a", Technology: domain.TechnologySidekiq, Status: domain.WorkerStatusBusy}))
+	require.NoError(t, store.UpsertWorker(ctx, domain.Worker{ID: "w-2", PoolID: "pool-b", Technology: domain.TechnologySidekiq, Status: domain.WorkerStatusIdle}))
+	require.NoError(t, store.UpsertWorker(ctx, domain.Worker{ID: "w-3", PoolID: "pool-a", Technology: domain.TechnologyCelery, Status: domain.WorkerStatusBusy}))
 
 	workers, err := store.ListWorkers(ctx, domain.WorkerFilters{PoolID: "pool-a"})
 	if err != nil {
@@ -82,8 +83,8 @@ func TestAttemptStoreCRUD(t *testing.T) {
 	now := time.Now().UTC()
 
 	// Need a job for attempt filtering
-	_ = store.UpsertJob(ctx, domain.Job{ID: "job-1", WorkspaceID: "ws-1", QueueID: "q-1", JobType: "process", Status: domain.JobStatusRunning})
-	_ = store.UpsertJob(ctx, domain.Job{ID: "job-2", WorkspaceID: "ws-1", QueueID: "q-2", JobType: "sync", Status: domain.JobStatusFailed})
+	require.NoError(t, store.UpsertJob(ctx, domain.Job{ID: "job-1", WorkspaceID: "ws-1", QueueID: "q-1", JobType: "process", Status: domain.JobStatusRunning}))
+	require.NoError(t, store.UpsertJob(ctx, domain.Job{ID: "job-2", WorkspaceID: "ws-1", QueueID: "q-2", JobType: "sync", Status: domain.JobStatusFailed}))
 
 	a1 := domain.Attempt{ID: "att-1", WorkspaceID: "ws-1", JobID: "job-1", WorkerID: "w-1", Number: 1, Status: domain.AttemptStatusRunning, StartedAt: now}
 	a2 := domain.Attempt{ID: "att-2", WorkspaceID: "ws-1", JobID: "job-2", WorkerID: "w-2", Number: 1, Status: domain.AttemptStatusFailed, StartedAt: now, FailureReason: "timeout"}
@@ -114,10 +115,10 @@ func TestAttemptStoreJobIDFiltering(t *testing.T) {
 	ctx := context.Background()
 	store := memory.NewStore()
 
-	_ = store.UpsertJob(ctx, domain.Job{ID: "job-1", QueueID: "q-1", Status: domain.JobStatusRunning})
-	_ = store.UpsertAttempt(ctx, domain.Attempt{ID: "att-1", JobID: "job-1", Number: 1, Status: domain.AttemptStatusRunning})
-	_ = store.UpsertAttempt(ctx, domain.Attempt{ID: "att-2", JobID: "job-1", Number: 2, Status: domain.AttemptStatusFailed})
-	_ = store.UpsertAttempt(ctx, domain.Attempt{ID: "att-3", JobID: "job-2", Number: 1, Status: domain.AttemptStatusRunning})
+	require.NoError(t, store.UpsertJob(ctx, domain.Job{ID: "job-1", QueueID: "q-1", Status: domain.JobStatusRunning}))
+	require.NoError(t, store.UpsertAttempt(ctx, domain.Attempt{ID: "att-1", JobID: "job-1", Number: 1, Status: domain.AttemptStatusRunning}))
+	require.NoError(t, store.UpsertAttempt(ctx, domain.Attempt{ID: "att-2", JobID: "job-1", Number: 2, Status: domain.AttemptStatusFailed}))
+	require.NoError(t, store.UpsertAttempt(ctx, domain.Attempt{ID: "att-3", JobID: "job-2", Number: 1, Status: domain.AttemptStatusRunning}))
 
 	filtered, err := store.ListAttempts(ctx, domain.JobFilters{JobID: "job-1"})
 	if err != nil {
@@ -179,9 +180,9 @@ func TestIncidentStoreSeverityFiltering(t *testing.T) {
 	store := memory.NewStore()
 	now := time.Now().UTC()
 
-	_ = store.UpsertIncident(ctx, domain.Incident{ID: "inc-1", Severity: domain.IncidentSeveritySEV1, Status: domain.IncidentStatusActive, FirstSeenAt: now})
-	_ = store.UpsertIncident(ctx, domain.Incident{ID: "inc-2", Severity: domain.IncidentSeveritySEV2, Status: domain.IncidentStatusActive, FirstSeenAt: now})
-	_ = store.UpsertIncident(ctx, domain.Incident{ID: "inc-3", Severity: domain.IncidentSeveritySEV1, Status: domain.IncidentStatusResolved, FirstSeenAt: now})
+	require.NoError(t, store.UpsertIncident(ctx, domain.Incident{ID: "inc-1", Severity: domain.IncidentSeveritySEV1, Status: domain.IncidentStatusActive, FirstSeenAt: now}))
+	require.NoError(t, store.UpsertIncident(ctx, domain.Incident{ID: "inc-2", Severity: domain.IncidentSeveritySEV2, Status: domain.IncidentStatusActive, FirstSeenAt: now}))
+	require.NoError(t, store.UpsertIncident(ctx, domain.Incident{ID: "inc-3", Severity: domain.IncidentSeveritySEV1, Status: domain.IncidentStatusResolved, FirstSeenAt: now}))
 
 	sev1Active, err := store.ListIncidents(ctx, domain.IncidentFilters{Severity: domain.IncidentSeveritySEV1, Status: domain.IncidentStatusActive})
 	if err != nil {
@@ -244,9 +245,9 @@ func TestPolicyStoreSorted(t *testing.T) {
 	ctx := context.Background()
 	store := memory.NewStore()
 
-	_ = store.UpsertPolicy(ctx, domain.Policy{ID: "pol-c"})
-	_ = store.UpsertPolicy(ctx, domain.Policy{ID: "pol-a"})
-	_ = store.UpsertPolicy(ctx, domain.Policy{ID: "pol-b"})
+	require.NoError(t, store.UpsertPolicy(ctx, domain.Policy{ID: "pol-c"}))
+	require.NoError(t, store.UpsertPolicy(ctx, domain.Policy{ID: "pol-a"}))
+	require.NoError(t, store.UpsertPolicy(ctx, domain.Policy{ID: "pol-b"}))
 
 	policies, _ := store.ListPolicies(ctx)
 	if policies[0].ID != "pol-a" || policies[1].ID != "pol-b" || policies[2].ID != "pol-c" {

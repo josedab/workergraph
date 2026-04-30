@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/workergraph/workergraph/internal/domain"
 	"github.com/workergraph/workergraph/internal/store/memory"
 )
@@ -14,20 +15,20 @@ func TestDependencyDiscovery_CorrelationIDs(t *testing.T) {
 	store := memory.NewStore()
 	ctx := context.Background()
 
-	_ = store.UpsertQueue(ctx, domain.Queue{ID: "q-orders", Name: "orders"})
-	_ = store.UpsertQueue(ctx, domain.Queue{ID: "q-payments", Name: "payments"})
+	require.NoError(t, store.UpsertQueue(ctx, domain.Queue{ID: "q-orders", Name: "orders"}))
+	require.NoError(t, store.UpsertQueue(ctx, domain.Queue{ID: "q-payments", Name: "payments"}))
 
 	// Jobs sharing correlation IDs across queues
 	for i := 0; i < 5; i++ {
 		corrID := "txn-100"
-		_ = store.UpsertJob(ctx, domain.Job{
+		require.NoError(t, store.UpsertJob(ctx, domain.Job{
 			ID: "j-order-" + string(rune('0'+i)), QueueID: "q-orders",
 			CorrelationID: corrID, CreatedAt: time.Now().Add(-time.Duration(10-i) * time.Second),
-		})
-		_ = store.UpsertJob(ctx, domain.Job{
+		}))
+		require.NoError(t, store.UpsertJob(ctx, domain.Job{
 			ID: "j-pay-" + string(rune('0'+i)), QueueID: "q-payments",
 			CorrelationID: corrID, CreatedAt: time.Now().Add(-time.Duration(5-i) * time.Second),
-		})
+		}))
 	}
 
 	dd := NewDependencyDiscovery(store.Jobs(), store.Queues())
@@ -65,8 +66,8 @@ func TestHealthPropagator_HealthyQueues(t *testing.T) {
 	store := memory.NewStore()
 	ctx := context.Background()
 
-	_ = store.UpsertQueue(ctx, domain.Queue{ID: "q1", Name: "orders", Status: domain.QueueStatusHealthy})
-	_ = store.UpsertQueue(ctx, domain.Queue{ID: "q2", Name: "payments", Status: domain.QueueStatusHealthy})
+	require.NoError(t, store.UpsertQueue(ctx, domain.Queue{ID: "q1", Name: "orders", Status: domain.QueueStatusHealthy}))
+	require.NoError(t, store.UpsertQueue(ctx, domain.Queue{ID: "q2", Name: "payments", Status: domain.QueueStatusHealthy}))
 
 	hp := NewHealthPropagator(store.Queues())
 	deps := []DiscoveredDependency{
@@ -92,8 +93,8 @@ func TestHealthPropagator_UpstreamFailure(t *testing.T) {
 	store := memory.NewStore()
 	ctx := context.Background()
 
-	_ = store.UpsertQueue(ctx, domain.Queue{ID: "q1", Name: "orders", Status: domain.QueueStatusStalled, RiskScore: 0.9, RetryRate: 0.6})
-	_ = store.UpsertQueue(ctx, domain.Queue{ID: "q2", Name: "payments", Status: domain.QueueStatusHealthy})
+	require.NoError(t, store.UpsertQueue(ctx, domain.Queue{ID: "q1", Name: "orders", Status: domain.QueueStatusStalled, RiskScore: 0.9, RetryRate: 0.6}))
+	require.NoError(t, store.UpsertQueue(ctx, domain.Queue{ID: "q2", Name: "payments", Status: domain.QueueStatusHealthy}))
 
 	hp := NewHealthPropagator(store.Queues())
 	deps := []DiscoveredDependency{
