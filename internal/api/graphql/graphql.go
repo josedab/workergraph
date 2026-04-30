@@ -173,6 +173,9 @@ const defaultGraphQLLimit = 500
 
 func (s *Server) resolveQueues(p gql.ResolveParams) (any, error) {
 	filters := domain.QueueFilters{Limit: defaultGraphQLLimit}
+	if apiKey := apimiddleware.GetAPIKey(p.Context); apiKey != nil && apiKey.WorkspaceID != "" {
+		filters.WorkspaceID = apiKey.WorkspaceID
+	}
 	if environment, ok := p.Args["environment"].(string); ok {
 		filters.Environment = environment
 	}
@@ -207,6 +210,9 @@ func (s *Server) resolveQueue(p gql.ResolveParams) (any, error) {
 
 func (s *Server) resolveJobs(p gql.ResolveParams) (any, error) {
 	filters := domain.JobFilters{Limit: defaultGraphQLLimit}
+	if apiKey := apimiddleware.GetAPIKey(p.Context); apiKey != nil && apiKey.WorkspaceID != "" {
+		filters.WorkspaceID = apiKey.WorkspaceID
+	}
 	if queueID, ok := p.Args["queueID"].(string); ok {
 		filters.QueueID = queueID
 	}
@@ -234,6 +240,9 @@ func (s *Server) resolveJob(p gql.ResolveParams) (any, error) {
 
 func (s *Server) resolveWorkers(p gql.ResolveParams) (any, error) {
 	filters := domain.WorkerFilters{Limit: defaultGraphQLLimit}
+	if apiKey := apimiddleware.GetAPIKey(p.Context); apiKey != nil && apiKey.WorkspaceID != "" {
+		filters.WorkspaceID = apiKey.WorkspaceID
+	}
 	if poolID, ok := p.Args["poolID"].(string); ok {
 		filters.PoolID = poolID
 	}
@@ -256,6 +265,9 @@ func (s *Server) resolveWorkers(p gql.ResolveParams) (any, error) {
 
 func (s *Server) resolveIncidents(p gql.ResolveParams) (any, error) {
 	filters := domain.IncidentFilters{Limit: defaultGraphQLLimit}
+	if apiKey := apimiddleware.GetAPIKey(p.Context); apiKey != nil && apiKey.WorkspaceID != "" {
+		filters.WorkspaceID = apiKey.WorkspaceID
+	}
 	if status, ok := p.Args["status"].(string); ok {
 		is := domain.IncidentStatus(status)
 		if !is.Valid() {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/workergraph/workergraph/internal/bus"
 	"github.com/workergraph/workergraph/internal/domain"
+	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
 )
 
 // SubscriptionHandler implements GraphQL subscriptions over Server-Sent Events
@@ -63,6 +64,12 @@ func (h *SubscriptionHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	sub := h.bus.Subscribe()
 	ctx := r.Context()
 
+	// Extract workspace ID for cross-tenant isolation
+	var callerWsID string
+	if apiKey := apimiddleware.GetAPIKey(ctx); apiKey != nil {
+		callerWsID = apiKey.WorkspaceID
+	}
+
 	heartbeat := time.NewTicker(15 * time.Second)
 	defer heartbeat.Stop()
 
@@ -76,6 +83,10 @@ func (h *SubscriptionHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		case envelope, ok := <-sub:
 			if !ok {
 				return
+			}
+			// Workspace isolation: skip events from other workspaces
+			if callerWsID != "" && envelope.WorkspaceID != "" && envelope.WorkspaceID != callerWsID {
+				continue
 			}
 			event := mapEnvelopeToSubscription(envelope, subType)
 			if event == nil {
