@@ -17,6 +17,9 @@ const (
 	apiKeyContextKey    contextKey = "auth_api_key"
 )
 
+// APIKeyContextKey is exported for test helpers that need to inject API keys into context.
+var APIKeyContextKey = apiKeyContextKey
+
 // RBACAuth validates API keys against the key store and enforces role-based
 // access control. Requests to exempt paths skip auth entirely.
 func RBACAuth(keyStore *auth.KeyStore, exemptPaths ...string) func(http.Handler) http.Handler {
