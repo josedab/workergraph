@@ -69,6 +69,71 @@ jobs:
             exit 1
           fi
 
+  integration-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Integration tests
+        run: make test-integration
+
+  benchmark:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Run benchmarks
+        run: make bench | tee bench-results.txt
+
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results
+          path: bench-results.txt
+          retention-days: 90
+
+  smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build server
+        run: go build -o workergraph-server ./cmd/server
+
+      - name: Start server and verify health
+        run: |
+          ./workergraph-server -config workergraph.yaml &
+          SERVER_PID=$!
+          echo "Waiting for server (PID $SERVER_PID) to be ready..."
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:8080/health >/dev/null 2>&1; then
+              echo "Health check passed on attempt $i"
+              STATUS=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/health)
+              if [ "$STATUS" -eq 200 ]; then
+                echo "✅ /health returned HTTP 200"
+                kill $SERVER_PID 2>/dev/null || true
+                exit 0
+              fi
+            fi
+            sleep 1
+          done
+          echo "::error::Server did not respond with HTTP 200 within 30s"
+          kill $SERVER_PID 2>/dev/null || true
+          exit 1
+
   lint:
     runs-on: ubuntu-latest
     steps:
