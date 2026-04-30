@@ -1,7 +1,9 @@
 repos:
-  - repo: https://github.com/dnephin/pre-commit-golang
-    rev: v0.5.1
+  - repo: local
     hooks:
-      - id: go-fmt
-      - id: go-vet
-      - id: go-unit-tests
+      - id: make-check-fast
+        name: make check-fast
+        entry: make check-fast
+        language: system
+        pass_filenames: false
+        stages: [pre-commit]
