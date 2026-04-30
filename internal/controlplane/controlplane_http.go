@@ -192,10 +192,14 @@ func (cp *ControlPlane) handleRevokeAgentToken(w http.ResponseWriter, r *http.Re
 
 func (cp *ControlPlane) handleListAgentTokens(w http.ResponseWriter, r *http.Request) {
 	wsID := r.URL.Query().Get("workspace_id")
+	if wsID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "workspace_id is required"})
+		return
+	}
 	cp.mu.RLock()
 	var tokens []AgentToken
 	for _, t := range cp.agentTokens {
-		if wsID == "" || t.WorkspaceID == wsID {
+		if t.WorkspaceID == wsID {
 			// Mask token for listing
 			masked := t
 			if len(masked.Token) > 8 {
