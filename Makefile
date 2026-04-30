@@ -247,7 +247,7 @@ doctor: ## Check development environment prerequisites
 			echo "✅ node v$$ver"; \
 			if [ -f .nvmrc ]; then \
 				want=$$(cat .nvmrc | tr -d '[:space:]'); \
-				if [ "$$major" != "$$want" ]; then \
+				if [ "$$major" -lt "$$want" ]; then \
 					echo "    ⚠️  .nvmrc expects Node $$want but found $$major"; \
 				fi; \
 			fi; \
@@ -294,5 +294,9 @@ doctor: ## Check development environment prerequisites
 		echo "⚠️  not installed. Run: make install-hooks"; \
 	fi
 	@echo ""
+	@if ! command -v air >/dev/null 2>&1 || ! command -v golangci-lint >/dev/null 2>&1; then \
+		echo "  💡 Install missing optional tools with: make install-tools"; \
+		echo ""; \
+	fi
 
-.DEFAULT_GOAL := build
+.DEFAULT_GOAL := help
