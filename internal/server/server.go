@@ -10,9 +10,10 @@ import (
 	"os"
 	"os/signal"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/workergraph/workergraph/internal/adapter"
 	bullmqadapter "github.com/workergraph/workergraph/internal/adapter/bullmq"
@@ -131,20 +132,21 @@ func Run(cfg *config.Config) error {
 	eventLog := replay.NewEventLog(7 * 24 * time.Hour)
 	normalizer := normalize.New(queues, jobs, attempts, workers)
 	subscription := eventBus.Subscribe()
-	var wg sync.WaitGroup
-	safeGo("normalizer", &wg, func() {
+	g, gCtx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		defer slog.Debug("normalizer goroutine stopped")
 		for {
 			select {
-			case <-ctx.Done():
-				return
+			case <-gCtx.Done():
+				return nil
 			case envelope, ok := <-subscription:
 				if !ok {
-					return
+					return nil
 				}
 				if err := eventLog.Append(envelope); err != nil {
 					slog.Error("failed to append event to log", "error", err)
 				}
-				if err := normalizer.Process(ctx, envelope); err != nil && !errors.Is(err, context.Canceled) {
+				if err := normalizer.Process(gCtx, envelope); err != nil && !errors.Is(err, context.Canceled) {
 					logger.Error("failed to normalize envelope", "event_id", envelope.EventID, "event_type", envelope.EventType, "error", err)
 				}
 			}
@@ -156,30 +158,33 @@ func Run(cfg *config.Config) error {
 		return err
 	}
 	for _, candidate := range adapters {
-		startPolling(ctx, candidate.adapter, candidate.interval, eventBus, logger, &wg)
+		startPolling(gCtx, candidate.adapter, candidate.interval, eventBus, logger, g)
 	}
 
 	engine := buildDetectionEngine(queues, workers, incidents)
-	safeGo("detection-engine", &wg, func() {
-		if err := engine.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+	g.Go(func() error {
+		if err := engine.Run(gCtx); err != nil && !errors.Is(err, context.Canceled) {
 			logger.Error("detection engine stopped", "error", err)
 		}
+		return nil
 	})
 
 	metricsStore := metrics.NewMetricsStore(30 * 24 * time.Hour)
 	metricsRecorder := metrics.NewRecorder(queues, workers, metricsStore)
-	safeGo("metrics-recorder", &wg, func() {
-		if err := metricsRecorder.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+	g.Go(func() error {
+		if err := metricsRecorder.Run(gCtx); err != nil && !errors.Is(err, context.Canceled) {
 			logger.Error("metrics recorder stopped", "error", err)
 		}
+		return nil
 	})
 
 	if slos != nil {
 		sloComputer := slo.NewComputer(slos, queues)
-		safeGo("slo-computer", &wg, func() {
-			if err := sloComputer.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		g.Go(func() error {
+			if err := sloComputer.Run(gCtx); err != nil && !errors.Is(err, context.Canceled) {
 				logger.Error("SLO computer stopped", "error", err)
 			}
+			return nil
 		})
 	}
 
@@ -194,10 +199,11 @@ func Run(cfg *config.Config) error {
 	}
 	otelBridge := wgotel.NewCollectorBridge(otelCfg)
 	if cfg.OpenTelemetry.Enabled {
-		safeGo("otel-bridge", &wg, func() {
-			if err := otelBridge.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		g.Go(func() error {
+			if err := otelBridge.Run(gCtx); err != nil && !errors.Is(err, context.Canceled) {
 				logger.Error("OTel bridge stopped", "error", err)
 			}
+			return nil
 		})
 		logger.Info("OpenTelemetry integration enabled", "endpoint", cfg.OpenTelemetry.Endpoint)
 	}
@@ -231,7 +237,9 @@ func Run(cfg *config.Config) error {
 	if err := httpServer.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("shutdown http server: %w", err)
 	}
-	wg.Wait()
+	if err := g.Wait(); err != nil {
+		return fmt.Errorf("goroutine group: %w", err)
+	}
 	logger.Info("WorkerGraph server stopped")
 	return nil
 }
@@ -323,8 +331,9 @@ func buildAdapters(cfg *config.Config, registry *adapter.Registry) ([]registered
 	return registered, nil
 }
 
-func startPolling(ctx context.Context, candidate adapter.Adapter, interval time.Duration, eventBus *bus.EventBus, logger *slog.Logger, wg *sync.WaitGroup) {
-	safeGo("adapter-poll:"+candidate.Name(), wg, func() {
+func startPolling(ctx context.Context, candidate adapter.Adapter, interval time.Duration, eventBus *bus.EventBus, logger *slog.Logger, g *errgroup.Group) {
+	g.Go(func() error {
+		defer slog.Debug("adapter poll goroutine stopped", "adapter", candidate.Name())
 		var since time.Time
 		consecutiveFailures := 0
 		const maxBackoff = 5 * time.Minute
@@ -357,7 +366,7 @@ func startPolling(ctx context.Context, candidate adapter.Adapter, interval time.
 		for {
 			select {
 			case <-ctx.Done():
-				return
+				return nil
 			case <-ticker.C:
 				poll()
 			}
@@ -442,16 +451,9 @@ func maskDSN(dsn string) string {
 
 // safeGo runs fn in a goroutine with panic recovery so that a panic in a
 // background goroutine does not crash the entire server process.
-// If wg is non-nil, it is used to track the goroutine's lifecycle.
-func safeGo(name string, wg *sync.WaitGroup, fn func()) {
-	if wg != nil {
-		wg.Add(1)
-	}
+func safeGo(name string, fn func()) {
 	go func() {
 		defer func() {
-			if wg != nil {
-				wg.Done()
-			}
 			if r := recover(); r != nil {
 				slog.Error("panic recovered in background goroutine", "goroutine", name, "error", r)
 			}

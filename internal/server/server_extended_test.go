@@ -5,9 +5,10 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"sync"
 	"testing"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/workergraph/workergraph/internal/adapter"
 	rest "github.com/workergraph/workergraph/internal/api/rest"
@@ -172,7 +173,8 @@ func TestStartPolling(t *testing.T) {
 	}
 
 	sub := eventBus.Subscribe()
-	startPolling(ctx, adapters[0].adapter, 50*time.Millisecond, eventBus, logger, nil)
+	g := new(errgroup.Group)
+	startPolling(ctx, adapters[0].adapter, 50*time.Millisecond, eventBus, logger, g)
 
 	// Wait for at least one event
 	select {
@@ -227,7 +229,7 @@ func TestBuildSharedMiddleware_AuthEnabled(t *testing.T) {
 
 func TestSafeGo_PanicRecovery(t *testing.T) {
 	done := make(chan struct{})
-	safeGo("test-panic", nil, func() {
+	safeGo("test-panic", func() {
 		defer close(done)
 		panic("test panic")
 	})
@@ -239,33 +241,28 @@ func TestSafeGo_PanicRecovery(t *testing.T) {
 	}
 }
 
-func TestSafeGo_WithWaitGroup(t *testing.T) {
-	var wg sync.WaitGroup
-	executed := false
-	safeGo("test-wg", &wg, func() {
-		executed = true
+func TestSafeGo_Execution(t *testing.T) {
+	done := make(chan struct{})
+	safeGo("test-exec", func() {
+		close(done)
 	})
-	wg.Wait()
-	if !executed {
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
 		t.Fatal("safeGo fn was not executed")
 	}
 }
 
-func TestSafeGo_PanicWithWaitGroup(t *testing.T) {
-	var wg sync.WaitGroup
-	safeGo("test-wg-panic", &wg, func() {
+func TestSafeGo_PanicDoesNotHang(t *testing.T) {
+	done := make(chan struct{})
+	safeGo("test-panic-done", func() {
+		defer close(done)
 		panic("wg panic")
 	})
-	// Should not hang - WaitGroup still decremented after panic
-	done := make(chan struct{})
-	go func() {
-		wg.Wait()
-		close(done)
-	}()
 	select {
 	case <-done:
 	case <-time.After(2 * time.Second):
-		t.Fatal("WaitGroup not released after panic in safeGo")
+		t.Fatal("goroutine not completed after panic in safeGo")
 	}
 }
 
@@ -403,13 +400,13 @@ func TestStartPolling_ContextCancellation(t *testing.T) {
 		t.Fatalf("need at least one adapter: err=%v", err)
 	}
 
-	var wg sync.WaitGroup
-	startPolling(ctx, adapters[0].adapter, 50*time.Millisecond, eventBus, logger, &wg)
+	g, gCtx := errgroup.WithContext(ctx)
+	startPolling(gCtx, adapters[0].adapter, 50*time.Millisecond, eventBus, logger, g)
 
 	cancel()
 	done := make(chan struct{})
 	go func() {
-		wg.Wait()
+		g.Wait()
 		close(done)
 	}()
 	select {
@@ -520,7 +517,7 @@ func TestMaskDSN_HandlesNoPasswordDSN(t *testing.T) {
 
 func TestSafeGo_CapturesPanic(t *testing.T) {
 	done := make(chan struct{})
-	safeGo("test-capture", nil, func() {
+	safeGo("test-capture", func() {
 		defer close(done)
 		panic("test panic capture")
 	})
@@ -533,20 +530,20 @@ func TestSafeGo_CapturesPanic(t *testing.T) {
 }
 
 func TestSafeGo_DoesntCrashProcess(t *testing.T) {
-	var wg sync.WaitGroup
-	executed := false
-
-	// First goroutine panics
-	safeGo("panicker", &wg, func() {
+	done1 := make(chan struct{})
+	safeGo("panicker", func() {
+		defer close(done1)
 		panic("boom")
 	})
-	wg.Wait()
+	<-done1
 
-	// Process should still be alive - run another goroutine
-	safeGo("survivor", &wg, func() {
+	done2 := make(chan struct{})
+	executed := false
+	safeGo("survivor", func() {
 		executed = true
+		close(done2)
 	})
-	wg.Wait()
+	<-done2
 
 	if !executed {
 		t.Fatal("second goroutine should execute after first panics")
@@ -566,13 +563,13 @@ func TestGracefulShutdown_ContextCancellation(t *testing.T) {
 		t.Skipf("need adapter: err=%v", err)
 	}
 
-	var wg sync.WaitGroup
-	startPolling(ctx, adapters[0].adapter, 50*time.Millisecond, eventBus, slog.Default(), &wg)
+	g, gCtx := errgroup.WithContext(ctx)
+	startPolling(gCtx, adapters[0].adapter, 50*time.Millisecond, eventBus, slog.Default(), g)
 
 	cancel()
 	done := make(chan struct{})
 	go func() {
-		wg.Wait()
+		g.Wait()
 		eventBus.Close()
 		close(done)
 	}()
