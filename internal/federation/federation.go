@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package federation implements multi-cluster coordination and cross-region incident correlation.
 package federation
 
 import (

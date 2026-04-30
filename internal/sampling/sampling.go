@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package sampling implements adaptive event sampling strategies to control data volume.
 package sampling
 
 import (

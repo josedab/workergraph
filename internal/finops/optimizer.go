@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package finops provides cost analysis, attribution, and optimization recommendations for worker infrastructure.
 package finops
 
 import (

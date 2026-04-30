@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package detect implements anomaly detection algorithms for queue health analysis.
 package detect
 
 import (

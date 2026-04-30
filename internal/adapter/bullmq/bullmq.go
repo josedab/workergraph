@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package bullmqadapter implements the WorkerGraph adapter for BullMQ queues.
 package bullmqadapter
 
 import (

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package metrics collects and exposes Prometheus-compatible metrics for WorkerGraph internals.
 package metrics
 
 import (

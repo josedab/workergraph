@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package chatops implements natural language query parsing for conversational operations.
 package chatops
 
 import (

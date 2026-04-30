@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package warroom implements collaborative incident war rooms with annotations and reports.
 package warroom
 
 import (

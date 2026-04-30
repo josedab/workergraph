@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package graphql implements the GraphQL API endpoint for WorkerGraph.
 package graphql
 
 import (

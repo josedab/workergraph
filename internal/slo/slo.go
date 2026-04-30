@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package slo implements service level objective tracking and burn-rate alerting.
 package slo
 
 import (

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package postgres implements PostgreSQL-backed storage for all WorkerGraph entity stores.
 package postgres
 
 import (

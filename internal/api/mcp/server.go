@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package mcp implements the Model Context Protocol server for AI assistant integration.
 package mcp
 
 import (

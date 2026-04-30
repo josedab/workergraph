@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package store defines the storage interfaces for persisting WorkerGraph entities.
 package store
 
 import (

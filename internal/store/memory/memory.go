@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package memory implements in-memory storage backends for all WorkerGraph entity stores.
 package memory
 
 import (

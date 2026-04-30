@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package graph implements the operational dependency graph and correlation queries.
 package graph
 
 import (

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package canary provides synthetic canary job injection for proactive queue health monitoring.
 package canary
 
 import (

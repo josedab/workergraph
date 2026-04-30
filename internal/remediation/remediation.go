@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package remediation implements automated incident response actions with approval workflows.
 package remediation
 
 import (

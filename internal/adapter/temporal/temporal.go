@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package temporaladapter implements the WorkerGraph adapter for Temporal workflows.
 package temporaladapter
 
 import (

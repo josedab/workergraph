@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package otel provides OpenTelemetry instrumentation and collector integration.
 package otel
 
 import (

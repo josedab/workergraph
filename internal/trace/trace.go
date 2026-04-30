@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package trace provides distributed transaction tracing across queue systems.
 package trace
 
 import (

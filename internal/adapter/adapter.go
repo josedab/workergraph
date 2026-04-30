@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package adapter defines the Adapter interface and shared types for queue system integrations.
 package adapter
 
 import (

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package config handles loading and validating WorkerGraph configuration from YAML and environment variables.
 package config
 
 import (

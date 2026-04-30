@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package domain defines the core entity types and value objects used throughout WorkerGraph.
 package domain
 
 import "time"

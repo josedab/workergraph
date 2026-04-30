@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package plugin provides a runtime for loading and managing WorkerGraph plugins.
 package plugin
 
 import (

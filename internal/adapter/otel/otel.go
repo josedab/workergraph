@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package oteladapter implements the WorkerGraph adapter for OpenTelemetry span ingestion.
 package oteladapter
 
 import (

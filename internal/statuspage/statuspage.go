@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package statuspage generates public status page data from queue and incident state.
 package statuspage
 
 import (

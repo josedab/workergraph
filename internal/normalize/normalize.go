@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package normalize transforms raw adapter envelopes into canonical domain entities.
 package normalize
 
 import (

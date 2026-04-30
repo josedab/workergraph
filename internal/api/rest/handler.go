@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package rest implements the HTTP REST API handlers for WorkerGraph.
 package rest
 
 import (

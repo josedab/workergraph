@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package kafkaadapter implements the WorkerGraph adapter for Apache Kafka consumer groups.
 package kafkaadapter
 
 import (

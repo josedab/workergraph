@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package notify implements notification channels including webhooks, Slack, PagerDuty, and escalation routing.
 package notify
 
 import (

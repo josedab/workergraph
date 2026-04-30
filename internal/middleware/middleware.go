@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package middleware provides HTTP middleware for logging, recovery, CORS, rate limiting, and authentication.
 package middleware
 
 import (

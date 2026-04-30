@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package generic implements an HTTP-based adapter that accepts pre-normalized envelopes.
 package generic
 
 import (

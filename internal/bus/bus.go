@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package bus implements the in-process event bus for publishing and subscribing to domain events.
 package bus
 
 import (

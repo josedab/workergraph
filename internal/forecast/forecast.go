@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package forecast provides queue drain time prediction and backlog forecasting.
 package forecast
 
 import (

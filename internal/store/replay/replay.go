@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package replay implements time-travel replay and snapshot diffing for event streams.
 package replay
 
 import (

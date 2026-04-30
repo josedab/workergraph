@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 WorkerGraph Contributors
 
+// Package gitops provides Git-based configuration management and policy synchronization.
 package gitops
 
 import (
