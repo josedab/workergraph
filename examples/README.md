@@ -24,6 +24,7 @@ Then open [http://localhost:8080](http://localhost:8080) to access the WorkerGra
 | Temporal   | `temporal/`   | Temporal workflow engine                 |
 | SQS        | `sqs/`        | AWS SQS (LocalStack)                    |
 | Kafka      | `kafka/`      | Apache Kafka consumer group monitoring   |
+| OTEL       | `otel/`       | OpenTelemetry span ingestion             |
 
 ## Prerequisites
 
