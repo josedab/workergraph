@@ -118,6 +118,10 @@ notifications:
     enabled: true
     routing_key: "your-pagerduty-integration-key"
 
+  opsgenie:
+    enabled: true
+    api_key: "your-opsgenie-api-key"
+
   webhook:
     enabled: true
     url: "https://your-service.example.com/hooks/workergraph"
@@ -151,6 +155,84 @@ notifications:
 | `enabled` | bool | `false` | Enable or disable PagerDuty notifications. |
 | `routing_key` | string | *(required)* | PagerDuty Events API v2 integration/routing key. |
 
+### OpsGenie configuration
+
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `enabled` | bool | `false` | Enable or disable OpsGenie notifications. |
+| `api_key` | string | *(required)* | OpsGenie API key for the Alerts API v2. |
+| `api_url` | string | `https://api.opsgenie.com` | OpsGenie API base URL. Use `https://api.eu.opsgenie.com` for EU accounts. |
+| `timeout` | duration | `10s` | HTTP client timeout for OpsGenie API calls. |
+
+OpsGenie alerts are created with an alias based on the workspace and incident ID for automatic deduplication. Incident severity is mapped to OpsGenie priority levels:
+
+| Severity | Priority |
+| --- | --- |
+| sev1 | P1 |
+| sev2 | P2 |
+| sev3 | P3 |
+| sev4 | P4 |
+| sev5 | P5 |
+
+#### Example: OpsGenie setup
+
+```yaml
+notifications:
+  opsgenie:
+    enabled: true
+    api_key: "your-opsgenie-api-key"
+    api_url: "https://api.opsgenie.com"
+    timeout: 10s
+
+  routing:
+    - severity: sev1
+      channels: ["opsgenie", "slack"]
+    - severity: sev2
+      channels: ["opsgenie", "slack"]
+```
+
+### Alertmanager configuration
+
+WorkerGraph includes a built-in alert manager with deduplication, snooze, severity-based routing, and maintenance windows. This is configured under the `alertmanager` key.
+
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `dedup_window` | duration | `15m` | Time window for alert deduplication. Duplicate alerts within this window are suppressed. |
+| `default_snooze` | duration | `30m` | Default snooze duration when snoozing an alert without specifying a duration. |
+| `routing_rules` | []RoutingRule | sev1/2→pagerduty+slack, sev3→slack, sev4/5→webhook | Severity-to-channel routing rules. |
+| `maintenance_windows` | []MaintenanceWindow | `[]` | Time windows during which alerts are automatically muted. |
+
+#### Maintenance windows
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `name` | string | Human-readable name for the maintenance window. |
+| `start_time` | string (RFC 3339) | When the window starts. |
+| `end_time` | string (RFC 3339) | When the window ends. |
+| `queue_ids` | []string | Optional list of queue IDs to scope the window to. If empty, applies globally. |
+
+#### Example: Alertmanager with maintenance window
+
+```yaml
+alertmanager:
+  dedup_window: 15m
+  default_snooze: 30m
+  routing_rules:
+    - severity: sev1
+      channels: ["pagerduty", "slack", "opsgenie"]
+    - severity: sev2
+      channels: ["slack", "opsgenie"]
+    - severity: sev3
+      channels: ["slack"]
+  maintenance_windows:
+    - name: "Planned deployment"
+      start_time: "2026-01-15T02:00:00Z"
+      end_time: "2026-01-15T04:00:00Z"
+      queue_ids: ["queue-payments"]
+```
+
+The alert manager supports the following alert lifecycle states: `pending` → `firing` → `acknowledged` / `snoozed` → `resolved`. Alerts can be acknowledged, snoozed, or resolved via the API.
+
 ### Routing rules
 
 Routing rules map incident severity levels to notification channels. Each rule specifies which channels should receive notifications for a given severity.
@@ -158,7 +240,7 @@ Routing rules map incident severity levels to notification channels. Each rule s
 | Field | Type | Description |
 | --- | --- | --- |
 | `severity` | string | Incident severity to match (e.g. `sev1`, `sev2`, `sev3`, `sev4`, `sev5`). |
-| `channels` | []string | List of notification channels to activate. Valid values: `"slack"`, `"pagerduty"`, `"webhook"`. |
+| `channels` | []string | List of notification channels to activate. Valid values: `"slack"`, `"pagerduty"`, `"opsgenie"`, `"webhook"`. |
 
 When an incident is detected, WorkerGraph looks up the matching routing rule by severity and sends notifications to all configured channels in the rule. If no routing rule matches, the default behavior is to send to all enabled channels.
 
