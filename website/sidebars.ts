@@ -33,6 +33,8 @@ const sidebars: SidebarsConfig = {
         'guides/ai-agent-integration',
         'guides/writing-custom-adapters',
         'guides/writing-custom-detectors',
+        'guides/playbooks',
+        'guides/plugin-system',
       ],
     },
     {
@@ -51,6 +53,7 @@ const sidebars: SidebarsConfig = {
       items: [
         'configuration/server-config',
         'configuration/adapter-config',
+        'configuration/webhook-notifications',
       ],
     },
     {
@@ -59,6 +62,7 @@ const sidebars: SidebarsConfig = {
       items: [
         'deployment/docker-compose',
         'deployment/kubernetes',
+        'deployment/production',
       ],
     },
     'architecture',
