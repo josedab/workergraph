@@ -1207,3 +1207,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - add Dockerfile, Docker Compose, and Makefile
 
 - initial project scaffolding
+
+## [0.1.0] - 2026-05-03
+
+This is the first tagged release of WorkerGraph, capturing the current feature set as a baseline.
+
+### Added
+
+- Core monitoring server with REST, GraphQL, WebSocket, and SSE APIs
+- Adapter framework with Sidekiq, Celery, BullMQ, Kubernetes, Temporal, SQS, Kafka, and OTEL support
+- Anomaly detection engine with backlog growth, retry storms, and stalled queue detectors
+- Incident management with severity classification and lifecycle tracking
+- Webhook notifications with Slack, PagerDuty, OpsGenie, and generic webhook channels
+- Alert manager with deduplication, snooze, escalation chains, and maintenance windows
+- Dashboard web UI with topology view, playbook builder, and real-time updates
+- Go SDK, Python SDK, and Node.js SDK for worker instrumentation
+- Edge agent for remote adapter polling
+- GitOps-based policy management (Detector, Playbook, SLO, RoutingRule, Baseline)
+- Canary probe framework for proactive queue health monitoring
+- Status page data generation with embeddable widgets
+- Natural language query engine for conversational operations
+- Kubernetes operator with CRD reconciler
+- Helm chart, raw K8s manifests, and Terraform (AWS RDS) deployment options
+- Docker Compose examples for all supported adapters
+- GitHub Actions CI/CD and GoReleaser configuration
