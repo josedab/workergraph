@@ -387,6 +387,22 @@ var migrationStatements = []string{
 	// Composite indexes for time-series queries
 	`CREATE INDEX IF NOT EXISTS idx_audit_entries_workspace_created ON audit_entries(workspace_id, created_at DESC)`,
 	`CREATE INDEX IF NOT EXISTS idx_incidents_workspace_status ON incidents(workspace_id, status)`,
+	// Envelope time-series table for event replay and analytics
+	`CREATE TABLE IF NOT EXISTS envelopes (
+		event_id TEXT PRIMARY KEY,
+		workspace_id TEXT NOT NULL DEFAULT '',
+		source JSONB NOT NULL DEFAULT '{}',
+		entity_type TEXT NOT NULL DEFAULT '',
+		entity_id TEXT NOT NULL DEFAULT '',
+		event_type TEXT NOT NULL DEFAULT '',
+		occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		normalized JSONB NOT NULL DEFAULT '{}',
+		source_metadata JSONB NOT NULL DEFAULT '{}'
+	)`,
+	`CREATE INDEX IF NOT EXISTS idx_envelopes_workspace_id ON envelopes(workspace_id)`,
+	`CREATE INDEX IF NOT EXISTS idx_envelopes_entity_type ON envelopes(entity_type)`,
+	`CREATE INDEX IF NOT EXISTS idx_envelopes_occurred_at ON envelopes(occurred_at DESC)`,
+	`CREATE INDEX IF NOT EXISTS idx_envelopes_workspace_time ON envelopes(workspace_id, occurred_at DESC)`,
 }
 
 // rollbackStatements maps 1:1 with migrationStatements for down migrations.
@@ -439,6 +455,11 @@ var rollbackStatements = []string{
 	`DROP INDEX IF EXISTS idx_maintenance_windows_workspace_id`,
 	`DROP INDEX IF EXISTS idx_audit_entries_workspace_created`,
 	`DROP INDEX IF EXISTS idx_incidents_workspace_status`,
+	`DROP TABLE IF EXISTS envelopes`,
+	`DROP INDEX IF EXISTS idx_envelopes_workspace_id`,
+	`DROP INDEX IF EXISTS idx_envelopes_entity_type`,
+	`DROP INDEX IF EXISTS idx_envelopes_occurred_at`,
+	`DROP INDEX IF EXISTS idx_envelopes_workspace_time`,
 }
 
 func currentUTC() time.Time { return time.Now().UTC() }
