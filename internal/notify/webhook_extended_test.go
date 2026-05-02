@@ -17,9 +17,15 @@ import (
 )
 
 func TestWebhookSubscriber_HTTPTimeout(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping timeout test in -short mode")
+	}
 	t.Parallel()
+
+	// Sleep just long enough to exceed the 50ms client timeout.
+	// Avoid large sleeps (e.g. 2s) which make tests slow and flaky under CI load.
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(2 * time.Second)
+		time.Sleep(200 * time.Millisecond)
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer srv.Close()
