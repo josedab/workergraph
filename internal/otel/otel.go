@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -311,4 +312,76 @@ func (m *MetricsEmitter) RecordDetectionRun(detectorName string, incidentCount i
 		MetricPoint{Name: "workergraph.detector.run_duration_ms", Value: float64(duration.Milliseconds()), Labels: labels, Timestamp: now},
 		MetricPoint{Name: "workergraph.detector.incidents_found", Value: float64(incidentCount), Labels: labels, Timestamp: now},
 	)
+}
+
+// RecordAPIRequest records metrics for an API request.
+func (m *MetricsEmitter) RecordAPIRequest(method, path string, statusCode int, duration time.Duration) {
+	if !m.tracer.enabled {
+		return
+	}
+	labels := map[string]string{
+		"method":      method,
+		"path":        path,
+		"status_code": fmt.Sprintf("%d", statusCode),
+	}
+	now := time.Now().UTC()
+	m.points = append(m.points,
+		MetricPoint{Name: "workergraph.api.request_duration_ms", Value: float64(duration.Milliseconds()), Labels: labels, Timestamp: now},
+		MetricPoint{Name: "workergraph.api.request_count", Value: 1, Labels: labels, Timestamp: now},
+	)
+}
+
+// RecordStoreOperation records metrics for a store operation.
+func (m *MetricsEmitter) RecordStoreOperation(storeType, operation string, duration time.Duration, errored bool) {
+	if !m.tracer.enabled {
+		return
+	}
+	status := "ok"
+	if errored {
+		status = "error"
+	}
+	labels := map[string]string{"store": storeType, "operation": operation, "status": status}
+	now := time.Now().UTC()
+	m.points = append(m.points,
+		MetricPoint{Name: "workergraph.store.operation_duration_ms", Value: float64(duration.Milliseconds()), Labels: labels, Timestamp: now},
+	)
+}
+
+// InstrumentedMiddleware returns HTTP middleware that creates spans and records API metrics.
+func InstrumentedMiddleware(tracer *Tracer, emitter *MetricsEmitter) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			tc := ExtractTraceContext(r)
+			ctx := WithTraceContext(r.Context(), tc)
+			ctx, span := tracer.StartSpan(ctx, "http.request",
+				"http.method", r.Method,
+				"http.path", r.URL.Path,
+				"trace.id", tc.TraceID,
+			)
+			start := time.Now()
+			rw := &responseWriter{ResponseWriter: w, statusCode: http.StatusOK}
+			defer func() {
+				span.End()
+				if emitter != nil {
+					emitter.RecordAPIRequest(r.Method, r.URL.Path, rw.statusCode, time.Since(start))
+				}
+			}()
+			w.Header().Set("Traceparent", "00-"+tc.TraceID+"-"+tc.SpanID+"-01")
+			next.ServeHTTP(rw, r.WithContext(ctx))
+			if rw.statusCode >= 400 {
+				span.SetAttr("http.status_code", fmt.Sprintf("%d", rw.statusCode))
+			}
+		})
+	}
+}
+
+// responseWriter wraps http.ResponseWriter to capture status codes.
+type responseWriter struct {
+	http.ResponseWriter
+	statusCode int
+}
+
+func (rw *responseWriter) WriteHeader(code int) {
+	rw.statusCode = code
+	rw.ResponseWriter.WriteHeader(code)
 }
