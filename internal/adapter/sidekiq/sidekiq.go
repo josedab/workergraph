@@ -17,6 +17,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/workergraph/workergraph/internal/adapter"
+	"github.com/workergraph/workergraph/internal/adapter/redisutil"
 	"github.com/workergraph/workergraph/internal/domain"
 )
 
@@ -37,9 +38,10 @@ type Config struct {
 
 // SidekiqAdapter polls Sidekiq queues via Redis and emits normalized envelopes.
 type SidekiqAdapter struct {
-	cfg    Config
-	seq    uint64
-	client redis.UniversalClient
+	cfg     Config
+	seq     uint64
+	client  redis.UniversalClient
+	managed *redisutil.ManagedConn
 }
 
 // New creates a new SidekiqAdapter with the given configuration.
@@ -81,6 +83,15 @@ func New(cfg Config) *SidekiqAdapter {
 				TLSConfig: tlsCfg,
 			})
 		}
+		a.managed = redisutil.NewManagedConnFromClient(a.client, redisutil.ConnConfig{
+			Addr:           cfg.RedisAddr,
+			Password:       cfg.RedisPassword,
+			DB:             cfg.RedisDB,
+			TLS:            cfg.RedisTLS,
+			SentinelAddrs:  cfg.SentinelAddrs,
+			SentinelMaster: cfg.SentinelMaster,
+			PoolSize:       cfg.PoolSize,
+		})
 	}
 	return a
 }
@@ -446,9 +457,38 @@ func (a *SidekiqAdapter) Health(ctx context.Context) (adapter.HealthStatus, erro
 
 	if a.client != nil {
 		if err := a.client.Ping(ctx).Err(); err != nil {
+			if a.managed != nil {
+				a.managed.RecordError()
+			}
 			return adapter.HealthStatus{Healthy: false, Message: fmt.Sprintf("redis ping failed: %v", err), LastCheckAt: time.Now().UTC()}, nil
 		}
-		return adapter.HealthStatus{Healthy: true, Message: fmt.Sprintf("connected to redis at %s", a.cfg.RedisAddr), LastCheckAt: time.Now().UTC()}, nil
+		msg := fmt.Sprintf("connected to redis at %s", a.cfg.RedisAddr)
+		if a.managed != nil {
+			stats := a.managed.Stats()
+			msg = fmt.Sprintf("connected to redis at %s (state=%s, pings=%d, errors=%d, reconnects=%d)",
+				a.cfg.RedisAddr, stats.State, stats.PingCount, stats.ErrorCount, stats.ReconnectCount)
+		}
+		return adapter.HealthStatus{Healthy: true, Message: msg, LastCheckAt: time.Now().UTC()}, nil
 	}
 	return adapter.HealthStatus{Healthy: true, Message: fmt.Sprintf("sidekiq demo adapter connected to %s", a.cfg.RedisAddr), LastCheckAt: time.Now().UTC()}, nil
+}
+
+// ConnStats returns the managed connection statistics, if available.
+func (a *SidekiqAdapter) ConnStats() *redisutil.ConnStats {
+	if a.managed == nil {
+		return nil
+	}
+	stats := a.managed.Stats()
+	return &stats
+}
+
+// Close shuts down the managed connection and releases resources.
+func (a *SidekiqAdapter) Close() error {
+	if a.managed != nil {
+		return a.managed.Close()
+	}
+	if a.client != nil {
+		return a.client.Close()
+	}
+	return nil
 }
