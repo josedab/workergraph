@@ -22,6 +22,8 @@ type ComplianceFramework string
 const (
 	FrameworkSOC2     ComplianceFramework = "soc2"
 	FrameworkISO27001 ComplianceFramework = "iso27001"
+	FrameworkHIPAA    ComplianceFramework = "hipaa"
+	FrameworkPCI      ComplianceFramework = "pci"
 )
 
 // ControlMapping maps an audit action to a compliance control.
