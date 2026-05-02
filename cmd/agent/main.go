@@ -42,6 +42,7 @@ func main() {
 	redisTLS := flag.Bool("redis-tls", envOr("WG_REDIS_TLS", "") == "true", "Enable Redis TLS")
 	workspace := flag.String("workspace", envOr("WG_WORKSPACE_ID", ""), "Workspace ID")
 	pushInterval := flag.Duration("push-interval", 15*time.Second, "Interval between pushes to control plane")
+	agentID := flag.String("agent-id", envOr("WG_AGENT_ID", ""), "Agent ID (auto-generated if empty)")
 	flag.Parse()
 
 	if *token == "" {
@@ -52,8 +53,14 @@ func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(logger)
 
+	hostname, _ := os.Hostname()
+	if *agentID == "" {
+		*agentID = fmt.Sprintf("agent-%s-%s", hostname, *adapterType)
+	}
+
 	slog.Info("workergraph-agent starting",
 		"version", agentVersion,
+		"agent_id", *agentID,
 		"control_plane", *controlPlane,
 		"adapter", *adapterType,
 		"redis", *redisAddr,
@@ -102,10 +109,19 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	hostname, _ := os.Hostname()
+	// Register agent with control plane
+	if err := registerAgent(ctx, httpClient, *controlPlane, *token, *agentID, hostname, *adapterType, *workspace); err != nil {
+		slog.Warn("agent registration failed (will retry on heartbeat)", "error", err)
+	} else {
+		slog.Info("agent registered with control plane", "agent_id", *agentID)
+	}
+
 	var since time.Time
 	ticker := time.NewTicker(*pushInterval)
 	defer ticker.Stop()
+
+	heartbeatTicker := time.NewTicker(30 * time.Second)
+	defer heartbeatTicker.Stop()
 
 	slog.Info("agent running, polling adapter and pushing to control plane")
 
@@ -114,6 +130,10 @@ func main() {
 		case <-ctx.Done():
 			slog.Info("agent shutting down")
 			return
+		case <-heartbeatTicker.C:
+			if err := sendHeartbeat(ctx, httpClient, *controlPlane, *token, *agentID, *adapterType); err != nil {
+				slog.Warn("heartbeat failed", "error", err)
+			}
 		case <-ticker.C:
 			envelopes, err := a.Poll(ctx, since)
 			since = time.Now().UTC()
@@ -187,4 +207,72 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func registerAgent(ctx context.Context, client *http.Client, controlPlane, token, agentID, hostname, adapterName, workspaceID string) error {
+	payload := map[string]interface{}{
+		"agent_id":     agentID,
+		"version":      agentVersion,
+		"hostname":     hostname,
+		"adapter":      adapterName,
+		"workspace_id": workspaceID,
+		"capabilities": []string{"poll", "push"},
+	}
+
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("agent: marshal registration: %w", err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, controlPlane+"/v1/agents/register", bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("agent: create registration request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("User-Agent", "workergraph-agent/"+agentVersion)
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("agent: registration request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 400 {
+		return fmt.Errorf("agent: registration returned %d", resp.StatusCode)
+	}
+	return nil
+}
+
+func sendHeartbeat(ctx context.Context, client *http.Client, controlPlane, token, agentID, adapterName string) error {
+	payload := map[string]interface{}{
+		"agent_id": agentID,
+		"version":  agentVersion,
+		"adapter":  adapterName,
+		"status":   "healthy",
+	}
+
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("agent: marshal heartbeat: %w", err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, controlPlane+"/v1/agents/heartbeat", bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("agent: create heartbeat request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("User-Agent", "workergraph-agent/"+agentVersion)
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("agent: heartbeat request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 400 {
+		return fmt.Errorf("agent: heartbeat returned %d", resp.StatusCode)
+	}
+	return nil
 }
