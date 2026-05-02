@@ -77,6 +77,47 @@ module WorkerGraph
       get("/health")
     end
 
+    def emit_event(type:, queue_id: nil, job_id: nil, worker_id: nil, status: nil, metadata: {}, occurred_at: nil)
+      payload = { type: type, occurred_at: occurred_at || Time.now.utc.iso8601 }
+      payload[:queue_id] = queue_id if queue_id
+      payload[:job_id] = job_id if job_id
+      payload[:worker_id] = worker_id if worker_id
+      payload[:status] = status if status
+      payload[:metadata] = metadata unless metadata.empty?
+      payload[:workspace_id] = @config.workspace_id unless @config.workspace_id.empty?
+      post("/v1/events", payload)
+    rescue StandardError
+      nil
+    end
+
+    def list_workers(status: nil, pool_id: nil, limit: nil)
+      params = {}
+      params[:status] = status if status
+      params[:pool_id] = pool_id if pool_id
+      params[:limit] = limit if limit
+      data = get("/v1/workers", params)
+      PaginatedResponse.new(data["data"] || [])
+    end
+
+    def list_jobs(queue_id: nil, status: nil, limit: nil)
+      params = {}
+      params[:queue_id] = queue_id if queue_id
+      params[:status] = status if status
+      params[:limit] = limit if limit
+      data = get("/v1/jobs", params)
+      PaginatedResponse.new(data["data"] || [])
+    end
+
+    def list_deployments
+      data = get("/v1/deployments")
+      PaginatedResponse.new(data["data"] || [])
+    end
+
+    def get_incident(incident_id)
+      data = get("/v1/incidents/#{incident_id}")
+      Incident.new(**data["data"].transform_keys(&:to_sym))
+    end
+
     private
 
     def get(path, params = {})
