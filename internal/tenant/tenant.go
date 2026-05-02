@@ -7,7 +7,9 @@ package tenant
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -247,8 +249,60 @@ func extractWorkspaceID(r *http.Request) string {
 	// Check JWT claims (Authorization header)
 	authHeader := r.Header.Get("Authorization")
 	if strings.HasPrefix(authHeader, "Bearer ") {
-		// In production, decode JWT and extract workspace_id claim
-		// For now, accept workspace from dedicated header
+		token := strings.TrimPrefix(authHeader, "Bearer ")
+		if wsID := extractWorkspaceFromJWT(token); wsID != "" {
+			return wsID
+		}
+	}
+	// Check API key header for workspace scope
+	if apiKey := r.Header.Get("X-API-Key"); apiKey != "" {
+		if wsID := extractWorkspaceFromAPIKey(apiKey); wsID != "" {
+			return wsID
+		}
+	}
+	return ""
+}
+
+// extractWorkspaceFromJWT decodes a JWT payload (without verification, as
+// verification is done by upstream auth middleware) and extracts workspace_id.
+func extractWorkspaceFromJWT(token string) string {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return ""
+	}
+	// Base64 decode the payload (part 1)
+	payload := parts[1]
+	// Add padding if needed
+	switch len(payload) % 4 {
+	case 2:
+		payload += "=="
+	case 3:
+		payload += "="
+	}
+	decoded, err := base64Decode(payload)
+	if err != nil {
+		return ""
+	}
+	// Simple JSON extraction of workspace_id
+	var claims map[string]interface{}
+	if err := jsonUnmarshal(decoded, &claims); err != nil {
+		return ""
+	}
+	if ws, ok := claims["workspace_id"].(string); ok {
+		return ws
+	}
+	if ws, ok := claims["wid"].(string); ok {
+		return ws
+	}
+	return ""
+}
+
+// extractWorkspaceFromAPIKey extracts workspace from scoped API keys (format: ws_<id>.<key>).
+func extractWorkspaceFromAPIKey(apiKey string) string {
+	if strings.HasPrefix(apiKey, "ws_") {
+		if idx := strings.Index(apiKey, "."); idx > 0 {
+			return apiKey[3:idx]
+		}
 	}
 	return ""
 }
@@ -503,4 +557,12 @@ func CrossTenantGuard(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func base64Decode(s string) ([]byte, error) {
+	return base64.URLEncoding.DecodeString(s)
+}
+
+func jsonUnmarshal(data []byte, v interface{}) error {
+	return json.Unmarshal(data, v)
 }
