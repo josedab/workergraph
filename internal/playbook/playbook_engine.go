@@ -116,12 +116,13 @@ func (e *Engine) execute(ctx context.Context, pb *Playbook, incident domain.Inci
 		msg, err := e.executor(ctx, resolvedAction)
 		now := time.Now().UTC()
 		if err != nil {
+			slog.Error("playbook step failed", "step", i, "action", action.Type, "error", err)
 			exec.Steps[i].Status = "failed"
-			exec.Steps[i].Message = err.Error()
+			exec.Steps[i].Message = "execution failed"
 			exec.Steps[i].EndedAt = now
 			exec.Status = "failed"
 			exec.CompletedAt = now
-			exec.Error = fmt.Sprintf("step %d (%s) failed: %v", i, action.Type, err)
+			exec.Error = fmt.Sprintf("step %d (%s) failed", i, action.Type)
 			return exec, nil
 		}
 
