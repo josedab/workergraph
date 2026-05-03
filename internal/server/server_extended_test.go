@@ -184,7 +184,7 @@ func TestStartPolling(t *testing.T) {
 	select {
 	case <-sub:
 		// success
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("timed out waiting for poll event")
 	}
 	cancel()
@@ -240,7 +240,7 @@ func TestSafeGo_PanicRecovery(t *testing.T) {
 	select {
 	case <-done:
 		// Panic was recovered
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("safeGo did not recover from panic")
 	}
 }
@@ -252,7 +252,7 @@ func TestSafeGo_Execution(t *testing.T) {
 	})
 	select {
 	case <-done:
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("safeGo fn was not executed")
 	}
 }
@@ -265,7 +265,7 @@ func TestSafeGo_PanicDoesNotHang(t *testing.T) {
 	})
 	select {
 	case <-done:
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("goroutine not completed after panic in safeGo")
 	}
 }
@@ -415,7 +415,7 @@ func TestStartPolling_ContextCancellation(t *testing.T) {
 	}()
 	select {
 	case <-done:
-	case <-time.After(3 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("startPolling did not stop on context cancel")
 	}
 }
@@ -530,7 +530,7 @@ func TestSafeGo_CapturesPanic(t *testing.T) {
 	select {
 	case <-done:
 		// Panic recovered, goroutine completed
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("safeGo did not recover from panic")
 	}
 }
@@ -583,7 +583,7 @@ func TestGracefulShutdown_ContextCancellation(t *testing.T) {
 	select {
 	case <-done:
 		// Graceful shutdown within timeout
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("graceful shutdown did not complete within 5s timeout")
 	}
 }

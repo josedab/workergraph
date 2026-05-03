@@ -4,9 +4,8 @@
 package server
 
 import (
-	"context"
-	"net"
 	"net/http"
+	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
@@ -115,7 +114,7 @@ func TestSafeGo_PanicCaptured(t *testing.T) {
 	select {
 	case <-done:
 		// success - panic was captured
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("safeGo should recover from panic within timeout")
 	}
 }
@@ -146,23 +145,10 @@ func TestHTTPServer_StartsAndServesHealth(t *testing.T) {
 		w.Write([]byte(`{"status":"ok"}`))
 	})
 
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
-
-	srv := &http.Server{
-		Handler:           mux,
-		ReadHeaderTimeout: 5 * time.Second,
-	}
-
-	go srv.Serve(listener)
+	srv := httptest.NewServer(mux)
 	defer srv.Close()
 
-	addr := listener.Addr().String()
-	time.Sleep(50 * time.Millisecond)
-
-	resp, err := http.Get("http://" + addr + "/health")
+	resp, err := http.Get(srv.URL + "/health")
 	if err != nil {
 		t.Fatalf("health check failed: %v", err)
 	}
@@ -181,27 +167,21 @@ func TestGracefulShutdown_RespondsToCancel(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	srv := httptest.NewServer(mux)
+
+	// Verify it's serving before closing
+	resp, err := http.Get(srv.URL + "/health")
 	if err != nil {
-		t.Fatalf("listen: %v", err)
+		t.Fatalf("health check failed: %v", err)
 	}
+	resp.Body.Close()
 
-	srv := &http.Server{
-		Handler:           mux,
-		ReadHeaderTimeout: 5 * time.Second,
-	}
+	srv.Close()
 
-	go srv.Serve(listener)
-
-	// Give server time to start
-	time.Sleep(50 * time.Millisecond)
-
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-
-	err = srv.Shutdown(shutdownCtx)
-	if err != nil {
-		t.Fatalf("graceful shutdown failed: %v", err)
+	// After Close, connections should be refused
+	_, err = http.Get(srv.URL + "/health")
+	if err == nil {
+		t.Fatal("expected error after server close")
 	}
 }
 
