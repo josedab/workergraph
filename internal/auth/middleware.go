@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/workergraph/workergraph/internal/domain"
+	"github.com/workergraph/workergraph/internal/tenant"
 )
 
 // OIDCMiddleware extracts JWT tokens from Authorization headers,
@@ -54,8 +55,7 @@ func OIDCMiddleware(mgr *OIDCManager) func(http.Handler) http.Handler {
 			case "operator":
 				role = domain.RoleOperator
 			}
-			_ = role
-			_ = ctx
+			ctx = tenant.WithRole(ctx, tenant.Role(role))
 
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
