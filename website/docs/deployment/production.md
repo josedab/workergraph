@@ -178,3 +178,13 @@ Before deploying to production, verify:
 - [ ] `NEXT_PUBLIC_API_URL` on the dashboard points to the external server URL
 - [ ] Adapter credentials (Redis, SQS, Kafka, etc.) use production values
 - [ ] Log level is set to `info` or `warn` (not `debug`)
+
+## Related Resources
+
+- **[Docker Compose guide](./docker-compose.md)** — development and staging deployment with Docker Compose
+- **[Kubernetes deployment](./kubernetes.md)** — Helm chart and raw manifest deployment
+- **[`Dockerfile`](https://github.com/workergraph/workergraph/blob/main/Dockerfile)** — server container image definition
+- **[`Dockerfile.dashboard`](https://github.com/workergraph/workergraph/blob/main/Dockerfile.dashboard)** — dashboard container image definition
+- **[`docker-compose.yml`](https://github.com/workergraph/workergraph/blob/main/docker-compose.yml)** — reference Docker Compose configuration
+- **[Helm chart](https://github.com/workergraph/workergraph/tree/main/deploy/helm)** — Kubernetes Helm chart with production values
+- **[Terraform module](https://github.com/workergraph/workergraph/tree/main/deploy/terraform)** — AWS RDS module for production PostgreSQL
