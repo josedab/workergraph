@@ -222,6 +222,13 @@ func (cp *ControlPlane) handleListAgentTokens(w http.ResponseWriter, r *http.Req
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "workspace_id is required"})
 		return
 	}
+	// Non-admin callers can only list tokens for their own workspace
+	if key := apimiddleware.GetAPIKey(r.Context()); key != nil && key.WorkspaceID != "" {
+		if key.Role != domain.RoleAdmin && key.WorkspaceID != wsID {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "access denied: workspace mismatch"})
+			return
+		}
+	}
 	cp.mu.RLock()
 	var tokens []AgentToken
 	for _, t := range cp.agentTokens {
