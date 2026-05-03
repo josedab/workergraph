@@ -27,7 +27,7 @@
       }
     }
   },
-  "postCreateCommand": "go mod download && cd web && npm ci --ignore-scripts 2>/dev/null || true",
+  "postCreateCommand": "go mod download && cd web/dashboard && npm ci --ignore-scripts",
   "forwardPorts": [8080],
   "remoteUser": "vscode"
 }
