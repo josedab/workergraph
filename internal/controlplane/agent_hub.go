@@ -226,17 +226,32 @@ func (h *AgentHub) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 
 func (h *AgentHub) handleListConnections(w http.ResponseWriter, r *http.Request) {
 	// Require authentication: either a valid agent token or an API key via RBAC middleware
+	var callerWsID string
 	token := r.Header.Get("X-Agent-Token")
 	if token != "" {
-		if _, err := h.cp.ValidateAgentToken(token); err != nil {
+		agentToken, err := h.cp.ValidateAgentToken(token)
+		if err != nil {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid token"})
 			return
 		}
-	} else if apimiddleware.GetAPIKey(r.Context()) == nil {
+		callerWsID = agentToken.WorkspaceID
+	} else if apiKey := apimiddleware.GetAPIKey(r.Context()); apiKey != nil {
+		callerWsID = apiKey.WorkspaceID
+	} else {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication required"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": h.ListConnections()})
+	connections := h.ListConnections()
+	if callerWsID != "" {
+		filtered := make([]AgentConnection, 0, len(connections))
+		for _, conn := range connections {
+			if conn.WorkspaceID == callerWsID {
+				filtered = append(filtered, conn)
+			}
+		}
+		connections = filtered
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": connections})
 }
 
 // OnboardingFlow provides the onboarding sequence for new users.
