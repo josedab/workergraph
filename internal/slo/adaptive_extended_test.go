@@ -15,10 +15,14 @@ import (
 func TestAdaptiveComputer_ComputeAll_ComputesSLIs(t *testing.T) {
 	t.Parallel()
 	ms := memory.NewStore()
-	_ = ms.SLOs().UpsertSLO(context.Background(), domain.SLO{
+	if err := ms.SLOs().UpsertSLO(context.Background(), domain.SLO{
 		ID: "slo-1", QueueID: "q1", Name: "Retry Rate", Metric: "retry_rate", Target: 0.5,
-	})
-	_ = ms.UpsertQueue(context.Background(), domain.Queue{ID: "q1", RetryRate: 0.3})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ms.UpsertQueue(context.Background(), domain.Queue{ID: "q1", RetryRate: 0.3}); err != nil {
+		t.Fatal(err)
+	}
 
 	ac := NewAdaptiveComputer(ms.SLOs(), ms, ms)
 	err := ac.ComputeAll(context.Background())
@@ -45,13 +49,19 @@ func TestAdaptiveComputer_ComputeAll_ComputesSLIs(t *testing.T) {
 func TestAdaptiveComputer_ComputeAll_MultipleWindows(t *testing.T) {
 	t.Parallel()
 	ms := memory.NewStore()
-	_ = ms.SLOs().UpsertSLO(context.Background(), domain.SLO{
+	if err := ms.SLOs().UpsertSLO(context.Background(), domain.SLO{
 		ID: "slo-1", QueueID: "q1", Metric: "backlog_depth", Target: 100,
-	})
-	_ = ms.UpsertQueue(context.Background(), domain.Queue{ID: "q1", BacklogDepth: 50})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ms.UpsertQueue(context.Background(), domain.Queue{ID: "q1", BacklogDepth: 50}); err != nil {
+		t.Fatal(err)
+	}
 
 	ac := NewAdaptiveComputer(ms.SLOs(), ms, ms)
-	_ = ac.ComputeAll(context.Background())
+	if err := ac.ComputeAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 
 	slis := ac.GetAllWindowedSLIs()
 	if len(slis["slo-1"]) != 4 {
@@ -62,10 +72,14 @@ func TestAdaptiveComputer_ComputeAll_MultipleWindows(t *testing.T) {
 func TestAdaptiveComputer_BurnRateAlert_FiresOnHighErrorRate(t *testing.T) {
 	t.Parallel()
 	ms := memory.NewStore()
-	_ = ms.SLOs().UpsertSLO(context.Background(), domain.SLO{
+	if err := ms.SLOs().UpsertSLO(context.Background(), domain.SLO{
 		ID: "slo-1", QueueID: "q1", Metric: "retry_rate", Target: 0.1,
-	})
-	_ = ms.UpsertQueue(context.Background(), domain.Queue{ID: "q1", RetryRate: 5.0})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ms.UpsertQueue(context.Background(), domain.Queue{ID: "q1", RetryRate: 5.0}); err != nil {
+		t.Fatal(err)
+	}
 
 	ac := NewAdaptiveComputer(ms.SLOs(), ms, ms)
 
@@ -77,7 +91,9 @@ func TestAdaptiveComputer_BurnRateAlert_FiresOnHighErrorRate(t *testing.T) {
 	}
 	ac.buffers["slo-1"] = buf
 
-	_ = ac.ComputeAll(context.Background())
+	if err := ac.ComputeAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	breaches := ac.GetBreaches()
 
 	if len(breaches) == 0 {
@@ -133,13 +149,19 @@ func TestAdaptiveComputer_UpdateBaseline_ComputesCorrectly(t *testing.T) {
 func TestAdaptiveComputer_GetSLIWindowed_CorrectValues(t *testing.T) {
 	t.Parallel()
 	ms := memory.NewStore()
-	_ = ms.SLOs().UpsertSLO(context.Background(), domain.SLO{
+	if err := ms.SLOs().UpsertSLO(context.Background(), domain.SLO{
 		ID: "slo-1", QueueID: "q1", Metric: "risk_score", Target: 80.0,
-	})
-	_ = ms.UpsertQueue(context.Background(), domain.Queue{ID: "q1", RiskScore: 50.0})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ms.UpsertQueue(context.Background(), domain.Queue{ID: "q1", RiskScore: 50.0}); err != nil {
+		t.Fatal(err)
+	}
 
 	ac := NewAdaptiveComputer(ms.SLOs(), ms, ms)
-	_ = ac.ComputeAll(context.Background())
+	if err := ac.ComputeAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 
 	sli, ok := ac.GetSLIWindowed("slo-1", "1h")
 	if !ok {
@@ -156,13 +178,19 @@ func TestAdaptiveComputer_GetSLIWindowed_CorrectValues(t *testing.T) {
 func TestAdaptiveComputer_GetBudgetWindowed_TracksBudget(t *testing.T) {
 	t.Parallel()
 	ms := memory.NewStore()
-	_ = ms.SLOs().UpsertSLO(context.Background(), domain.SLO{
+	if err := ms.SLOs().UpsertSLO(context.Background(), domain.SLO{
 		ID: "slo-1", QueueID: "q1", Metric: "retry_rate", Target: 50.0,
-	})
-	_ = ms.UpsertQueue(context.Background(), domain.Queue{ID: "q1", RetryRate: 0.1})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ms.UpsertQueue(context.Background(), domain.Queue{ID: "q1", RetryRate: 0.1}); err != nil {
+		t.Fatal(err)
+	}
 
 	ac := NewAdaptiveComputer(ms.SLOs(), ms, ms)
-	_ = ac.ComputeAll(context.Background())
+	if err := ac.ComputeAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 
 	budget, ok := ac.GetBudgetWindowed("slo-1", "1h")
 	if !ok {
@@ -179,10 +207,14 @@ func TestAdaptiveComputer_GetBudgetWindowed_TracksBudget(t *testing.T) {
 func TestAdaptiveComputer_GetBreaches_RecordsViolations(t *testing.T) {
 	t.Parallel()
 	ms := memory.NewStore()
-	_ = ms.SLOs().UpsertSLO(context.Background(), domain.SLO{
+	if err := ms.SLOs().UpsertSLO(context.Background(), domain.SLO{
 		ID: "slo-1", QueueID: "q1", Name: "Test SLO", Metric: "retry_rate", Target: 0.01,
-	})
-	_ = ms.UpsertQueue(context.Background(), domain.Queue{ID: "q1", RetryRate: 100.0})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ms.UpsertQueue(context.Background(), domain.Queue{ID: "q1", RetryRate: 100.0}); err != nil {
+		t.Fatal(err)
+	}
 
 	ac := NewAdaptiveComputer(ms.SLOs(), ms, ms)
 
@@ -194,7 +226,9 @@ func TestAdaptiveComputer_GetBreaches_RecordsViolations(t *testing.T) {
 	}
 	ac.buffers["slo-1"] = buf
 
-	_ = ac.ComputeAll(context.Background())
+	if err := ac.ComputeAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	breaches := ac.GetBreaches()
 
 	if len(breaches) == 0 {
