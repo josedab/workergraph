@@ -196,13 +196,17 @@ func (mc *ManagedConn) connect() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := client.Ping(ctx).Err(); err != nil {
-		_ = client.Close()
+		if closeErr := client.Close(); closeErr != nil {
+			slog.Warn("redisutil: error closing client after ping failure", "error", closeErr)
+		}
 		return fmt.Errorf("ping failed: %w", err)
 	}
 
 	mc.mu.Lock()
 	if mc.client != nil {
-		_ = mc.client.Close()
+		if closeErr := mc.client.Close(); closeErr != nil {
+			slog.Warn("redisutil: error closing previous client", "error", closeErr)
+		}
 	}
 	mc.client = client
 	mc.state = ConnStateConnected
