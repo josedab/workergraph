@@ -5,12 +5,15 @@ package auth
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/rsa"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -303,7 +306,8 @@ func OIDCMiddleware(mgr *OIDCManager) func(http.Handler) http.Handler {
 
 			claims, err := mgr.ValidateToken(r.Context(), token)
 			if err != nil {
-				http.Error(w, fmt.Sprintf(`{"error":"invalid token: %s"}`, err), http.StatusUnauthorized)
+				slog.Error("oidc: token validation failed", "error", err)
+			http.Error(w, `{"error":"invalid or expired token"}`, http.StatusUnauthorized)
 				return
 			}
 
@@ -348,10 +352,16 @@ func (h *SSOHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	state := fmt.Sprintf("%d", time.Now().UnixNano())
+	stateBytes := make([]byte, 16)
+	if _, err := rand.Read(stateBytes); err != nil {
+		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
+		return
+	}
+	state := hex.EncodeToString(stateBytes)
 	url, err := h.mgr.AuthorizationURL(provider, state)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err), http.StatusBadRequest)
+		slog.Error("oidc: authorization URL generation failed", "error", err)
+		http.Error(w, `{"error":"failed to generate login URL"}`, http.StatusBadRequest)
 		return
 	}
 
@@ -374,7 +384,8 @@ func (h *SSOHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 
 	claims, err := h.mgr.ExchangeCode(r.Context(), provider, code)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err), http.StatusUnauthorized)
+		slog.Error("oidc: code exchange failed", "error", err)
+		http.Error(w, `{"error":"authentication failed"}`, http.StatusUnauthorized)
 		return
 	}
 
