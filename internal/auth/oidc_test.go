@@ -4,12 +4,12 @@
 package auth_test
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
+	"crypto/rand"
+	"crypto/rsa"
 	"testing"
 	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/workergraph/workergraph/internal/auth"
 )
 
@@ -82,17 +82,23 @@ func TestTokenClaims_IsExpired(t *testing.T) {
 }
 
 func TestOIDCManager_ValidateToken(t *testing.T) {
+	privKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	const testKid = "test-key-1"
 	mgr := auth.NewOIDCManager(auth.OIDCConfig{})
+	mgr.RegisterTestKey(testKid, &privKey.PublicKey)
 
-	// Create a fake JWT with valid claims
-	claims := map[string]interface{}{
+	// Create a properly signed JWT
+	token := makeTestJWT(t, privKey, testKid, jwt.MapClaims{
 		"sub":   "user-123",
 		"email": "user@example.com",
 		"name":  "Test User",
-		"exp":   time.Now().Unix() + 3600,
+		"exp":   jwt.NewNumericDate(time.Now().Add(time.Hour)),
+		"iat":   jwt.NewNumericDate(time.Now()),
 		"iss":   "https://test.example.com",
-	}
-	token := makeTestJWT(claims)
+	})
 
 	result, err := mgr.ValidateToken(nil, token)
 	if err != nil {
@@ -103,11 +109,11 @@ func TestOIDCManager_ValidateToken(t *testing.T) {
 	}
 
 	// Expired token
-	expiredClaims := map[string]interface{}{
+	expiredToken := makeTestJWT(t, privKey, testKid, jwt.MapClaims{
 		"sub": "user-123",
-		"exp": time.Now().Unix() - 100,
-	}
-	expiredToken := makeTestJWT(expiredClaims)
+		"exp": jwt.NewNumericDate(time.Now().Add(-time.Hour)),
+		"iat": jwt.NewNumericDate(time.Now().Add(-2 * time.Hour)),
+	})
 	_, err = mgr.ValidateToken(nil, expiredToken)
 	if err == nil {
 		t.Error("expected error for expired token")
@@ -139,10 +145,13 @@ func TestSSOHandler_HandleProviders(t *testing.T) {
 	}
 }
 
-func makeTestJWT(claims map[string]interface{}) string {
-	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"HS256","typ":"JWT"}`))
-	payload, _ := json.Marshal(claims)
-	payloadB64 := base64.RawURLEncoding.EncodeToString(payload)
-	sig := base64.RawURLEncoding.EncodeToString([]byte("test-signature"))
-	return fmt.Sprintf("%s.%s.%s", header, payloadB64, sig)
+func makeTestJWT(t *testing.T, key *rsa.PrivateKey, kid string, claims jwt.MapClaims) string {
+	t.Helper()
+	tok := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
+	tok.Header["kid"] = kid
+	signed, err := tok.SignedString(key)
+	if err != nil {
+		t.Fatalf("sign JWT: %v", err)
+	}
+	return signed
 }
