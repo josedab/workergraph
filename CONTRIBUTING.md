@@ -23,6 +23,16 @@ make build
 make test
 ```
 
+### Multi-module workspace
+
+The repository contains a Go workspace (`go.work`) that links the root module and `sdks/go/`. This enables seamless cross-module development without publishing intermediate versions. The `go.work` and `go.work.sum` files are in `.gitignore` since workspace files are local-only by convention.
+
+To recreate the workspace locally:
+
+```bash
+go work init . sdks/go
+```
+
 ### Install git hooks
 
 Two options are available for pre-commit hooks:
