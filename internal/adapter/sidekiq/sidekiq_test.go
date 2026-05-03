@@ -465,3 +465,103 @@ if a.Name() != "sidekiq" {
 t.Fatalf("unexpected name: %s", a.Name())
 }
 }
+
+func TestClose_DemoMode(t *testing.T) {
+	a := sidekiqadapter.New(sidekiqadapter.Config{DemoMode: true})
+	if err := a.Close(); err != nil {
+		t.Fatalf("close demo: %v", err)
+	}
+}
+
+func TestClose_WithClient(t *testing.T) {
+	a := sidekiqadapter.New(sidekiqadapter.Config{
+		RedisAddr: "localhost:59999",
+		DemoMode:  false,
+	})
+	if err := a.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+}
+
+func TestConnStats_DemoMode(t *testing.T) {
+	a := sidekiqadapter.New(sidekiqadapter.Config{DemoMode: true})
+	stats := a.ConnStats()
+	if stats != nil {
+		t.Fatal("expected nil ConnStats in demo mode")
+	}
+}
+
+func TestConnStats_WithClient(t *testing.T) {
+	a := sidekiqadapter.New(sidekiqadapter.Config{
+		RedisAddr: "localhost:59999",
+		DemoMode:  false,
+	})
+	defer a.Close()
+	stats := a.ConnStats()
+	if stats == nil {
+		t.Fatal("expected non-nil ConnStats with real client")
+	}
+}
+
+func TestPoll_NonDemoNoRedis(t *testing.T) {
+	a := sidekiqadapter.New(sidekiqadapter.Config{
+		RedisAddr: "localhost:59999",
+		DemoMode:  false,
+	})
+	defer a.Close()
+	_, err := a.Poll(context.Background(), time.Time{})
+	if err == nil {
+		t.Fatal("expected error polling without redis")
+	}
+}
+
+func TestNew_SentinelConfig(t *testing.T) {
+	a := sidekiqadapter.New(sidekiqadapter.Config{
+		SentinelAddrs:  []string{"localhost:26379"},
+		SentinelMaster: "mymaster",
+		DemoMode:       false,
+	})
+	if a.Name() != "sidekiq" {
+		t.Fatalf("unexpected name: %s", a.Name())
+	}
+	defer a.Close()
+}
+
+func TestDemoPoll_MetadataFields(t *testing.T) {
+	a := sidekiqadapter.New(sidekiqadapter.Config{DemoMode: true, WorkspaceID: "ws-test"})
+	events, err := a.Poll(context.Background(), time.Time{})
+	require.NoError(t, err)
+
+	// Verify queue metadata has all expected fields
+	qMeta := events[0].SourceMetadata
+	require.Contains(t, qMeta, "name")
+	require.Contains(t, qMeta, "environment")
+	require.Contains(t, qMeta, "service")
+	require.Contains(t, qMeta, "status")
+	require.Contains(t, qMeta, "drain_eta_seconds")
+	require.Contains(t, qMeta, "owner_id")
+	require.Contains(t, qMeta, "dead_lettered_count")
+
+	// Verify attempt metadata
+	aMeta := events[3].SourceMetadata
+	require.Contains(t, aMeta, "number")
+	require.Contains(t, aMeta, "started_at")
+}
+
+func TestStream_DoneChannel(t *testing.T) {
+	a := sidekiqadapter.New(sidekiqadapter.Config{DemoMode: true, PollInterval: 50 * time.Millisecond})
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+
+	sink := make(chan domain.Envelope, 100)
+	done, err := a.Stream(ctx, sink)
+	require.NoError(t, err)
+
+	// Wait for done channel to close
+	select {
+	case <-done:
+		// Success - goroutine exited
+	case <-time.After(5 * time.Second):
+		t.Fatal("done channel not closed after context cancellation")
+	}
+}
