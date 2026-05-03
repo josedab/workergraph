@@ -193,11 +193,15 @@ func (cs *ConformanceSuite) testIdempotentLoad(m *Manifest, loader PluginLoader)
 		return ConformanceResult{Passed: true, Message: "no loader configured, skipped"}
 	}
 	// Load twice to test idempotency
-	_ = loader.Load(m, nil)
+	if err := loader.Load(m, nil); err != nil {
+		return ConformanceResult{Passed: false, Message: fmt.Sprintf("first load failed: %v", err)}
+	}
 	if err := loader.Load(m, nil); err != nil {
 		return ConformanceResult{Passed: false, Message: fmt.Sprintf("second load failed: %v", err)}
 	}
-	_ = loader.Unload(m.Name)
+	if err := loader.Unload(m.Name); err != nil {
+		return ConformanceResult{Passed: false, Message: fmt.Sprintf("unload failed: %v", err)}
+	}
 	return ConformanceResult{Passed: true, Message: "idempotent load succeeded"}
 }
 

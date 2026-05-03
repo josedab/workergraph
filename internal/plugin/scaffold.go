@@ -5,6 +5,7 @@ package plugin
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -129,7 +130,9 @@ func PackagePlugin(dir string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("validate: %w", err)
 	}
-	_ = warnings
+	if len(warnings) > 0 {
+		slog.Warn("plugin manifest warnings", "path", manifestPath, "warnings", warnings)
+	}
 
 	archiveName := fmt.Sprintf("%s-%s.tar.gz", m.Name, m.Version)
 	return archiveName, nil
