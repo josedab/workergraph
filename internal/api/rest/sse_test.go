@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -64,20 +65,35 @@ func TestSSEHandlerHeaders(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/v1/stream", nil).WithContext(ctx)
 	rr := httptest.NewRecorder()
 
+	fn := &flushNotifier{ResponseRecorder: rr, flushed: make(chan struct{})}
+
+	done := make(chan struct{})
 	go func() {
-		time.Sleep(50 * time.Millisecond)
-		eb.Publish(domain.Envelope{
-			EventID:    "evt-1",
-			EntityType: "queue",
-			EntityID:   "q-1",
-			EventType:  "test",
-			OccurredAt: time.Now(),
-		})
-		time.Sleep(50 * time.Millisecond)
-		cancel()
+		handler.ServeHTTP(fn, req)
+		close(done)
 	}()
 
-	handler.ServeHTTP(rr, req)
+	// Wait for handler to flush the connected event
+	select {
+	case <-fn.flushed:
+	case <-time.After(30 * time.Second):
+		t.Fatal("handler did not flush")
+	}
+
+	eb.Publish(domain.Envelope{
+		EventID:    "evt-1",
+		EntityType: "queue",
+		EntityID:   "q-1",
+		EventType:  "test",
+		OccurredAt: time.Now(),
+	})
+	cancel()
+
+	select {
+	case <-done:
+	case <-time.After(30 * time.Second):
+		t.Fatal("handler did not finish")
+	}
 
 	if ct := rr.Header().Get("Content-Type"); ct != "text/event-stream" {
 		t.Fatalf("expected Content-Type 'text/event-stream', got %q", ct)
@@ -90,6 +106,18 @@ func TestSSEHandlerHeaders(t *testing.T) {
 	if !strings.Contains(body, "event: connected") {
 		t.Fatalf("expected 'connected' event in body, got %q", body)
 	}
+}
+
+// flushNotifier wraps a ResponseRecorder and signals on first Flush.
+type flushNotifier struct {
+	*httptest.ResponseRecorder
+	flushed chan struct{}
+	once    sync.Once
+}
+
+func (f *flushNotifier) Flush() {
+	f.ResponseRecorder.Flush()
+	f.once.Do(func() { close(f.flushed) })
 }
 
 // nonFlushWriter does not implement http.Flusher
