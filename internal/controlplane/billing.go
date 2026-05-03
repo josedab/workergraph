@@ -15,8 +15,8 @@ import (
 
 // StripeConfig configures Stripe billing integration.
 type StripeConfig struct {
-	SecretKey      string `yaml:"secret_key" json:"secret_key"`
-	WebhookSecret  string `yaml:"webhook_secret" json:"webhook_secret"`
+	SecretKey      string `yaml:"secret_key" json:"-"`
+	WebhookSecret  string `yaml:"webhook_secret" json:"-"`
 	PublishableKey string `yaml:"publishable_key" json:"publishable_key"`
 	APIURL         string `yaml:"api_url" json:"api_url"`
 }
@@ -116,6 +116,8 @@ func (bm *BillingManager) HandleWebhook() http.HandlerFunc {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 
 		var event struct {
 			Type string          `json:"type"`
