@@ -2,6 +2,7 @@
 
 VERSION ?= 0.1.0
 RUN_ALL_TIMEOUT ?= 30
+GO_TEST_TIMEOUT ?= 5m
 BIN_DIR ?= bin
 DASHBOARD_DIR ?= web/dashboard
 COMPOSE ?= docker compose
@@ -19,13 +20,13 @@ build: ## Build all binaries
 	go build $(LDFLAGS) -o $(BIN_DIR)/workergraph-adapter-bullmq ./cmd/adapters/bullmq
 
 test: ## Run tests with race detection
-	go test -race -cover $$(go list ./... | grep -v /node_modules/)
+	go test -race -cover -timeout $(GO_TEST_TIMEOUT) $$(go list ./... | grep -v /node_modules/)
 
 test-all: test test-dashboard ## Run all tests (Go + dashboard)
 
 test-sdk: ## Run all SDK tests sequentially
 	@echo "==> Testing Go SDK..."
-	cd sdks/go && go test -race -v ./...
+	cd sdks/go && go test -race -v -timeout $(GO_TEST_TIMEOUT) ./...
 	@echo ""
 	@echo "==> Testing Node SDK..."
 	@if [ -f sdks/node/package.json ]; then \
@@ -51,7 +52,7 @@ test-sdk: ## Run all SDK tests sequentially
 	@echo "==> SDK tests complete."
 
 test-integration: ## Run integration tests
-	go test -race -tags=integration ./internal/integration/...
+	go test -race -tags=integration -timeout $(GO_TEST_TIMEOUT) ./internal/integration/...
 
 lint: ## Run golangci-lint
 	golangci-lint run
@@ -173,7 +174,7 @@ check: ## Run format check, vet, and tests (Go only; see check-all for full vali
 	@echo "==> Running vet..."
 	go vet ./...
 	@echo "==> Running tests..."
-	go test -race $$(go list ./... | grep -v /node_modules/)
+	go test -race -timeout $(GO_TEST_TIMEOUT) $$(go list ./... | grep -v /node_modules/)
 	@echo "==> All Go checks passed. Run 'make check-all' to include dashboard validation."
 
 check-all: check ## Run all checks including dashboard validation
@@ -187,14 +188,14 @@ check-fast: ## Quick checks with -short flag (for pre-commit hooks)
 	@echo "==> Running vet..."
 	go vet ./...
 	@echo "==> Running short tests..."
-	go test -short -race $$(go list ./... | grep -v /node_modules/)
+	go test -short -race -timeout $(GO_TEST_TIMEOUT) $$(go list ./... | grep -v /node_modules/)
 	@echo "==> Fast checks passed."
 
 validate: check-all lint validate-api ## Full local validation before pushing
 	@echo "==> ✅ All validations passed. Safe to push."
 
 test-coverage: ## Generate HTML coverage report
-	go test -coverprofile=coverage.out $$(go list ./... | grep -v /node_modules/)
+	go test -coverprofile=coverage.out -timeout $(GO_TEST_TIMEOUT) $$(go list ./... | grep -v /node_modules/)
 	go tool cover -html=coverage.out -o coverage.html
 	@echo "Coverage report: coverage.html"
 
@@ -212,14 +213,14 @@ setup: ## One-command project bootstrap
 	@echo "✅ Ready! Run: make run"
 
 test-single: ## Run a single test: make test-single TEST=TestName PKG=./internal/...
-	go test -race -count=1 -run $(TEST) $(PKG)
+	go test -race -count=1 -timeout $(GO_TEST_TIMEOUT) -run $(TEST) $(PKG)
 
 bench: ## Run benchmarks
-	go test -bench=. -benchmem $$(go list ./... | grep -v /node_modules/)
+	go test -bench=. -benchmem -timeout $(GO_TEST_TIMEOUT) $$(go list ./... | grep -v /node_modules/)
 
 test-watch: ## Re-run tests on file changes (requires entr)
 	@if command -v entr >/dev/null 2>&1; then \
-		find . -name '*.go' -not -path './vendor/*' | entr -c go test -race ./...; \
+		find . -name '*.go' -not -path './vendor/*' | entr -c go test -race -timeout $(GO_TEST_TIMEOUT) ./...; \
 	else \
 		echo "entr not found. Install it for test-watch:"; \
 		echo "  macOS: brew install entr"; \
