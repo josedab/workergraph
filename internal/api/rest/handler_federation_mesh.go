@@ -9,13 +9,19 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/workergraph/workergraph/internal/domain"
 	"github.com/workergraph/workergraph/internal/federation"
+	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
 )
 
 // ListMeshPeers handles GET /v1/federation/mesh/peers.
 func (h *Handler) ListMeshPeers(w http.ResponseWriter, r *http.Request) {
 	if wsID := callerWorkspaceID(r.Context()); wsID != "" {
-		// Mesh topology is scoped; non-admin callers see their own workspace peers
+		key := apimiddleware.GetAPIKey(r.Context())
+		if key == nil || key.Role != domain.RoleAdmin {
+			writeError(w, http.StatusForbidden, "admin access required to list mesh peers")
+			return
+		}
 	}
 	peers := h.meshHub.ListPeers()
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -44,6 +50,14 @@ func (h *Handler) AddMeshPeer(w http.ResponseWriter, r *http.Request) {
 
 // RemoveMeshPeer handles DELETE /v1/federation/mesh/peers/{node_id}.
 func (h *Handler) RemoveMeshPeer(w http.ResponseWriter, r *http.Request) {
+	wsID := callerWorkspaceID(r.Context())
+	if wsID != "" {
+		key := apimiddleware.GetAPIKey(r.Context())
+		if key == nil || key.Role != domain.RoleAdmin {
+			writeError(w, http.StatusForbidden, "admin access required to remove mesh peers")
+			return
+		}
+	}
 	nodeID := chi.URLParam(r, "node_id")
 	h.meshHub.RemovePeer(nodeID)
 	writeJSON(w, http.StatusOK, map[string]any{"status": "removed"})
