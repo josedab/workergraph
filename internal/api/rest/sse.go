@@ -118,7 +118,7 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			// Workspace isolation: skip events from other workspaces
-			if callerWsID != "" && envelope.WorkspaceID != "" && envelope.WorkspaceID != callerWsID {
+			if callerWsID != "" && envelope.WorkspaceID != callerWsID {
 				continue
 			}
 			if !matchesFilter(envelope, entityType, queueID, severity) {

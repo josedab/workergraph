@@ -315,7 +315,7 @@ func (h *WebSocketHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			filterMu.RUnlock()
 
 			// Workspace isolation: skip events from other workspaces
-			if callerWsID != "" && envelope.WorkspaceID != "" && envelope.WorkspaceID != callerWsID {
+			if callerWsID != "" && envelope.WorkspaceID != callerWsID {
 				continue
 			}
 
