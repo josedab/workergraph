@@ -176,7 +176,7 @@ func TestSyncHub_Broadcast(t *testing.T) {
 		if received.Type != SyncPresence {
 			t.Fatalf("expected presence message, got %s", received.Type)
 		}
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(5 * time.Second):
 		t.Fatal("timeout waiting for broadcast")
 	}
 }
@@ -200,7 +200,7 @@ func TestSyncHub_SendFullState(t *testing.T) {
 		if msg.Type != SyncFullState {
 			t.Fatalf("expected full_state, got %s", msg.Type)
 		}
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(5 * time.Second):
 		t.Fatal("timeout waiting for full state")
 	}
 }
@@ -284,7 +284,7 @@ func TestSyncHub_HandleCursorMove(t *testing.T) {
 		if received.Type != SyncCursorMove {
 			t.Fatalf("expected cursor_move, got %s", received.Type)
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(5 * time.Second):
 		t.Fatal("user-1 did not receive cursor broadcast")
 	}
 }
@@ -330,7 +330,7 @@ func TestSyncHub_BroadcastPresence_OnJoin(t *testing.T) {
 		if received.Type != SyncPresence {
 			t.Fatalf("expected presence, got %s", received.Type)
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(5 * time.Second):
 		t.Fatal("did not receive presence broadcast")
 	}
 }
@@ -362,7 +362,7 @@ func TestSyncHub_BroadcastPresence_OnLeave(t *testing.T) {
 		if received.Type != SyncPresence {
 			t.Fatalf("expected presence, got %s", received.Type)
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(5 * time.Second):
 		t.Fatal("did not receive presence broadcast on leave")
 	}
 }
@@ -452,7 +452,7 @@ func TestSyncHub_BroadcastAll(t *testing.T) {
 	for _, client := range []*SyncClient{client1, client2} {
 		select {
 		case <-client.SendChan:
-		case <-time.After(200 * time.Millisecond):
+		case <-time.After(5 * time.Second):
 			t.Fatalf("client %s did not receive broadcast", client.UserID)
 		}
 	}

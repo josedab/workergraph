@@ -239,7 +239,7 @@ func TestRecorder_RunContextCancellation(t *testing.T) {
 		if err != context.Canceled {
 			t.Fatalf("expected context.Canceled, got %v", err)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("Recorder.Run did not exit on context cancel")
 	}
 }

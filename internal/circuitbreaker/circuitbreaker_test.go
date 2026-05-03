@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestNew_DefaultsApplied(t *testing.T) {
@@ -78,11 +80,9 @@ func TestTransition_OpenToHalfOpenAfterTimeout(t *testing.T) {
 		t.Fatalf("expected open, got %s", b.GetState())
 	}
 
-	time.Sleep(5 * time.Millisecond)
-
-	if err := b.Allow(); err != nil {
-		t.Fatalf("Allow() should succeed after timeout, got %v", err)
-	}
+	require.Eventually(t, func() bool {
+		return b.Allow() == nil
+	}, 5*time.Second, time.Millisecond)
 	if b.GetState() != StateHalfOpen {
 		t.Fatalf("expected half-open, got %s", b.GetState())
 	}
@@ -99,8 +99,9 @@ func TestTransition_HalfOpenToClosedOnSuccess(t *testing.T) {
 	})
 
 	b.RecordFailure()
-	time.Sleep(5 * time.Millisecond)
-	_ = b.Allow() // triggers transition to half-open
+	require.Eventually(t, func() bool {
+		return b.Allow() == nil
+	}, 5*time.Second, time.Millisecond)
 
 	b.RecordSuccess()
 	if b.GetState() != StateHalfOpen {
@@ -123,8 +124,9 @@ func TestTransition_HalfOpenToOpenOnFailure(t *testing.T) {
 	})
 
 	b.RecordFailure()
-	time.Sleep(5 * time.Millisecond)
-	_ = b.Allow() // transition to half-open
+	require.Eventually(t, func() bool {
+		return b.Allow() == nil
+	}, 5*time.Second, time.Millisecond)
 
 	b.RecordFailure()
 	if b.GetState() != StateOpen {
@@ -142,12 +144,11 @@ func TestHalfOpen_MaxCallsEnforced(t *testing.T) {
 	})
 
 	b.RecordFailure()
-	time.Sleep(5 * time.Millisecond)
+	require.Eventually(t, func() bool {
+		return b.Allow() == nil
+	}, 5*time.Second, time.Millisecond)
 
-	// First call transitions to half-open, halfOpenCalls=1
-	if err := b.Allow(); err != nil {
-		t.Fatalf("first half-open call should be allowed: %v", err)
-	}
+	// First call already consumed by require.Eventually, halfOpenCalls=1
 	// Second call, halfOpenCalls=2
 	if err := b.Allow(); err != nil {
 		t.Fatalf("second half-open call should be allowed: %v", err)

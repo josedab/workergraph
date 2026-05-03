@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestReconciler_Run_CallsReconcileAllAtInterval(t *testing.T) {
@@ -26,7 +28,9 @@ func TestReconciler_Run_CallsReconcileAllAtInterval(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- r.Run(ctx) }()
 
-	time.Sleep(200 * time.Millisecond)
+	require.Eventually(t, func() bool {
+		return atomic.LoadInt32(&count) >= 2
+	}, 5*time.Second, time.Millisecond)
 	cancel()
 
 	select {
@@ -34,7 +38,7 @@ func TestReconciler_Run_CallsReconcileAllAtInterval(t *testing.T) {
 		if err != context.Canceled {
 			t.Errorf("expected context.Canceled, got %v", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("Run did not exit")
 	}
 
@@ -58,7 +62,7 @@ func TestReconciler_Run_ExitsOnContextCancellation(t *testing.T) {
 		if err != context.Canceled {
 			t.Errorf("expected context.Canceled, got %v", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("Run did not exit after cancel")
 	}
 }

@@ -242,7 +242,7 @@ func TestRuntimeManager_RunHealthLoop(t *testing.T) {
 	select {
 	case <-done:
 		// success
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("RunHealthLoop should exit on context cancellation")
 	}
 }

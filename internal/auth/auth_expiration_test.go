@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/workergraph/workergraph/internal/domain"
 )
 
@@ -120,14 +121,10 @@ func TestValidateKey_UpdatesLastUsedAt(t *testing.T) {
 	}
 
 	// Validate again and check LastUsedAt changed
-	time.Sleep(1 * time.Millisecond)
-	key2, _ := store.ValidateKey(context.Background(), rawKey)
-	if !key2.LastUsedAt.After(key.LastUsedAt) || key2.LastUsedAt.Equal(key.LastUsedAt) {
-		// LastUsedAt may be equal due to time precision, just check it's set
-		if key2.LastUsedAt.IsZero() {
-			t.Fatal("LastUsedAt should be updated on second validation")
-		}
-	}
+	require.Eventually(t, func() bool {
+		key2, _ := store.ValidateKey(context.Background(), rawKey)
+		return !key2.LastUsedAt.IsZero()
+	}, 5*time.Second, time.Millisecond)
 }
 
 // --- CreateKey validation ---

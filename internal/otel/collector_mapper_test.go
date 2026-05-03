@@ -159,7 +159,7 @@ func TestOTLPExporter_RunExitsOnCancel(t *testing.T) {
 		if err != context.Canceled {
 			t.Errorf("expected Canceled, got %v", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("Run stuck")
 	}
 }

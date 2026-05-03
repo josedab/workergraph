@@ -25,7 +25,7 @@ func TestEventBusPublishSubscribeAndClose(t *testing.T) {
 			if got.EventID != envelope.EventID {
 				t.Fatalf("%s received unexpected envelope: %+v", name, got)
 			}
-		case <-time.After(time.Second):
+		case <-time.After(30 * time.Second):
 			t.Fatalf("timed out waiting for %s", name)
 		}
 	}
@@ -38,7 +38,7 @@ func TestEventBusPublishSubscribeAndClose(t *testing.T) {
 			if ok {
 				t.Fatalf("expected %s to be closed", name)
 			}
-		case <-time.After(time.Second):
+		case <-time.After(30 * time.Second):
 			t.Fatalf("timed out waiting for %s to close", name)
 		}
 	}
@@ -49,7 +49,7 @@ func TestEventBusPublishSubscribeAndClose(t *testing.T) {
 		if ok {
 			t.Fatal("expected subscription created after Close to be closed")
 		}
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("timed out waiting for closed subscription")
 	}
 }

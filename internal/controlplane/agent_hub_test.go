@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/workergraph/workergraph/internal/domain"
 )
 
@@ -155,11 +156,9 @@ func TestDisconnectStale(t *testing.T) {
 	}
 
 	// Disconnect agents that haven't pushed in 1ms
-	time.Sleep(5 * time.Millisecond)
-	count := hub.DisconnectStale(1 * time.Millisecond)
-	if count != 1 {
-		t.Errorf("expected 1 disconnected, got %d", count)
-	}
+	require.Eventually(t, func() bool {
+		return hub.DisconnectStale(1*time.Millisecond) == 1
+	}, 5*time.Second, time.Millisecond)
 	if len(hub.ListConnections()) != 0 {
 		t.Fatal("expected 0 connections after stale disconnect")
 	}
