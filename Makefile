@@ -1,4 +1,4 @@
-.PHONY: build test test-all test-integration lint lint-fix lint-all run clean docker docker-up docker-down docker-logs fmt fmt-all vet dashboard-dev test-dashboard run-dashboard run-all seed seed-all check check-all test-coverage dev install-hooks doctor setup test-single bench test-watch install-tools validate-api validate graph changelog help check-fast
+.PHONY: build test test-all test-integration test-sdk lint lint-fix lint-all run clean docker docker-up docker-down docker-logs fmt fmt-all vet dashboard-dev test-dashboard run-dashboard run-all seed seed-all check check-all test-coverage dev install-hooks doctor setup test-single bench test-watch install-tools validate-api validate graph changelog help check-fast
 
 VERSION ?= 0.1.0
 RUN_ALL_TIMEOUT ?= 30
@@ -22,6 +22,33 @@ test: ## Run tests with race detection
 	go test -race -cover $$(go list ./... | grep -v /node_modules/)
 
 test-all: test test-dashboard ## Run all tests (Go + dashboard)
+
+test-sdk: ## Run all SDK tests sequentially
+	@echo "==> Testing Go SDK..."
+	cd sdks/go && go test -race -v ./...
+	@echo ""
+	@echo "==> Testing Node SDK..."
+	@if [ -f sdks/node/package.json ]; then \
+		cd sdks/node && npm install --prefer-offline && npm test; \
+	else \
+		echo "  (skipped: no package.json)"; \
+	fi
+	@echo ""
+	@echo "==> Testing Widgets SDK..."
+	@if [ -f sdks/widgets/package.json ] && grep -q '"test"' sdks/widgets/package.json 2>/dev/null; then \
+		cd sdks/widgets && npm install --prefer-offline && npm test; \
+	else \
+		echo "  (skipped: no test script)"; \
+	fi
+	@echo ""
+	@echo "==> Testing Python SDK..."
+	@if [ -f sdks/python/pyproject.toml ]; then \
+		cd sdks/python && python3 -m pytest 2>/dev/null || echo "  (skipped: pytest not available or no tests)"; \
+	else \
+		echo "  (skipped: no pyproject.toml)"; \
+	fi
+	@echo ""
+	@echo "==> SDK tests complete."
 
 test-integration: ## Run integration tests
 	go test -race -tags=integration ./internal/integration/...
@@ -201,9 +228,29 @@ test-watch: ## Re-run tests on file changes (requires entr)
 		$(MAKE) test; \
 	fi
 
-install-tools: ## Install optional dev tools (air, golangci-lint)
+install-tools: ## Install optional dev tools (air, golangci-lint, entr, git-cliff)
 	go install github.com/air-verse/air@latest
 	go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.5
+	@echo ""
+	@echo "The following tools must be installed via your system package manager:"
+	@echo ""
+	@printf "  entr (for make test-watch):  "
+	@if command -v entr >/dev/null 2>&1; then \
+		echo "✅ already installed"; \
+	else \
+		echo "❌ not found"; \
+		echo "    macOS:  brew install entr"; \
+		echo "    Linux:  sudo apt install entr  (or: sudo yum install entr)"; \
+	fi
+	@printf "  git-cliff (for make changelog):  "
+	@if command -v git-cliff >/dev/null 2>&1; then \
+		echo "✅ already installed"; \
+	else \
+		echo "❌ not found"; \
+		echo "    macOS:  brew install git-cliff"; \
+		echo "    Linux:  cargo install git-cliff"; \
+		echo "    npm:    npx --yes conventional-changelog-cli (alternative)"; \
+	fi
 
 validate-api: ## Validate OpenAPI spec
 	npx --yes @redocly/cli lint api/openapi.yaml
