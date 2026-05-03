@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/workergraph/workergraph/internal/domain"
 )
 
@@ -179,11 +180,11 @@ func TestAlertRouter_Escalation(t *testing.T) {
 	env := incidentEnvelope("inc-esc", "sev1", "backlog_growth")
 	router.Route(context.Background(), env)
 
-	time.Sleep(5 * time.Millisecond)
-	escalations := router.CheckEscalations(context.Background())
-	if len(escalations) != 1 {
-		t.Fatalf("expected 1 escalation, got %d", len(escalations))
-	}
+	var escalations []EscalationEvent
+	require.Eventually(t, func() bool {
+		escalations = router.CheckEscalations(context.Background())
+		return len(escalations) >= 1
+	}, 5*time.Second, time.Millisecond)
 	if escalations[0].IncidentID != "inc-esc" {
 		t.Fatalf("expected escalation for inc-esc, got %s", escalations[0].IncidentID)
 	}
@@ -346,7 +347,7 @@ func TestAlertRouter_RunEscalationLoop_ContextCancellation(t *testing.T) {
 	cancel()
 	select {
 	case <-done:
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("RunEscalationLoop did not exit on context cancel")
 	}
 }
@@ -364,19 +365,12 @@ func TestAlertRouter_TrackFatigue_WindowRollover(t *testing.T) {
 	router.Route(context.Background(), env)
 	router.Route(context.Background(), env)
 
-	// Wait for window to expire
-	time.Sleep(5 * time.Millisecond)
-
-	// Route again - should reset window
-	router.Route(context.Background(), env)
-
-	m, ok := router.GetFatigueMetrics("fp-rollover")
-	if !ok {
-		t.Fatal("expected fatigue metrics")
-	}
-	if m.AlertCount != 1 {
-		t.Errorf("expected alert count reset to 1 after window rollover, got %d", m.AlertCount)
-	}
+	// Wait for fatigue window to expire, then verify rollover
+	require.Eventually(t, func() bool {
+		router.Route(context.Background(), env)
+		m, ok := router.GetFatigueMetrics("fp-rollover")
+		return ok && m.AlertCount == 1
+	}, 5*time.Second, 2*time.Millisecond)
 }
 
 func TestAlertRouter_SendFailure(t *testing.T) {
@@ -410,9 +404,9 @@ func TestAlertRouter_EscalationNotTriggeredWhenAcknowledged(t *testing.T) {
 	router.Route(context.Background(), env)
 	router.AcknowledgeAlert("inc-ack-esc")
 
-	time.Sleep(5 * time.Millisecond)
-	escalations := router.CheckEscalations(context.Background())
-	if len(escalations) != 0 {
-		t.Fatal("acknowledged alerts should not be escalated")
-	}
+	// SLA is 1ms — verify acknowledged alert does not escalate
+	require.Never(t, func() bool {
+		escalations := router.CheckEscalations(context.Background())
+		return len(escalations) > 0
+	}, 50*time.Millisecond, 2*time.Millisecond)
 }

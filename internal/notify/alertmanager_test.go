@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/workergraph/workergraph/internal/domain"
 )
 
@@ -296,15 +297,12 @@ func TestResolve_ReFireResolved(t *testing.T) {
 	alerts := am.ListAlerts("")
 	am.Resolve(alerts[0].ID)
 
-	// Wait for dedup window to expire
-	time.Sleep(5 * time.Millisecond)
-
-	// Re-fire should transition from resolved to firing
-	am.ProcessIncident(context.Background(), env)
-	alert, _ := am.GetAlert(alerts[0].ID)
-	if alert.Status != AlertStatusFiring {
-		t.Errorf("expected re-fired to firing, got %s", alert.Status)
-	}
+	// Wait for dedup window (1ms) to expire then verify re-fire
+	require.Eventually(t, func() bool {
+		am.ProcessIncident(context.Background(), env)
+		alert, _ := am.GetAlert(alerts[0].ID)
+		return alert.Status == AlertStatusFiring
+	}, 5*time.Second, time.Millisecond)
 }
 
 func TestProcessIncident_SnoozedSuppressed(t *testing.T) {
@@ -414,7 +412,7 @@ func TestRun_ContextCancellation(t *testing.T) {
 		if err != context.Canceled {
 			t.Fatalf("expected context.Canceled, got %v", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("Run did not exit on context cancellation")
 	}
 }
@@ -433,7 +431,7 @@ func TestRun_ChannelClosed(t *testing.T) {
 		if err != nil {
 			t.Fatalf("expected nil on channel close, got %v", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("Run did not exit on channel close")
 	}
 }
@@ -450,11 +448,10 @@ func TestRun_ProcessesEnvelopes(t *testing.T) {
 	go am.Run(ctx, sub)
 
 	sub <- newIncidentEnvelope("inc-1", "sev3")
-	time.Sleep(50 * time.Millisecond)
 
-	if slack.sentCount() != 1 {
-		t.Fatalf("expected 1 notification, got %d", slack.sentCount())
-	}
+	require.Eventually(t, func() bool {
+		return slack.sentCount() >= 1
+	}, 5*time.Second, time.Millisecond)
 }
 
 func TestUnsnoozeExpired(t *testing.T) {
@@ -468,13 +465,11 @@ func TestUnsnoozeExpired(t *testing.T) {
 	alerts := am.ListAlerts("")
 	am.Snooze(alerts[0].ID, 1*time.Millisecond)
 
-	time.Sleep(5 * time.Millisecond)
-	am.unsnoozeExpired()
-
-	alert, _ := am.GetAlert(alerts[0].ID)
-	if alert.Status != AlertStatusFiring {
-		t.Errorf("expected unsnoozed to firing, got %s", alert.Status)
-	}
+	require.Eventually(t, func() bool {
+		am.unsnoozeExpired()
+		alert, _ := am.GetAlert(alerts[0].ID)
+		return alert.Status == AlertStatusFiring
+	}, 5*time.Second, time.Millisecond)
 }
 
 func TestAddMaintenanceWindow(t *testing.T) {

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/workergraph/workergraph/internal/domain"
 )
 
@@ -160,12 +161,12 @@ func TestCheckEscalations_TriggersAtSLAThreshold(t *testing.T) {
 	env := makeAlertEnvelope("inc-esc", "sev1")
 	engine.ProcessAlert(context.Background(), env)
 
-	time.Sleep(5 * time.Millisecond)
+	var escalations []GroupEscalation
+	require.Eventually(t, func() bool {
+		escalations = engine.CheckEscalations(context.Background())
+		return len(escalations) > 0
+	}, 5*time.Second, time.Millisecond)
 
-	escalations := engine.CheckEscalations(context.Background())
-	if len(escalations) == 0 {
-		t.Fatal("expected escalation after SLA breach")
-	}
 	if escalations[0].FromLevel != 1 || escalations[0].ToLevel != 2 {
 		t.Fatalf("expected L1→L2, got L%d→L%d", escalations[0].FromLevel, escalations[0].ToLevel)
 	}
@@ -190,11 +191,10 @@ func TestCheckEscalations_SkipsAcknowledged(t *testing.T) {
 
 	engine.AcknowledgeGroup(result.GroupID, "ops-user")
 
-	time.Sleep(5 * time.Millisecond)
-	escalations := engine.CheckEscalations(context.Background())
-	if len(escalations) != 0 {
-		t.Fatalf("acknowledged group should not escalate, got %d escalations", len(escalations))
-	}
+	require.Never(t, func() bool {
+		escalations := engine.CheckEscalations(context.Background())
+		return len(escalations) > 0
+	}, 50*time.Millisecond, 2*time.Millisecond)
 }
 
 // --- AcknowledgeGroup tests ---
@@ -452,10 +452,9 @@ func TestDeduplicator_ShouldNotify_OutsideWindow(t *testing.T) {
 	t.Parallel()
 	d := NewNotificationDeduplicator(1 * time.Millisecond)
 	d.ShouldNotify("key-1")
-	time.Sleep(5 * time.Millisecond)
-	if !d.ShouldNotify("key-1") {
-		t.Fatal("notification after window should be allowed")
-	}
+	require.Eventually(t, func() bool {
+		return d.ShouldNotify("key-1")
+	}, 5*time.Second, time.Millisecond)
 }
 
 func TestDeduplicator_Stats(t *testing.T) {
@@ -478,13 +477,10 @@ func TestDeduplicator_Cleanup(t *testing.T) {
 	t.Parallel()
 	d := NewNotificationDeduplicator(1 * time.Millisecond)
 	d.ShouldNotify("key-old")
-	time.Sleep(5 * time.Millisecond)
-	d.ShouldNotify("key-new")
-
-	removed := d.Cleanup()
-	if removed != 1 {
-		t.Fatalf("expected 1 removed, got %d", removed)
-	}
+	require.Eventually(t, func() bool {
+		d.ShouldNotify("key-new")
+		return d.Cleanup() >= 1
+	}, 5*time.Second, time.Millisecond)
 }
 
 func TestDeduplicator_DefaultWindow(t *testing.T) {

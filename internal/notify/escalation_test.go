@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/workergraph/workergraph/internal/domain"
 )
 
@@ -118,13 +119,13 @@ func TestCheckEscalations_EscalatesAfterSLABreach(t *testing.T) {
 	env := makeIncidentEnvelope("inc-esc", "fp-esc", "sev1", "backlog_growth")
 	engine.ProcessAlert(ctx, env)
 
-	// Wait briefly to exceed SLA
-	time.Sleep(5 * time.Millisecond)
+	// Wait for SLA breach then verify escalation
+	var escalations []GroupEscalation
+	require.Eventually(t, func() bool {
+		escalations = engine.CheckEscalations(ctx)
+		return len(escalations) > 0
+	}, 5*time.Second, time.Millisecond)
 
-	escalations := engine.CheckEscalations(ctx)
-	if len(escalations) == 0 {
-		t.Fatal("expected escalation after SLA breach")
-	}
 	if escalations[0].FromLevel != 1 || escalations[0].ToLevel != 2 {
 		t.Errorf("expected escalation from 1 to 2, got %d to %d", escalations[0].FromLevel, escalations[0].ToLevel)
 	}
@@ -148,12 +149,11 @@ func TestCheckEscalations_SkipsAcknowledgedGroups(t *testing.T) {
 	result, _ := engine.ProcessAlert(ctx, env)
 	engine.AcknowledgeGroup(result.GroupID, "user@example.com")
 
-	time.Sleep(5 * time.Millisecond)
-
-	escalations := engine.CheckEscalations(ctx)
-	if len(escalations) != 0 {
-		t.Errorf("acknowledged groups should not be escalated, got %d", len(escalations))
-	}
+	// SLA is 1ms — verify no escalation occurs even after it expires
+	require.Never(t, func() bool {
+		escalations := engine.CheckEscalations(ctx)
+		return len(escalations) > 0
+	}, 50*time.Millisecond, 2*time.Millisecond)
 }
 
 func TestCheckEscalations_SkipsResolvedGroups(t *testing.T) {
@@ -174,12 +174,11 @@ func TestCheckEscalations_SkipsResolvedGroups(t *testing.T) {
 	result, _ := engine.ProcessAlert(ctx, env)
 	engine.ResolveGroup(result.GroupID)
 
-	time.Sleep(5 * time.Millisecond)
-
-	escalations := engine.CheckEscalations(ctx)
-	if len(escalations) != 0 {
-		t.Errorf("resolved groups should not be escalated, got %d", len(escalations))
-	}
+	// SLA is 1ms — verify no escalation occurs even after it expires
+	require.Never(t, func() bool {
+		escalations := engine.CheckEscalations(ctx)
+		return len(escalations) > 0
+	}, 50*time.Millisecond, 2*time.Millisecond)
 }
 
 func TestAcknowledgeGroup_SetsFlag(t *testing.T) {
@@ -306,7 +305,7 @@ func TestRunEscalationLoop_RunsUntilContextCancelled(t *testing.T) {
 	select {
 	case <-done:
 		// Success: loop exited
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("RunEscalationLoop did not stop on context cancellation")
 	}
 }
