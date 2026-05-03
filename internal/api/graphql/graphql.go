@@ -304,6 +304,15 @@ func (s *Server) resolvePolicies(p gql.ResolveParams) (any, error) {
 	if policies == nil {
 		return []domain.Policy{}, nil
 	}
+	if key := apimiddleware.GetAPIKey(p.Context); key != nil && key.WorkspaceID != "" {
+		filtered := make([]domain.Policy, 0, len(policies))
+		for _, pol := range policies {
+			if pol.WorkspaceID == "" || pol.WorkspaceID == key.WorkspaceID {
+				filtered = append(filtered, pol)
+			}
+		}
+		policies = filtered
+	}
 	return policies, nil
 }
 
