@@ -9,6 +9,7 @@ tmp/
 *.test
 *.out
 coverage.html
+coverage.out
 vendor/
 /cli
 
