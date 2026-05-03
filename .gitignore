@@ -39,3 +39,7 @@ Thumbs.db
 .env.*
 sdks/widgets/node_modules/
 sdks/widgets/dist/
+
+# Go workspace (local-only by convention)
+go.work
+go.work.sum
