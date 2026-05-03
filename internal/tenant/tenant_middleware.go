@@ -201,9 +201,9 @@ func QuotaEnforcementMiddleware(meter *UsageMeter, store *WorkspaceStore) func(h
 
 			// Only enforce on write operations
 			if r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch {
-				allowed, msg := meter.RecordEvent(wsID, ws.Plan)
+				allowed, _ := meter.RecordEvent(wsID, ws.Plan)
 				if !allowed {
-					http.Error(w, fmt.Sprintf(`{"error":"quota exceeded","details":"%s"}`, msg), http.StatusTooManyRequests)
+					http.Error(w, `{"error":"quota exceeded"}`, http.StatusTooManyRequests)
 					return
 				}
 			}
@@ -233,7 +233,7 @@ func RBACMiddleware(skipPaths ...string) func(http.Handler) http.Handler {
 			}
 			role := RoleFromContext(r.Context())
 			if !HasPermission(role, r.Method) {
-				http.Error(w, fmt.Sprintf(`{"error":"forbidden","role":"%s","method":"%s"}`, role, r.Method), http.StatusForbidden)
+				http.Error(w, `{"error":"forbidden"}`, http.StatusForbidden)
 				return
 			}
 			next.ServeHTTP(w, r)

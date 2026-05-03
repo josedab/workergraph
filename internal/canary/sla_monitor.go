@@ -284,7 +284,8 @@ func (h *CanaryHandler) HandleInjectProbe(w http.ResponseWriter, r *http.Request
 
 	result, err := h.framework.InjectProbe(r.Context(), queueID)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err), http.StatusBadRequest)
+		slog.Error("canary: probe injection failed", "error", err, "queue_id", queueID)
+		http.Error(w, `{"error":"probe injection failed"}`, http.StatusBadRequest)
 		return
 	}
 

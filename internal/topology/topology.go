@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -229,7 +230,8 @@ func NewTopologyHandler(builder *Builder) *TopologyHandler {
 func (h *TopologyHandler) HandleGetTopology(w http.ResponseWriter, r *http.Request) {
 	graph, err := h.builder.Build(r.Context())
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err), http.StatusInternalServerError)
+		slog.Error("topology: build failed", "error", err)
+		http.Error(w, `{"error":"failed to build topology"}`, http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
