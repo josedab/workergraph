@@ -78,6 +78,9 @@ func (e *OTLPExporter) Flush(ctx context.Context) error {
 	metrics := make([]MetricPoint, len(e.metrics))
 	copy(metrics, e.metrics)
 	e.metrics = e.metrics[:0]
+
+	serviceName := e.cfg.ServiceName
+	endpoint := e.cfg.Endpoint
 	e.mu.Unlock()
 
 	if len(spans) == 0 && len(metrics) == 0 {
@@ -85,15 +88,15 @@ func (e *OTLPExporter) Flush(ctx context.Context) error {
 	}
 
 	batch := OTLPBatch{
-		ServiceName: e.cfg.ServiceName,
+		ServiceName: serviceName,
 		Spans:       spans,
 		Metrics:     metrics,
 		ExportedAt:  time.Now().UTC(),
 	}
 
-	slog.Debug("otel: exporting batch", "spans", len(spans), "metrics", len(metrics), "endpoint", e.cfg.Endpoint)
+	slog.Debug("otel: exporting batch", "spans", len(spans), "metrics", len(metrics), "endpoint", endpoint)
 
-	if e.cfg.Endpoint == "" {
+	if endpoint == "" {
 		slog.Debug("otel: no endpoint configured, batch discarded", "spans", len(batch.Spans), "metrics", len(batch.Metrics))
 		return nil
 	}
@@ -103,7 +106,7 @@ func (e *OTLPExporter) Flush(ctx context.Context) error {
 		return fmt.Errorf("otel: marshal batch: %w", err)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.cfg.Endpoint, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("otel: create request: %w", err)
 	}
@@ -112,12 +115,12 @@ func (e *OTLPExporter) Flush(ctx context.Context) error {
 	resp, err := e.httpClient.Do(req)
 	if err != nil {
 		slog.Error("otel: export failed", "error", err, "spans", len(batch.Spans), "metrics", len(batch.Metrics))
-		return fmt.Errorf("otel: POST to %s: %w", e.cfg.Endpoint, err)
+		return fmt.Errorf("otel: POST to %s: %w", endpoint, err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
-		slog.Error("otel: export rejected", "status", resp.StatusCode, "endpoint", e.cfg.Endpoint)
+		slog.Error("otel: export rejected", "status", resp.StatusCode, "endpoint", endpoint)
 		return fmt.Errorf("otel: endpoint returned %d", resp.StatusCode)
 	}
 
