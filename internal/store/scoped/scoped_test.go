@@ -25,8 +25,12 @@ func TestQueueStore_ListQueues_FiltersByWorkspace(t *testing.T) {
 	ms := memory.NewStore()
 	qs := NewQueueStore(ms)
 
-	_ = ms.UpsertQueue(context.Background(), domain.Queue{ID: "q1", WorkspaceID: "ws-a", Name: "Q1"})
-	_ = ms.UpsertQueue(context.Background(), domain.Queue{ID: "q2", WorkspaceID: "ws-b", Name: "Q2"})
+	if err := ms.UpsertQueue(context.Background(), domain.Queue{ID: "q1", WorkspaceID: "ws-a", Name: "Q1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ms.UpsertQueue(context.Background(), domain.Queue{ID: "q2", WorkspaceID: "ws-b", Name: "Q2"}); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := ctxWithWorkspace("ws-a")
 	queues, err := qs.ListQueues(ctx, domain.QueueFilters{})
@@ -78,8 +82,12 @@ func TestQueueStore_DefaultWorkspace_BypassesFiltering(t *testing.T) {
 	ms := memory.NewStore()
 	qs := NewQueueStore(ms)
 
-	_ = ms.UpsertQueue(context.Background(), domain.Queue{ID: "q1", WorkspaceID: "ws-a"})
-	_ = ms.UpsertQueue(context.Background(), domain.Queue{ID: "q2", WorkspaceID: "ws-b"})
+	if err := ms.UpsertQueue(context.Background(), domain.Queue{ID: "q1", WorkspaceID: "ws-a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ms.UpsertQueue(context.Background(), domain.Queue{ID: "q2", WorkspaceID: "ws-b"}); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := ctxWithWorkspace("default")
 	queues, err := qs.ListQueues(ctx, domain.QueueFilters{})
@@ -96,7 +104,9 @@ func TestQueueStore_GetQueue_CrossWorkspaceAccessDenied(t *testing.T) {
 	ms := memory.NewStore()
 	qs := NewQueueStore(ms)
 
-	_ = ms.UpsertQueue(context.Background(), domain.Queue{ID: "q1", WorkspaceID: "ws-a"})
+	if err := ms.UpsertQueue(context.Background(), domain.Queue{ID: "q1", WorkspaceID: "ws-a"}); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := ctxWithWorkspace("ws-b")
 	_, err := qs.GetQueue(ctx, "q1")
@@ -110,8 +120,12 @@ func TestQueueStore_NoWorkspaceContext_PassesThrough(t *testing.T) {
 	ms := memory.NewStore()
 	qs := NewQueueStore(ms)
 
-	_ = ms.UpsertQueue(context.Background(), domain.Queue{ID: "q1", WorkspaceID: "ws-a"})
-	_ = ms.UpsertQueue(context.Background(), domain.Queue{ID: "q2", WorkspaceID: "ws-b"})
+	if err := ms.UpsertQueue(context.Background(), domain.Queue{ID: "q1", WorkspaceID: "ws-a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ms.UpsertQueue(context.Background(), domain.Queue{ID: "q2", WorkspaceID: "ws-b"}); err != nil {
+		t.Fatal(err)
+	}
 
 	queues, err := qs.ListQueues(context.Background(), domain.QueueFilters{})
 	if err != nil {
@@ -129,8 +143,12 @@ func TestJobStore_ListJobs_FiltersByWorkspace(t *testing.T) {
 	ms := memory.NewStore()
 	js := NewJobStore(ms)
 
-	_ = ms.UpsertJob(context.Background(), domain.Job{ID: "j1", WorkspaceID: "ws-a"})
-	_ = ms.UpsertJob(context.Background(), domain.Job{ID: "j2", WorkspaceID: "ws-b"})
+	if err := ms.UpsertJob(context.Background(), domain.Job{ID: "j1", WorkspaceID: "ws-a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ms.UpsertJob(context.Background(), domain.Job{ID: "j2", WorkspaceID: "ws-b"}); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := ctxWithWorkspace("ws-a")
 	jobs, err := js.ListJobs(ctx, domain.JobFilters{})
@@ -148,7 +166,9 @@ func TestJobStore_UpsertJob_InjectsWorkspaceID(t *testing.T) {
 	js := NewJobStore(ms)
 
 	ctx := ctxWithWorkspace("ws-job")
-	_ = js.UpsertJob(ctx, domain.Job{ID: "j-new"})
+	if err := js.UpsertJob(ctx, domain.Job{ID: "j-new"}); err != nil {
+		t.Fatal(err)
+	}
 
 	j, _ := ms.GetJob(context.Background(), "j-new")
 	if j.WorkspaceID != "ws-job" {
@@ -161,7 +181,9 @@ func TestJobStore_GetJob_CrossWorkspaceAccessDenied(t *testing.T) {
 	ms := memory.NewStore()
 	js := NewJobStore(ms)
 
-	_ = ms.UpsertJob(context.Background(), domain.Job{ID: "j1", WorkspaceID: "ws-a"})
+	if err := ms.UpsertJob(context.Background(), domain.Job{ID: "j1", WorkspaceID: "ws-a"}); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := ctxWithWorkspace("ws-b")
 	_, err := js.GetJob(ctx, "j1")
@@ -177,8 +199,12 @@ func TestIncidentStore_FiltersByWorkspace(t *testing.T) {
 	ms := memory.NewStore()
 	is := NewIncidentStore(ms)
 
-	_ = ms.UpsertIncident(context.Background(), domain.Incident{ID: "i1", WorkspaceID: "ws-a"})
-	_ = ms.UpsertIncident(context.Background(), domain.Incident{ID: "i2", WorkspaceID: "ws-b"})
+	if err := ms.UpsertIncident(context.Background(), domain.Incident{ID: "i1", WorkspaceID: "ws-a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ms.UpsertIncident(context.Background(), domain.Incident{ID: "i2", WorkspaceID: "ws-b"}); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := ctxWithWorkspace("ws-a")
 	incs, err := is.ListIncidents(ctx, domain.IncidentFilters{})
@@ -195,7 +221,9 @@ func TestIncidentStore_CrossWorkspaceAccessDenied(t *testing.T) {
 	ms := memory.NewStore()
 	is := NewIncidentStore(ms)
 
-	_ = ms.UpsertIncident(context.Background(), domain.Incident{ID: "i1", WorkspaceID: "ws-a"})
+	if err := ms.UpsertIncident(context.Background(), domain.Incident{ID: "i1", WorkspaceID: "ws-a"}); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := ctxWithWorkspace("ws-b")
 	_, err := is.GetIncident(ctx, "i1")
@@ -212,7 +240,9 @@ func TestAttemptStore_UpsertInjectsWorkspace(t *testing.T) {
 	as := NewAttemptStore(ms)
 
 	ctx := ctxWithWorkspace("ws-attempt")
-	_ = as.UpsertAttempt(ctx, domain.Attempt{ID: "a1"})
+	if err := as.UpsertAttempt(ctx, domain.Attempt{ID: "a1"}); err != nil {
+		t.Fatal(err)
+	}
 
 	a, _ := ms.GetAttempt(context.Background(), "a1")
 	if a.WorkspaceID != "ws-attempt" {
@@ -225,7 +255,9 @@ func TestAttemptStore_CrossWorkspaceAccessDenied(t *testing.T) {
 	ms := memory.NewStore()
 	as := NewAttemptStore(ms)
 
-	_ = ms.UpsertAttempt(context.Background(), domain.Attempt{ID: "a1", WorkspaceID: "ws-a"})
+	if err := ms.UpsertAttempt(context.Background(), domain.Attempt{ID: "a1", WorkspaceID: "ws-a"}); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := ctxWithWorkspace("ws-b")
 	_, err := as.GetAttempt(ctx, "a1")
@@ -241,8 +273,12 @@ func TestWorkerStore_FiltersByWorkspace(t *testing.T) {
 	ms := memory.NewStore()
 	ws := NewWorkerStore(ms)
 
-	_ = ms.UpsertWorker(context.Background(), domain.Worker{ID: "w1", WorkspaceID: "ws-a"})
-	_ = ms.UpsertWorker(context.Background(), domain.Worker{ID: "w2", WorkspaceID: "ws-b"})
+	if err := ms.UpsertWorker(context.Background(), domain.Worker{ID: "w1", WorkspaceID: "ws-a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ms.UpsertWorker(context.Background(), domain.Worker{ID: "w2", WorkspaceID: "ws-b"}); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := ctxWithWorkspace("ws-a")
 	workers, err := ws.ListWorkers(ctx, domain.WorkerFilters{})
@@ -259,7 +295,9 @@ func TestWorkerStore_ListWorkersByPoolIDs_DelegatesToInner(t *testing.T) {
 	ms := memory.NewStore()
 	ws := NewWorkerStore(ms)
 
-	_ = ms.UpsertWorker(context.Background(), domain.Worker{ID: "w1", PoolID: "pool-1", Technology: domain.TechnologyCelery})
+	if err := ms.UpsertWorker(context.Background(), domain.Worker{ID: "w1", PoolID: "pool-1", Technology: domain.TechnologyCelery}); err != nil {
+		t.Fatal(err)
+	}
 
 	workers, err := ws.ListWorkersByPoolIDs(context.Background(), []string{"pool-1"}, domain.TechnologyCelery)
 	if err != nil {
@@ -277,9 +315,15 @@ func TestPolicyStore_ListPolicies_FiltersNonDefault(t *testing.T) {
 	ms := memory.NewStore()
 	ps := NewPolicyStore(ms)
 
-	_ = ms.UpsertPolicy(context.Background(), domain.Policy{ID: "p1", WorkspaceID: "ws-a"})
-	_ = ms.UpsertPolicy(context.Background(), domain.Policy{ID: "p2", WorkspaceID: "ws-b"})
-	_ = ms.UpsertPolicy(context.Background(), domain.Policy{ID: "p3", WorkspaceID: ""})
+	if err := ms.UpsertPolicy(context.Background(), domain.Policy{ID: "p1", WorkspaceID: "ws-a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ms.UpsertPolicy(context.Background(), domain.Policy{ID: "p2", WorkspaceID: "ws-b"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ms.UpsertPolicy(context.Background(), domain.Policy{ID: "p3", WorkspaceID: ""}); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := ctxWithWorkspace("ws-a")
 	policies, err := ps.ListPolicies(ctx)
@@ -299,8 +343,12 @@ func TestDeploymentStore_ListDeployments_FiltersNonDefault(t *testing.T) {
 	ms := memory.NewStore()
 	ds := NewDeploymentStore(ms)
 
-	_ = ms.UpsertDeployment(context.Background(), domain.Deployment{ID: "d1", WorkspaceID: "ws-a"})
-	_ = ms.UpsertDeployment(context.Background(), domain.Deployment{ID: "d2", WorkspaceID: "ws-b"})
+	if err := ms.UpsertDeployment(context.Background(), domain.Deployment{ID: "d1", WorkspaceID: "ws-a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ms.UpsertDeployment(context.Background(), domain.Deployment{ID: "d2", WorkspaceID: "ws-b"}); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := ctxWithWorkspace("ws-a")
 	deps, err := ds.ListDeployments(ctx)
@@ -320,7 +368,9 @@ func TestAuditStore_AppendInjectsWorkspace(t *testing.T) {
 	as := NewAuditStore(ms)
 
 	ctx := ctxWithWorkspace("ws-audit")
-	_ = as.AppendAuditEntry(ctx, domain.AuditEntry{ID: "ae1", Action: "test"})
+	if err := as.AppendAuditEntry(ctx, domain.AuditEntry{ID: "ae1", Action: "test"}); err != nil {
+		t.Fatal(err)
+	}
 
 	entries, _ := ms.ListAuditEntries(context.Background())
 	found := false
@@ -339,8 +389,12 @@ func TestAuditStore_ListFiltersNonDefault(t *testing.T) {
 	ms := memory.NewStore()
 	as := NewAuditStore(ms)
 
-	_ = ms.AppendAuditEntry(context.Background(), domain.AuditEntry{ID: "ae1", WorkspaceID: "ws-a"})
-	_ = ms.AppendAuditEntry(context.Background(), domain.AuditEntry{ID: "ae2", WorkspaceID: "ws-b"})
+	if err := ms.AppendAuditEntry(context.Background(), domain.AuditEntry{ID: "ae1", WorkspaceID: "ws-a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ms.AppendAuditEntry(context.Background(), domain.AuditEntry{ID: "ae2", WorkspaceID: "ws-b"}); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := ctxWithWorkspace("ws-a")
 	entries, err := as.ListAuditEntries(ctx)
@@ -371,7 +425,9 @@ func TestSLOStore_UpsertInjectsWorkspace(t *testing.T) {
 	ss := NewSLOStore(ms.SLOs())
 
 	ctx := ctxWithWorkspace("ws-slo")
-	_ = ss.UpsertSLO(ctx, domain.SLO{ID: "slo1", Name: "Test SLO"})
+	if err := ss.UpsertSLO(ctx, domain.SLO{ID: "slo1", Name: "Test SLO"}); err != nil {
+		t.Fatal(err)
+	}
 
 	slo, _ := ms.SLOs().GetSLO(context.Background(), "slo1")
 	if slo.WorkspaceID != "ws-slo" {
@@ -384,7 +440,9 @@ func TestSLOStore_GetSLO_CrossWorkspaceAccessDenied(t *testing.T) {
 	ms := memory.NewStore()
 	ss := NewSLOStore(ms.SLOs())
 
-	_ = ms.SLOs().UpsertSLO(context.Background(), domain.SLO{ID: "slo1", WorkspaceID: "ws-a"})
+	if err := ms.SLOs().UpsertSLO(context.Background(), domain.SLO{ID: "slo1", WorkspaceID: "ws-a"}); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := ctxWithWorkspace("ws-b")
 	_, err := ss.GetSLO(ctx, "slo1")
@@ -398,7 +456,9 @@ func TestSLOStore_DeleteSLO_CrossWorkspaceBlocked(t *testing.T) {
 	ms := memory.NewStore()
 	ss := NewSLOStore(ms.SLOs())
 
-	_ = ms.SLOs().UpsertSLO(context.Background(), domain.SLO{ID: "slo1", WorkspaceID: "ws-a"})
+	if err := ms.SLOs().UpsertSLO(context.Background(), domain.SLO{ID: "slo1", WorkspaceID: "ws-a"}); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := ctxWithWorkspace("ws-b")
 	err := ss.DeleteSLO(ctx, "slo1")
@@ -412,8 +472,12 @@ func TestSLOStore_ListSLOs_FiltersNonDefault(t *testing.T) {
 	ms := memory.NewStore()
 	ss := NewSLOStore(ms.SLOs())
 
-	_ = ms.SLOs().UpsertSLO(context.Background(), domain.SLO{ID: "s1", WorkspaceID: "ws-a"})
-	_ = ms.SLOs().UpsertSLO(context.Background(), domain.SLO{ID: "s2", WorkspaceID: "ws-b"})
+	if err := ms.SLOs().UpsertSLO(context.Background(), domain.SLO{ID: "s1", WorkspaceID: "ws-a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ms.SLOs().UpsertSLO(context.Background(), domain.SLO{ID: "s2", WorkspaceID: "ws-b"}); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := ctxWithWorkspace("ws-a")
 	slos, err := ss.ListSLOs(ctx)
@@ -433,7 +497,9 @@ func TestMaintenanceWindowStore_UpsertInjectsWorkspace(t *testing.T) {
 	mws := NewMaintenanceWindowStore(ms.MaintenanceWindows())
 
 	ctx := ctxWithWorkspace("ws-mw")
-	_ = mws.UpsertMaintenanceWindow(ctx, domain.MaintenanceWindow{ID: "mw1", Title: "Test"})
+	if err := mws.UpsertMaintenanceWindow(ctx, domain.MaintenanceWindow{ID: "mw1", Title: "Test"}); err != nil {
+		t.Fatal(err)
+	}
 
 	mw, _ := ms.MaintenanceWindows().GetMaintenanceWindow(context.Background(), "mw1")
 	if mw.WorkspaceID != "ws-mw" {
@@ -446,7 +512,9 @@ func TestMaintenanceWindowStore_CrossWorkspaceAccessDenied(t *testing.T) {
 	ms := memory.NewStore()
 	mws := NewMaintenanceWindowStore(ms.MaintenanceWindows())
 
-	_ = ms.MaintenanceWindows().UpsertMaintenanceWindow(context.Background(), domain.MaintenanceWindow{ID: "mw1", WorkspaceID: "ws-a"})
+	if err := ms.MaintenanceWindows().UpsertMaintenanceWindow(context.Background(), domain.MaintenanceWindow{ID: "mw1", WorkspaceID: "ws-a"}); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := ctxWithWorkspace("ws-b")
 	_, err := mws.GetMaintenanceWindow(ctx, "mw1")
@@ -460,7 +528,9 @@ func TestMaintenanceWindowStore_DeleteCrossWorkspaceBlocked(t *testing.T) {
 	ms := memory.NewStore()
 	mws := NewMaintenanceWindowStore(ms.MaintenanceWindows())
 
-	_ = ms.MaintenanceWindows().UpsertMaintenanceWindow(context.Background(), domain.MaintenanceWindow{ID: "mw1", WorkspaceID: "ws-a"})
+	if err := ms.MaintenanceWindows().UpsertMaintenanceWindow(context.Background(), domain.MaintenanceWindow{ID: "mw1", WorkspaceID: "ws-a"}); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := ctxWithWorkspace("ws-b")
 	err := mws.DeleteMaintenanceWindow(ctx, "mw1")
@@ -475,12 +545,16 @@ func TestMaintenanceWindowStore_ListActiveWindows_FiltersNonDefault(t *testing.T
 	mws := NewMaintenanceWindowStore(ms.MaintenanceWindows())
 	now := time.Now()
 
-	_ = ms.MaintenanceWindows().UpsertMaintenanceWindow(context.Background(), domain.MaintenanceWindow{
+	if err := ms.MaintenanceWindows().UpsertMaintenanceWindow(context.Background(), domain.MaintenanceWindow{
 		ID: "mw1", WorkspaceID: "ws-a", StartTime: now.Add(-time.Hour), EndTime: now.Add(time.Hour),
-	})
-	_ = ms.MaintenanceWindows().UpsertMaintenanceWindow(context.Background(), domain.MaintenanceWindow{
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ms.MaintenanceWindows().UpsertMaintenanceWindow(context.Background(), domain.MaintenanceWindow{
 		ID: "mw2", WorkspaceID: "ws-b", StartTime: now.Add(-time.Hour), EndTime: now.Add(time.Hour),
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := ctxWithWorkspace("ws-a")
 	windows, err := mws.ListActiveWindows(ctx, now)
