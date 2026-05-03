@@ -125,7 +125,7 @@ func TestHealthAll(t *testing.T) {
 	if statuses["failing"].Healthy {
 		t.Fatal("expected 'failing' adapter to be unhealthy")
 	}
-	if statuses["failing"].Message != "connection refused" {
+	if statuses["failing"].Message != "health check failed" {
 		t.Fatalf("expected error message, got %q", statuses["failing"].Message)
 	}
 }

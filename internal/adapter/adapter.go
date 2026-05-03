@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"sync"
 	"time"
@@ -115,9 +116,10 @@ func (r *Registry) HealthAll(ctx context.Context) map[string]HealthStatus {
 	for _, a := range r.List() {
 		status, err := a.Health(ctx)
 		if err != nil {
+			slog.Error("adapter health check failed", "adapter", a.Name(), "error", err)
 			statuses[a.Name()] = HealthStatus{
 				Healthy:     false,
-				Message:     err.Error(),
+				Message:     "health check failed",
 				LastCheckAt: time.Now().UTC(),
 			}
 			continue
