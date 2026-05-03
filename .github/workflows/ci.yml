@@ -12,6 +12,7 @@ permissions:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -23,13 +24,14 @@ jobs:
         run: go build ./...
 
       - name: Test
-        run: go test -race -cover $(go list ./... | grep -v /node_modules/)
+        run: go test -race -cover -timeout 10m $(go list ./... | grep -v /node_modules/)
 
       - name: Vet
         run: go vet ./...
 
   security:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -49,6 +51,7 @@ jobs:
 
   coverage:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -71,6 +74,7 @@ jobs:
 
   integration-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -83,6 +87,7 @@ jobs:
 
   benchmark:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     if: github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@v4
@@ -103,6 +108,7 @@ jobs:
 
   smoke-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -136,6 +142,7 @@ jobs:
 
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -150,6 +157,7 @@ jobs:
 
   dashboard:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: web/dashboard
@@ -177,3 +185,25 @@ jobs:
       - name: Validate OpenAPI spec
         working-directory: .
         run: npx --yes @redocly/cli lint api/openapi.yaml
+
+  validate-examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate example docker-compose files
+        run: |
+          failed=0
+          for f in examples/*/docker-compose.yml; do
+            dir=$(dirname "$f")
+            echo "==> Validating $f ..."
+            if ! docker compose -f "$f" config --quiet 2>&1; then
+              echo "::error::Invalid compose file: $f"
+              failed=1
+            fi
+          done
+          if [ "$failed" -eq 1 ]; then
+            exit 1
+          fi
+          echo "✅ All example docker-compose files are valid."
