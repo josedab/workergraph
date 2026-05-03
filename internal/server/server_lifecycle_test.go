@@ -10,6 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/workergraph/workergraph/internal/adapter"
+	rest "github.com/workergraph/workergraph/internal/api/rest"
+	"github.com/workergraph/workergraph/internal/auth"
+	"github.com/workergraph/workergraph/internal/bus"
+	"github.com/workergraph/workergraph/internal/config"
+	wgotel "github.com/workergraph/workergraph/internal/otel"
 	"github.com/workergraph/workergraph/internal/store/memory"
 )
 
@@ -207,4 +213,123 @@ func TestAdapterNames_EmptySlice(t *testing.T) {
 
 func newTestListener() (interface{ Close() error; Addr() interface{ String() string } }, error) {
 	return nil, nil
+}
+
+func TestBuildAPIMux(t *testing.T) {
+	t.Parallel()
+	memStore := memory.NewStore()
+	eventBus := bus.New(16)
+	defer eventBus.Close()
+	keyStore := auth.NewKeyStore()
+
+	handler := rest.NewHandler(
+		memStore.Queues(), memStore.Jobs(), memStore.Attempts(), memStore.Workers(),
+		memStore.WorkerPools(), memStore.Incidents(), memStore.Policies(),
+		memStore.Remediations(), memStore.Deployments(), memStore.Owners(),
+		memStore.Audit(), memStore.Graph(), adapter.NewRegistry(), eventBus, nil, nil, nil,
+	)
+
+	cfg := config.Default()
+	deps := apiDeps{
+		queues: memStore.Queues(), jobs: memStore.Jobs(), attempts: memStore.Attempts(),
+		workers: memStore.Workers(), pools: memStore.WorkerPools(),
+		incidents: memStore.Incidents(), policies: memStore.Policies(),
+		owners: memStore.Owners(),
+	}
+
+	otelBridge := wgotel.NewCollectorBridge(wgotel.Config{})
+	mux := buildAPIMux(cfg, handler, deps, eventBus, keyStore, otelBridge)
+	if mux == nil {
+		t.Fatal("expected non-nil mux")
+	}
+
+	// Test that key routes are registered
+	routes := []struct {
+		path string
+		code int
+	}{
+		{"/health", http.StatusOK},
+		{"/v1/queues", http.StatusOK},
+		{"/graphql", http.StatusOK},
+	}
+	for _, r := range routes {
+		req := httptest.NewRequest(http.MethodGet, r.path, nil)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != r.code {
+			t.Errorf("GET %s: expected %d, got %d", r.path, r.code, rec.Code)
+		}
+	}
+}
+
+func TestBuildAPIMux_WithAuthEnabled(t *testing.T) {
+	t.Parallel()
+	memStore := memory.NewStore()
+	eventBus := bus.New(16)
+	defer eventBus.Close()
+	keyStore := auth.NewKeyStore()
+
+	handler := rest.NewHandler(
+		memStore.Queues(), memStore.Jobs(), memStore.Attempts(), memStore.Workers(),
+		memStore.WorkerPools(), memStore.Incidents(), memStore.Policies(),
+		memStore.Remediations(), memStore.Deployments(), memStore.Owners(),
+		memStore.Audit(), memStore.Graph(), adapter.NewRegistry(), eventBus, nil, nil, nil,
+	)
+
+	cfg := config.Default()
+	cfg.Server.Auth.Enabled = true
+	deps := apiDeps{
+		queues: memStore.Queues(), jobs: memStore.Jobs(), attempts: memStore.Attempts(),
+		workers: memStore.Workers(), pools: memStore.WorkerPools(),
+		incidents: memStore.Incidents(), policies: memStore.Policies(),
+		owners: memStore.Owners(),
+	}
+
+	otelBridge := wgotel.NewCollectorBridge(wgotel.Config{})
+	mux := buildAPIMux(cfg, handler, deps, eventBus, keyStore, otelBridge)
+
+	// Health should still be accessible without auth
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Errorf("health should be accessible without auth, got %d", rec.Code)
+	}
+}
+
+func TestBuildAPIMux_OTelRoutes(t *testing.T) {
+	t.Parallel()
+	memStore := memory.NewStore()
+	eventBus := bus.New(16)
+	defer eventBus.Close()
+	keyStore := auth.NewKeyStore()
+
+	handler := rest.NewHandler(
+		memStore.Queues(), memStore.Jobs(), memStore.Attempts(), memStore.Workers(),
+		memStore.WorkerPools(), memStore.Incidents(), memStore.Policies(),
+		memStore.Remediations(), memStore.Deployments(), memStore.Owners(),
+		memStore.Audit(), memStore.Graph(), adapter.NewRegistry(), eventBus, nil, nil, nil,
+	)
+
+	cfg := config.Default()
+	deps := apiDeps{
+		queues: memStore.Queues(), jobs: memStore.Jobs(), attempts: memStore.Attempts(),
+		workers: memStore.Workers(), pools: memStore.WorkerPools(),
+		incidents: memStore.Incidents(), policies: memStore.Policies(),
+		owners: memStore.Owners(),
+	}
+
+	otelBridge := wgotel.NewCollectorBridge(wgotel.Config{})
+	mux := buildAPIMux(cfg, handler, deps, eventBus, keyStore, otelBridge)
+
+	// OTel topology endpoint should return JSON
+	req := httptest.NewRequest(http.MethodGet, "/v1/otel/topology", nil)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Errorf("otel topology: expected 200, got %d", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+		t.Errorf("expected application/json, got %s", ct)
+	}
 }
