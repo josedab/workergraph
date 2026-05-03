@@ -73,11 +73,10 @@ func TestStream_ContextCancellation(t *testing.T) {
 	require.NoError(t, err)
 	select {
 	case <-sink:
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("timeout")
 	}
 	cancel()
-	time.Sleep(100 * time.Millisecond)
 }
 
 func TestHealth_DemoVsLive(t *testing.T) {

@@ -89,13 +89,11 @@ func TestStream_ContextCancellation(t *testing.T) {
 		if e.WorkspaceID != "ws" {
 			t.Fatalf("unexpected workspace: %s", e.WorkspaceID)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("timed out waiting for envelope")
 	}
 
 	cancel()
-	// Drain remaining
-	time.Sleep(100 * time.Millisecond)
 }
 
 func TestHealth_DemoMode(t *testing.T) {

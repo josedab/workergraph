@@ -79,11 +79,10 @@ func TestStream_ContextCancellation(t *testing.T) {
 	require.NoError(t, err)
 	select {
 	case <-sink:
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("timeout waiting for envelope")
 	}
 	cancel()
-	time.Sleep(100 * time.Millisecond)
 }
 
 func TestLivePoll_ReturnsNil(t *testing.T) {

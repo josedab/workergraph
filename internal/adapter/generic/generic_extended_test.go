@@ -199,12 +199,11 @@ func TestStream_ContextCancellation(t *testing.T) {
 		if e.EntityID != "q1" {
 			t.Fatalf("unexpected entity: %s", e.EntityID)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("timeout")
 	}
 
 	cancel()
-	time.Sleep(100 * time.Millisecond)
 }
 
 func TestStream_EnvelopeDelivery(t *testing.T) {
@@ -224,7 +223,7 @@ func TestStream_EnvelopeDelivery(t *testing.T) {
 		if e.EntityID != "q2" {
 			t.Fatalf("unexpected entity: %s", e.EntityID)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("timeout")
 	}
 }

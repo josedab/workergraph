@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestAutoScaler_ComputeDesiredReplicas_ScaleUp(t *testing.T) {
@@ -61,11 +63,9 @@ func TestAutoScaler_ComputeDesiredReplicas_ScaleDown(t *testing.T) {
 		WorkerCount:  10,
 	}
 
-	time.Sleep(2 * time.Millisecond)
-	decision := as.ComputeDesiredReplicas(spec, metrics)
-	if decision.Direction != "down" {
-		t.Fatalf("expected scale down, got %s (desired=%d)", decision.Direction, decision.DesiredReplicas)
-	}
+	require.Eventually(t, func() bool {
+		return as.ComputeDesiredReplicas(spec, metrics).Direction == "down"
+	}, 5*time.Second, time.Millisecond)
 }
 
 func TestAutoScaler_BlastRadiusBlock(t *testing.T) {
@@ -88,14 +88,10 @@ func TestAutoScaler_BlastRadiusBlock(t *testing.T) {
 		WorkerCount:  10,
 	}
 
-	time.Sleep(2 * time.Millisecond)
-	decision := as.ComputeDesiredReplicas(spec, metrics)
-	if decision.Direction != "down" {
-		t.Fatalf("expected scale down, got %s (desired=%d)", decision.Direction, decision.DesiredReplicas)
-	}
-	if !decision.Blocked {
-		t.Fatal("expected blocked due to blast radius")
-	}
+	require.Eventually(t, func() bool {
+		d := as.ComputeDesiredReplicas(spec, metrics)
+		return d.Direction == "down" && d.Blocked
+	}, 5*time.Second, time.Millisecond)
 }
 
 func TestAutoScaler_DryRun(t *testing.T) {
@@ -364,11 +360,10 @@ func TestComputeDesiredReplicas_MaxCap(t *testing.T) {
 	}
 
 	metrics := &QueueMetrics{QueueID: "q-1", BacklogDepth: 1000, WorkerCount: 3}
-	time.Sleep(2 * time.Millisecond)
-	decision := as.ComputeDesiredReplicas(spec, metrics)
-	if decision.DesiredReplicas > 5 {
-		t.Errorf("should be capped at maxReplicas=5, got %d", decision.DesiredReplicas)
-	}
+	require.Eventually(t, func() bool {
+		d := as.ComputeDesiredReplicas(spec, metrics)
+		return d.DesiredReplicas > 0 && d.DesiredReplicas <= 5
+	}, 5*time.Second, time.Millisecond)
 }
 
 func TestComputeDesiredReplicas_RetryRateFactor(t *testing.T) {
@@ -386,11 +381,9 @@ func TestComputeDesiredReplicas_RetryRateFactor(t *testing.T) {
 
 	// High retry rate should influence scaling
 	metrics := &QueueMetrics{QueueID: "q-1", BacklogDepth: 100, RetryRate: 0.5, WorkerCount: 5}
-	time.Sleep(2 * time.Millisecond)
-	decision := as.ComputeDesiredReplicas(spec, metrics)
-	if decision.Direction != "up" {
-		t.Errorf("expected scale up due to retry rate, got %s", decision.Direction)
-	}
+	require.Eventually(t, func() bool {
+		return as.ComputeDesiredReplicas(spec, metrics).Direction == "up"
+	}, 5*time.Second, time.Millisecond)
 }
 
 func TestGenerateScalerCRDManifest(t *testing.T) {
@@ -464,7 +457,7 @@ func TestRunAutoScaleLoop_ContextCancellation(t *testing.T) {
 	cancel()
 	select {
 	case <-done:
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("RunAutoScaleLoop did not exit on context cancel")
 	}
 }

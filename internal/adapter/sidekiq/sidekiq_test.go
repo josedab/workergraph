@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	sidekiqadapter "github.com/workergraph/workergraph/internal/adapter/sidekiq"
 	"github.com/workergraph/workergraph/internal/domain"
 )
@@ -393,17 +394,16 @@ func TestStream_ContextCancel(t *testing.T) {
 	}
 
 	// Let it stream a bit, then cancel
-	time.Sleep(100 * time.Millisecond)
+	require.Eventually(t, func() bool {
+		return len(sink) > 0
+	}, 5*time.Second, time.Millisecond)
 	cancel()
-	time.Sleep(100 * time.Millisecond)
 
 	// The goroutine should have stopped; no more events after cancel
 	preCount := len(sink)
-	time.Sleep(100 * time.Millisecond)
-	postCount := len(sink)
-	if postCount > preCount+4 {
-		t.Fatalf("stream should stop after cancel; pre=%d post=%d", preCount, postCount)
-	}
+	require.Never(t, func() bool {
+		return len(sink) > preCount+4
+	}, 100*time.Millisecond, 5*time.Millisecond)
 }
 
 func TestHealth_NonDemoNoRedis(t *testing.T) {
