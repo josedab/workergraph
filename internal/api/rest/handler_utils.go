@@ -148,11 +148,16 @@ func (h *Handler) findRemediationPlans(ctx context.Context, incidentID string) (
 	if err != nil {
 		return nil, err
 	}
+	wsID := callerWorkspaceID(ctx)
 	items := make([]domain.RemediationPlan, 0)
 	for _, plan := range plans {
-		if plan.IncidentID == incidentID {
-			items = append(items, plan)
+		if plan.IncidentID != incidentID {
+			continue
 		}
+		if wsID != "" && plan.WorkspaceID != "" && plan.WorkspaceID != wsID {
+			continue
+		}
+		items = append(items, plan)
 	}
 	return items, nil
 }

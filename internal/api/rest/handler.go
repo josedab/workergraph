@@ -151,6 +151,15 @@ func (h *Handler) ListPolicies(w http.ResponseWriter, r *http.Request) {
 		h.writeStoreError(w, err, "failed to list policies")
 		return
 	}
+	if wsID := callerWorkspaceID(r.Context()); wsID != "" {
+		filtered := make([]domain.Policy, 0, len(policies))
+		for _, p := range policies {
+			if p.WorkspaceID == "" || p.WorkspaceID == wsID {
+				filtered = append(filtered, p)
+			}
+		}
+		policies = filtered
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": policies})
 }
 
@@ -167,19 +176,20 @@ func (h *Handler) Metrics(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	var queueCount, incidentCount, workerCount int
 	var eventsDropped int64
+	wsID := callerWorkspaceID(r.Context())
 
 	if h.queues != nil {
-		if queues, err := h.queues.ListQueues(ctx, domain.QueueFilters{}); err == nil {
+		if queues, err := h.queues.ListQueues(ctx, domain.QueueFilters{WorkspaceID: wsID}); err == nil {
 			queueCount = len(queues)
 		}
 	}
 	if h.incidents != nil {
-		if incidents, err := h.incidents.ListIncidents(ctx, domain.IncidentFilters{}); err == nil {
+		if incidents, err := h.incidents.ListIncidents(ctx, domain.IncidentFilters{WorkspaceID: wsID}); err == nil {
 			incidentCount = len(incidents)
 		}
 	}
 	if h.workers != nil {
-		if workers, err := h.workers.ListWorkers(ctx, domain.WorkerFilters{}); err == nil {
+		if workers, err := h.workers.ListWorkers(ctx, domain.WorkerFilters{WorkspaceID: wsID}); err == nil {
 			workerCount = len(workers)
 		}
 	}
