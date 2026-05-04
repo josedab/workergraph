@@ -104,11 +104,13 @@ type KnownPattern struct {
 
 // Engine performs root cause analysis using LLM integration and pattern matching.
 type Engine struct {
-	cfg      Config
-	client   *http.Client
-	patterns []KnownPattern
-	cache    map[string]*cachedAnalysis
-	mu       sync.RWMutex
+	cfg       Config
+	client    *http.Client
+	patterns  []KnownPattern
+	cache     map[string]*cachedAnalysis
+	mu        sync.RWMutex
+	feedback  *FeedbackStore
+	rag       *RAGPipeline
 }
 
 type cachedAnalysis struct {
@@ -129,6 +131,8 @@ func NewEngine(cfg Config) *Engine {
 		client:   &http.Client{Timeout: cfg.Timeout},
 		patterns: defaultPatterns(),
 		cache:    make(map[string]*cachedAnalysis),
+		feedback: NewFeedbackStore(),
+		rag:      NewRAGPipeline(DefaultRAGConfig()),
 	}
 }
 
@@ -150,9 +154,26 @@ func (e *Engine) Analyze(ctx context.Context, actx AnalysisContext) (*Analysis, 
 	}
 	e.mu.RUnlock()
 
+	// Retrieve similar past incidents via RAG
+	similar := e.rag.Retrieve(actx)
+	if len(similar) > 0 {
+		ids := make([]string, len(similar))
+		for i, s := range similar {
+			ids[i] = s.IncidentID
+		}
+		actx.HistoricalCount = len(similar)
+	}
+
 	analysis, err := e.llmAnalyze(ctx, actx)
 	if err != nil {
 		analysis = e.patternAnalyze(actx)
+	}
+
+	// Enrich with similar incidents
+	if len(similar) > 0 {
+		for _, s := range similar {
+			analysis.SimilarIncidents = append(analysis.SimilarIncidents, s.IncidentID)
+		}
 	}
 
 	analysis = e.scoreConfidence(analysis, actx)
@@ -346,5 +367,29 @@ func defaultPatterns() []KnownPattern {
 		{ID: "retry-storm", Type: "retry_storm", Description: "Retry storm amplifying transient failures", Indicators: []string{"retry", "storm", "exponential", "retry_count", "max retries"}, Resolution: "Implement exponential backoff with jitter. Consider dead-lettering."},
 		{ID: "redis-connectivity", Type: "infrastructure", Description: "Redis connectivity issues causing queue disruption", Indicators: []string{"redis", "connection", "ECONNREFUSED", "ping failed", "cluster"}, Resolution: "Check Redis cluster health and sentinel failover status."},
 		{ID: "schema-migration", Type: "deployment", Description: "Database schema migration causing job processing errors", Indicators: []string{"migration", "schema", "column", "table", "database"}, Resolution: "Review migration compatibility with running workers."},
+	}
+}
+
+// FeedbackStore returns the engine's feedback store.
+func (e *Engine) FeedbackStore() *FeedbackStore { return e.feedback }
+
+// RAGPipeline returns the engine's RAG pipeline.
+func (e *Engine) RAGPipeline() *RAGPipeline { return e.rag }
+
+// SubmitFeedback records operator feedback and indexes the resolved incident.
+func (e *Engine) SubmitFeedback(fb Feedback) {
+	e.feedback.Submit(fb)
+
+	// If we have an analysis cached, index it for RAG retrieval
+	e.mu.RLock()
+	cached, ok := e.cache[fb.IncidentID]
+	e.mu.RUnlock()
+
+	if ok && cached.analysis != nil {
+		resolution := fb.ActualCause
+		if resolution == "" {
+			resolution = cached.analysis.RootCause
+		}
+		e.rag.Index(fb.IncidentID, cached.analysis.IncidentID, cached.analysis.RootCause, resolution, &fb)
 	}
 }

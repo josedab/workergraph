@@ -141,7 +141,11 @@ func buildPrompt(actx AnalysisContext) string {
 	sb.WriteString("You are an expert in distributed systems and background job queue infrastructure. Analyze this incident and provide root cause analysis.\n\n")
 	sb.WriteString("## Incident Details\n")
 	sb.WriteString(fmt.Sprintf("- ID: %s\n- Type: %s\n- Severity: %s\n", actx.IncidentID, actx.IncidentType, actx.Severity))
-	sb.WriteString(fmt.Sprintf("- Affected Queues: %s\n- First Seen: %s\n\n", strings.Join(actx.AffectedQueues, ", "), actx.FirstSeenAt.Format(time.RFC3339)))
+	sb.WriteString(fmt.Sprintf("- Affected Queues: %s\n- First Seen: %s\n", strings.Join(actx.AffectedQueues, ", "), actx.FirstSeenAt.Format(time.RFC3339)))
+	if actx.Environment != "" {
+		sb.WriteString(fmt.Sprintf("- Environment: %s\n", actx.Environment))
+	}
+	sb.WriteString("\n")
 
 	if len(actx.Signals) > 0 {
 		sb.WriteString("## Correlated Signals\n")
@@ -149,6 +153,10 @@ func buildPrompt(actx AnalysisContext) string {
 			sb.WriteString(fmt.Sprintf("%d. [%s] %s - %s\n", i+1, s.Type, s.Source, s.Summary))
 		}
 		sb.WriteString("\n")
+	}
+
+	if actx.HistoricalCount > 0 {
+		sb.WriteString(fmt.Sprintf("## Historical Context\n%d similar incidents have been resolved previously. Consider recurring patterns.\n\n", actx.HistoricalCount))
 	}
 
 	sb.WriteString("## Response Format (JSON)\n")
