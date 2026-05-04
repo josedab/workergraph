@@ -35,6 +35,10 @@ const sidebars: SidebarsConfig = {
         'guides/writing-custom-detectors',
         'guides/playbooks',
         'guides/plugin-system',
+        'guides/gitops-configuration',
+        'guides/status-page',
+        'guides/canary-probes',
+        'guides/natural-language-queries',
       ],
     },
     {
@@ -45,6 +49,7 @@ const sidebars: SidebarsConfig = {
         'api-reference/graphql-api',
         'api-reference/mcp-tools',
         'api-reference/cli',
+        'api-reference/interactive',
       ],
     },
     {
