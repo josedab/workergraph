@@ -71,6 +71,7 @@ const sidebars: SidebarsConfig = {
       ],
     },
     'architecture',
+    'examples',
     'comparison',
     'troubleshooting',
     'contributing',
