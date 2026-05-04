@@ -9,7 +9,9 @@ import (
 	"github.com/workergraph/workergraph/internal/domain"
 )
 
-// EscalationLevel represents a level in an escalation chain.
+// EscalationLevel represents a single tier in an escalation chain. Each level
+// defines which notification channels are used, a target SLA duration, and
+// whether alerts automatically escalate to the next level when the SLA is breached.
 type EscalationLevel struct {
 	Level        int           `json:"level" yaml:"level"` // 1=L1, 2=L2, 3=L3
 	Name         string        `json:"name" yaml:"name"`
@@ -18,7 +20,11 @@ type EscalationLevel struct {
 	AutoEscalate bool          `json:"auto_escalate" yaml:"auto_escalate"`
 }
 
-// EscalationChain defines a multi-level escalation policy.
+// EscalationChain defines a multi-level escalation policy that maps severity
+// levels to an ordered sequence of EscalationLevel tiers. When an alert is not
+// acknowledged within the SLA of the current level and AutoEscalate is true,
+// the engine advances to the next level. After all levels are exhausted, the
+// chain repeats after RepeatAfter elapses.
 type EscalationChain struct {
 	ID          string            `json:"id" yaml:"id"`
 	Name        string            `json:"name" yaml:"name"`
@@ -27,7 +33,10 @@ type EscalationChain struct {
 	RepeatAfter time.Duration     `json:"repeat_after" yaml:"repeat_after"`
 }
 
-// SuppressionConfig defines alert suppression rules.
+// SuppressionConfig defines alert suppression rules. Alerts matching any
+// combination of MatchSeverity, MatchTypes, and MatchQueues are silenced for
+// the specified Duration. Suppression rules are evaluated before grouping and
+// escalation, so suppressed alerts never trigger notifications.
 type SuppressionConfig struct {
 	ID            string        `json:"id" yaml:"id"`
 	Name          string        `json:"name" yaml:"name"`
@@ -41,7 +50,10 @@ type SuppressionConfig struct {
 	ExpiresAt     time.Time     `json:"expires_at"`
 }
 
-// OnCallRotation represents an on-call rotation schedule.
+// OnCallRotation represents an on-call rotation schedule sourced from an
+// external provider (PagerDuty, OpsGenie) or configured manually. The engine
+// periodically syncs the CurrentOnCall list so escalation notifications reach
+// the right person at each level.
 type OnCallRotation struct {
 	ID            string         `json:"id" yaml:"id"`
 	Name          string         `json:"name" yaml:"name"`

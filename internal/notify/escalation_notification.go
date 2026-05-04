@@ -15,8 +15,12 @@ import (
 	"github.com/workergraph/workergraph/internal/domain"
 )
 
-// UnifiedAlertEngine provides de-duplication, grouping, escalation chains,
-// suppression rules, and on-call rotation integration.
+// UnifiedAlertEngine is the central alert processing pipeline. It provides
+// de-duplication (grouping by fingerprint or correlation ID), multi-level
+// escalation chains with SLA tracking, suppression rules to silence known
+// noise, and on-call rotation integration. Alerts flow through suppression
+// checks, are grouped, and then routed to the appropriate notification
+// channels based on severity and escalation level.
 type UnifiedAlertEngine struct {
 	mu           sync.RWMutex
 	router       *AlertRouter
