@@ -24,6 +24,28 @@ type Store struct {
 	db *sql.DB
 }
 
+// StoreConfig holds PostgreSQL connection pool and behavior configuration.
+type StoreConfig struct {
+	ConnString      string
+	MaxOpenConns    int
+	MaxIdleConns    int
+	ConnMaxLifetime time.Duration
+	ConnMaxIdleTime time.Duration
+	PingTimeout     time.Duration
+}
+
+// DefaultStoreConfig returns production-ready default configuration.
+func DefaultStoreConfig(connString string) StoreConfig {
+	return StoreConfig{
+		ConnString:      connString,
+		MaxOpenConns:    25,
+		MaxIdleConns:    5,
+		ConnMaxLifetime: 5 * time.Minute,
+		ConnMaxIdleTime: 2 * time.Minute,
+		PingTimeout:     10 * time.Second,
+	}
+}
+
 var (
 	_ storepkg.QueueStore              = (*Store)(nil)
 	_ storepkg.JobStore                = (*Store)(nil)
@@ -39,25 +61,52 @@ var (
 	_ storepkg.GraphStore              = (*Store)(nil)
 	_ storepkg.SLOStore                = (*Store)(nil)
 	_ storepkg.MaintenanceWindowStore  = (*Store)(nil)
+	_ storepkg.EnvelopeStore           = (*Store)(nil)
 )
 
 // NewStore opens a PostgreSQL connection and returns a new Store.
 func NewStore(connString string) (*Store, error) {
-	db, err := sql.Open("postgres", connString)
+	return NewStoreWithConfig(DefaultStoreConfig(connString))
+}
+
+// NewStoreWithConfig opens a PostgreSQL connection with explicit pool configuration.
+func NewStoreWithConfig(cfg StoreConfig) (*Store, error) {
+	db, err := sql.Open("postgres", cfg.ConnString)
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(25)
-	db.SetMaxIdleConns(5)
-	db.SetConnMaxLifetime(5 * time.Minute)
+	if cfg.MaxOpenConns <= 0 {
+		cfg.MaxOpenConns = 25
+	}
+	if cfg.MaxIdleConns <= 0 {
+		cfg.MaxIdleConns = 5
+	}
+	if cfg.ConnMaxLifetime <= 0 {
+		cfg.ConnMaxLifetime = 5 * time.Minute
+	}
+	if cfg.ConnMaxIdleTime <= 0 {
+		cfg.ConnMaxIdleTime = 2 * time.Minute
+	}
+	if cfg.PingTimeout <= 0 {
+		cfg.PingTimeout = 10 * time.Second
+	}
+	db.SetMaxOpenConns(cfg.MaxOpenConns)
+	db.SetMaxIdleConns(cfg.MaxIdleConns)
+	db.SetConnMaxLifetime(cfg.ConnMaxLifetime)
+	db.SetConnMaxIdleTime(cfg.ConnMaxIdleTime)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), cfg.PingTimeout)
 	defer cancel()
 	if err := db.PingContext(ctx); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("postgres: ping failed: %w", err)
 	}
 	return &Store{db: db}, nil
+}
+
+// PoolStats returns current database connection pool statistics.
+func (s *Store) PoolStats() sql.DBStats {
+	return s.db.Stats()
 }
 
 func (s *Store) DB() *sql.DB { return s.db }
@@ -83,6 +132,7 @@ func (s *Store) Audit() storepkg.AuditStore              { return s }
 func (s *Store) Graph() storepkg.GraphStore              { return s }
 func (s *Store) SLOs() storepkg.SLOStore                 { return s }
 func (s *Store) MaintenanceWindows() storepkg.MaintenanceWindowStore { return s }
+func (s *Store) Envelopes() storepkg.EnvelopeStore                  { return s }
 
 // Migrate creates all required tables, indexes, and the migration tracking table.
 func (s *Store) Migrate(ctx context.Context) error {
