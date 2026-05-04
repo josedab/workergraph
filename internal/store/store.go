@@ -115,3 +115,9 @@ type SLOStore interface {
 	ListSLOs(context.Context) ([]domain.SLO, error)
 	DeleteSLO(context.Context, string) error
 }
+
+// EnvelopeStore provides time-series envelope persistence for event replay and analytics.
+type EnvelopeStore interface {
+	AppendEnvelope(ctx context.Context, env domain.Envelope) error
+	AppendEnvelopes(ctx context.Context, envs []domain.Envelope) error
+}
