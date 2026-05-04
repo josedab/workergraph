@@ -1679,3 +1679,51 @@ curl -X POST http://localhost:8080/v1/federation/mesh/gossip \
   -H 'Content-Type: application/json' \
   -d '{"node_id":"node-1","state":{}}'
 ```
+
+---
+
+## Correlation Graph
+
+### GET `/v1/incidents/{incident_id}/correlation-graph`
+
+Returns the correlation graph for a specific incident, showing related incidents, deployments, and causal relationships as a directed graph.
+
+```bash
+curl http://localhost:8080/v1/incidents/inc-1/correlation-graph
+```
+
+```json
+{
+  "incident_id": "inc-1",
+  "nodes": [
+    {"id": "inc-1", "type": "incident", "label": "Backlog growth on payments"},
+    {"id": "deploy-42", "type": "deployment", "label": "payments-v2.3.1"}
+  ],
+  "edges": [
+    {"source": "deploy-42", "target": "inc-1", "relation": "caused_by"}
+  ]
+}
+```
+
+### GET `/v1/correlations/query`
+
+Query correlations across the system with optional filters for time range, severity, and correlation type.
+
+```bash
+curl "http://localhost:8080/v1/correlations/query?type=deployment&severity=sev1&since=1h"
+```
+
+```json
+{
+  "correlations": [
+    {
+      "id": "corr-1",
+      "type": "deployment",
+      "source_id": "deploy-42",
+      "target_id": "inc-1",
+      "confidence": 0.92,
+      "detected_at": "2025-05-02T16:00:00Z"
+    }
+  ]
+}
+```
