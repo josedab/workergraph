@@ -118,3 +118,67 @@ func BenchmarkMemoryStore_AppendAuditEntry(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkMemoryStore_GetQueue(b *testing.B) {
+	if os.Getenv("BENCHMARK") == "" {
+		b.Skip("set BENCHMARK=1 to run benchmarks")
+	}
+	store := memory.NewStore()
+	ctx := context.Background()
+	store.UpsertQueue(ctx, domain.Queue{
+		ID:          "q-bench",
+		WorkspaceID: "ws-bench",
+		Name:        "bench",
+		Technology:  domain.TechnologySidekiq,
+		Status:      domain.QueueStatusHealthy,
+	})
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		store.GetQueue(ctx, "q-bench")
+	}
+}
+
+func BenchmarkMemoryStore_UpsertJob(b *testing.B) {
+	if os.Getenv("BENCHMARK") == "" {
+		b.Skip("set BENCHMARK=1 to run benchmarks")
+	}
+	store := memory.NewStore()
+	ctx := context.Background()
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		store.UpsertJob(ctx, domain.Job{
+			ID:          fmt.Sprintf("j-%d", i),
+			WorkspaceID: "ws-bench",
+			QueueID:     "q-1",
+			JobType:     "test",
+			Status:      domain.JobStatusRunning,
+		})
+	}
+}
+
+func BenchmarkMemoryStore_ListIncidents(b *testing.B) {
+	if os.Getenv("BENCHMARK") == "" {
+		b.Skip("set BENCHMARK=1 to run benchmarks")
+	}
+	store := memory.NewStore()
+	ctx := context.Background()
+
+	for i := 0; i < 500; i++ {
+		store.UpsertIncident(ctx, domain.Incident{
+			ID:          fmt.Sprintf("inc-%d", i),
+			WorkspaceID: "ws-bench",
+			IncType:     domain.IncidentType("backlog_spike"),
+			Severity:    domain.IncidentSeverity("sev2"),
+			Status:      domain.IncidentStatus("active"),
+			QueueIDs:    []string{"q-1"},
+			FirstSeenAt: time.Now(),
+		})
+	}
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		store.ListIncidents(ctx, domain.IncidentFilters{})
+	}
+}
