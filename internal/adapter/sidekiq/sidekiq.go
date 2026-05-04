@@ -23,17 +23,23 @@ import (
 
 // Config holds the connection and polling settings for the Sidekiq adapter.
 type Config struct {
-	RedisAddr       string
-	RedisPassword   string
-	RedisDB         int
-	RedisTLS        bool
-	SentinelAddrs   []string
-	SentinelMaster  string
-	PoolSize        int
-	Namespace       string
-	PollInterval    time.Duration
-	WorkspaceID     string
-	DemoMode        bool
+	RedisAddr        string
+	RedisPassword    string
+	RedisDB          int
+	RedisTLS         bool
+	SentinelAddrs    []string
+	SentinelMaster   string
+	SentinelPassword string
+	PoolSize         int
+	Namespace        string
+	PollInterval     time.Duration
+	WorkspaceID      string
+	DemoMode         bool
+	MaxRetries       int
+	DialTimeout      time.Duration
+	ReadTimeout      time.Duration
+	WriteTimeout     time.Duration
+	MinIdleConns     int
 }
 
 // SidekiqAdapter polls Sidekiq queues via Redis and emits normalized envelopes.
@@ -61,37 +67,61 @@ func New(cfg Config) *SidekiqAdapter {
 
 	a := &SidekiqAdapter{cfg: cfg}
 	if !cfg.DemoMode {
-		var tlsCfg *tls.Config
-		if cfg.RedisTLS {
-			tlsCfg = &tls.Config{MinVersion: tls.VersionTLS12}
-		}
-		if len(cfg.SentinelAddrs) > 0 && cfg.SentinelMaster != "" {
-			a.client = redis.NewFailoverClient(&redis.FailoverOptions{
-				MasterName:    cfg.SentinelMaster,
-				SentinelAddrs: cfg.SentinelAddrs,
-				Password:      cfg.RedisPassword,
-				DB:            cfg.RedisDB,
-				PoolSize:      cfg.PoolSize,
-				TLSConfig:     tlsCfg,
-			})
-		} else {
-			a.client = redis.NewClient(&redis.Options{
-				Addr:      cfg.RedisAddr,
-				Password:  cfg.RedisPassword,
-				DB:        cfg.RedisDB,
-				PoolSize:  cfg.PoolSize,
-				TLSConfig: tlsCfg,
-			})
-		}
-		a.managed = redisutil.NewManagedConnFromClient(a.client, redisutil.ConnConfig{
+		connCfg := redisutil.ConnConfig{
 			Addr:           cfg.RedisAddr,
 			Password:       cfg.RedisPassword,
 			DB:             cfg.RedisDB,
 			TLS:            cfg.RedisTLS,
 			SentinelAddrs:  cfg.SentinelAddrs,
 			SentinelMaster: cfg.SentinelMaster,
+			SentinelPassword: cfg.SentinelPassword,
 			PoolSize:       cfg.PoolSize,
-		})
+			MaxRetries:     cfg.MaxRetries,
+			DialTimeout:    cfg.DialTimeout,
+			ReadTimeout:    cfg.ReadTimeout,
+			WriteTimeout:   cfg.WriteTimeout,
+			MinIdleConns:   cfg.MinIdleConns,
+		}
+		connCfg.Defaults()
+
+		var tlsCfg *tls.Config
+		if cfg.RedisTLS {
+			tlsCfg = &tls.Config{MinVersion: tls.VersionTLS12}
+		}
+		if len(cfg.SentinelAddrs) > 0 && cfg.SentinelMaster != "" {
+			a.client = redis.NewFailoverClient(&redis.FailoverOptions{
+				MasterName:       cfg.SentinelMaster,
+				SentinelAddrs:    cfg.SentinelAddrs,
+				SentinelPassword: cfg.SentinelPassword,
+				Password:         cfg.RedisPassword,
+				DB:               cfg.RedisDB,
+				PoolSize:         connCfg.PoolSize,
+				MinIdleConns:     connCfg.MinIdleConns,
+				TLSConfig:        tlsCfg,
+				MaxRetries:       connCfg.MaxRetries,
+				MinRetryBackoff:  connCfg.MinRetryBackoff,
+				MaxRetryBackoff:  connCfg.MaxRetryBackoff,
+				DialTimeout:      connCfg.DialTimeout,
+				ReadTimeout:      connCfg.ReadTimeout,
+				WriteTimeout:     connCfg.WriteTimeout,
+			})
+		} else {
+			a.client = redis.NewClient(&redis.Options{
+				Addr:            cfg.RedisAddr,
+				Password:        cfg.RedisPassword,
+				DB:              cfg.RedisDB,
+				PoolSize:        connCfg.PoolSize,
+				MinIdleConns:    connCfg.MinIdleConns,
+				TLSConfig:       tlsCfg,
+				MaxRetries:      connCfg.MaxRetries,
+				MinRetryBackoff: connCfg.MinRetryBackoff,
+				MaxRetryBackoff: connCfg.MaxRetryBackoff,
+				DialTimeout:     connCfg.DialTimeout,
+				ReadTimeout:     connCfg.ReadTimeout,
+				WriteTimeout:    connCfg.WriteTimeout,
+			})
+		}
+		a.managed = redisutil.NewManagedConnFromClient(a.client, connCfg)
 	}
 	return a
 }

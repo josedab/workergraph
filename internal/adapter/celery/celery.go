@@ -23,18 +23,24 @@ import (
 
 // Config holds the connection and polling settings for the Celery adapter.
 type Config struct {
-	BrokerURL      string
-	ResultBackend  string
-	RedisAddr      string
-	RedisPassword  string
-	RedisDB        int
-	RedisTLS       bool
-	SentinelAddrs  []string
-	SentinelMaster string
-	PoolSize       int
-	PollInterval   time.Duration
-	WorkspaceID    string
-	DemoMode       bool
+	BrokerURL        string
+	ResultBackend    string
+	RedisAddr        string
+	RedisPassword    string
+	RedisDB          int
+	RedisTLS         bool
+	SentinelAddrs    []string
+	SentinelMaster   string
+	SentinelPassword string
+	PoolSize         int
+	PollInterval     time.Duration
+	WorkspaceID      string
+	DemoMode         bool
+	MaxRetries       int
+	DialTimeout      time.Duration
+	ReadTimeout      time.Duration
+	WriteTimeout     time.Duration
+	MinIdleConns     int
 }
 
 // CeleryAdapter polls Celery task state and emits normalized envelopes.
@@ -63,38 +69,62 @@ func New(cfg Config) *CeleryAdapter {
 		if addr == "" && cfg.BrokerURL != "" {
 			addr = parseBrokerAddr(cfg.BrokerURL)
 		}
+		connCfg := redisutil.ConnConfig{
+			Addr:             addr,
+			Password:         cfg.RedisPassword,
+			DB:               cfg.RedisDB,
+			TLS:              cfg.RedisTLS,
+			SentinelAddrs:    cfg.SentinelAddrs,
+			SentinelMaster:   cfg.SentinelMaster,
+			SentinelPassword: cfg.SentinelPassword,
+			PoolSize:         cfg.PoolSize,
+			MaxRetries:       cfg.MaxRetries,
+			DialTimeout:      cfg.DialTimeout,
+			ReadTimeout:      cfg.ReadTimeout,
+			WriteTimeout:     cfg.WriteTimeout,
+			MinIdleConns:     cfg.MinIdleConns,
+		}
+		connCfg.Defaults()
+
 		var tlsCfg *tls.Config
 		if cfg.RedisTLS {
 			tlsCfg = &tls.Config{MinVersion: tls.VersionTLS12}
 		}
 		if len(cfg.SentinelAddrs) > 0 && cfg.SentinelMaster != "" {
 			a.client = redis.NewFailoverClient(&redis.FailoverOptions{
-				MasterName:    cfg.SentinelMaster,
-				SentinelAddrs: cfg.SentinelAddrs,
-				Password:      cfg.RedisPassword,
-				DB:            cfg.RedisDB,
-				PoolSize:      cfg.PoolSize,
-				TLSConfig:     tlsCfg,
+				MasterName:       cfg.SentinelMaster,
+				SentinelAddrs:    cfg.SentinelAddrs,
+				SentinelPassword: cfg.SentinelPassword,
+				Password:         cfg.RedisPassword,
+				DB:               cfg.RedisDB,
+				PoolSize:         connCfg.PoolSize,
+				MinIdleConns:     connCfg.MinIdleConns,
+				TLSConfig:        tlsCfg,
+				MaxRetries:       connCfg.MaxRetries,
+				MinRetryBackoff:  connCfg.MinRetryBackoff,
+				MaxRetryBackoff:  connCfg.MaxRetryBackoff,
+				DialTimeout:      connCfg.DialTimeout,
+				ReadTimeout:      connCfg.ReadTimeout,
+				WriteTimeout:     connCfg.WriteTimeout,
 			})
 		} else if addr != "" {
 			a.client = redis.NewClient(&redis.Options{
-				Addr:      addr,
-				Password:  cfg.RedisPassword,
-				DB:        cfg.RedisDB,
-				PoolSize:  cfg.PoolSize,
-				TLSConfig: tlsCfg,
+				Addr:            addr,
+				Password:        cfg.RedisPassword,
+				DB:              cfg.RedisDB,
+				PoolSize:        connCfg.PoolSize,
+				MinIdleConns:    connCfg.MinIdleConns,
+				TLSConfig:       tlsCfg,
+				MaxRetries:      connCfg.MaxRetries,
+				MinRetryBackoff: connCfg.MinRetryBackoff,
+				MaxRetryBackoff: connCfg.MaxRetryBackoff,
+				DialTimeout:     connCfg.DialTimeout,
+				ReadTimeout:     connCfg.ReadTimeout,
+				WriteTimeout:    connCfg.WriteTimeout,
 			})
 		}
 		if a.client != nil {
-			a.managed = redisutil.NewManagedConnFromClient(a.client, redisutil.ConnConfig{
-				Addr:           addr,
-				Password:       cfg.RedisPassword,
-				DB:             cfg.RedisDB,
-				TLS:            cfg.RedisTLS,
-				SentinelAddrs:  cfg.SentinelAddrs,
-				SentinelMaster: cfg.SentinelMaster,
-				PoolSize:       cfg.PoolSize,
-			})
+			a.managed = redisutil.NewManagedConnFromClient(a.client, connCfg)
 		}
 	}
 	return a
