@@ -1458,6 +1458,10 @@ curl http://localhost:8080/v1/rooms/room-1/report
 
 ## Time-Travel Replay
 
+:::warning Requires time-travel engine
+The replay endpoints require the time-travel engine to be enabled. When the engine is not configured, all replay endpoints return **501 Not Implemented**. See [Configuration](../configuration/server-config.md) for setup details.
+:::
+
 ### POST /v1/replay/sessions
 
 Create a new replay session to time-travel through an incident's lifecycle.
@@ -1468,12 +1472,54 @@ curl -X POST http://localhost:8080/v1/replay/sessions \
   -d '{"incident_id":"incident-1","window_minutes":60}'
 ```
 
+**Response:**
+
+```json
+{
+  "data": {
+    "id": "rs_1234567890",
+    "workspace_id": "ws_123",
+    "start_time": "2026-01-01T00:00:00Z",
+    "end_time": "2026-01-01T01:00:00Z",
+    "steps": [
+      {
+        "index": 0,
+        "timestamp": "2026-01-01T00:00:00Z",
+        "event_id": "evt_123",
+        "event_type": "worker.assigned",
+        "entity_type": "worker",
+        "entity_id": "w_123",
+        "adapter": "sidekiq"
+      }
+    ],
+    "current_index": 0,
+    "total_steps": 10
+  }
+}
+```
+
 ### GET `/v1/replay/sessions/{session_id}`
 
 Get the current state of a replay session.
 
 ```bash
 curl http://localhost:8080/v1/replay/sessions/session-1
+```
+
+**Response:**
+
+```json
+{
+  "data": {
+    "id": "rs_1234567890",
+    "workspace_id": "ws_123",
+    "start_time": "2026-01-01T00:00:00Z",
+    "end_time": "2026-01-01T01:00:00Z",
+    "steps": [],
+    "current_index": 5,
+    "total_steps": 10
+  }
+}
 ```
 
 ### POST `/v1/replay/sessions/{session_id}/forward`
@@ -1484,12 +1530,58 @@ Step forward in the replay timeline.
 curl -X POST http://localhost:8080/v1/replay/sessions/session-1/forward
 ```
 
+**Response:**
+
+```json
+{
+  "data": {
+    "session_id": "rs_1234567890",
+    "step_index": 6,
+    "total_steps": 10,
+    "current_event": {
+      "index": 6,
+      "timestamp": "2026-01-01T00:06:00Z",
+      "event_id": "evt_129",
+      "event_type": "job.completed",
+      "entity_type": "job",
+      "entity_id": "job_456",
+      "adapter": "sidekiq"
+    },
+    "can_step_forward": true,
+    "can_step_backward": true
+  }
+}
+```
+
 ### POST `/v1/replay/sessions/{session_id}/backward`
 
 Step backward in the replay timeline.
 
 ```bash
 curl -X POST http://localhost:8080/v1/replay/sessions/session-1/backward
+```
+
+**Response:**
+
+```json
+{
+  "data": {
+    "session_id": "rs_1234567890",
+    "step_index": 4,
+    "total_steps": 10,
+    "current_event": {
+      "index": 4,
+      "timestamp": "2026-01-01T00:04:00Z",
+      "event_id": "evt_127",
+      "event_type": "queue.backlog_spike",
+      "entity_type": "queue",
+      "entity_id": "q_orders",
+      "adapter": "sidekiq"
+    },
+    "can_step_forward": true,
+    "can_step_backward": true
+  }
+}
 ```
 
 ### POST `/v1/replay/sessions/{session_id}/jump`
@@ -1500,6 +1592,29 @@ Jump to a specific point in the replay timeline.
 curl -X POST http://localhost:8080/v1/replay/sessions/session-1/jump \
   -H 'Content-Type: application/json' \
   -d '{"timestamp":"2025-05-02T15:30:00Z"}'
+```
+
+**Response:**
+
+```json
+{
+  "data": {
+    "session_id": "rs_1234567890",
+    "step_index": 7,
+    "total_steps": 10,
+    "current_event": {
+      "index": 7,
+      "timestamp": "2025-05-02T15:30:00Z",
+      "event_id": "evt_130",
+      "event_type": "incident.resolved",
+      "entity_type": "incident",
+      "entity_id": "inc_789",
+      "adapter": "sidekiq"
+    },
+    "can_step_forward": true,
+    "can_step_backward": true
+  }
+}
 ```
 
 ---
