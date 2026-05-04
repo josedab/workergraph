@@ -44,7 +44,7 @@ const status = await client.health();
 
 ## API Reference
 
-### `listQueues(params?)`
+### `listQueues(params?): Promise<PaginatedResponse<Queue>>`
 
 List queues with optional filters.
 
@@ -52,7 +52,7 @@ List queues with optional filters.
 const queues = await client.listQueues({ status: "degraded", limit: 10, offset: 0 });
 ```
 
-### `getQueue(queueId)`
+### `getQueue(queueId): Promise<{ data: Queue }>`
 
 Get a single queue by ID.
 
@@ -60,7 +60,7 @@ Get a single queue by ID.
 const queue = await client.getQueue("orders");
 ```
 
-### `listIncidents(params?)`
+### `listIncidents(params?): Promise<PaginatedResponse<Incident>>`
 
 List incidents with optional filters.
 
@@ -68,7 +68,7 @@ List incidents with optional filters.
 const incidents = await client.listIncidents({ status: "open", severity: "critical", limit: 5 });
 ```
 
-### `listIncidentClusters()`
+### `listIncidentClusters(): Promise<PaginatedResponse<any>>`
 
 List correlated incident clusters.
 
@@ -76,7 +76,7 @@ List correlated incident clusters.
 const clusters = await client.listIncidentClusters();
 ```
 
-### `createDeployment(deployment)`
+### `createDeployment(deployment): Promise<{ data: Deployment }>`
 
 Record a deployment event.
 
@@ -88,7 +88,7 @@ const result = await client.createDeployment({
 });
 ```
 
-### `listSLOs()`
+### `listSLOs(): Promise<PaginatedResponse<SLO>>`
 
 List all SLO definitions.
 
@@ -96,7 +96,7 @@ List all SLO definitions.
 const slos = await client.listSLOs();
 ```
 
-### `createSLO(slo)`
+### `createSLO(slo): Promise<{ data: SLO }>`
 
 Create a new SLO.
 
@@ -110,12 +110,85 @@ const slo = await client.createSLO({
 });
 ```
 
-### `health()`
+### `health(): Promise<any>`
 
 Check server health status.
 
 ```typescript
 const status = await client.health();
+```
+
+## Types
+
+### `Queue`
+
+```typescript
+interface Queue {
+  id: string;
+  name: string;
+  status: string;
+  risk_score: number;
+  backlog_depth: number;
+  retry_rate: number;
+  technology: string;
+  environment: string;
+}
+```
+
+### `Incident`
+
+```typescript
+interface Incident {
+  id: string;
+  inc_type: string;
+  severity: string;
+  status: string;
+  queue_ids: string[];
+  fingerprint: string;
+  cluster_id: string;
+}
+```
+
+### `SLO`
+
+```typescript
+interface SLO {
+  id: string;
+  name: string;
+  queue_id: string;
+  metric: string;
+  target: number;
+  window: string;
+}
+```
+
+### `Deployment`
+
+```typescript
+interface Deployment {
+  id: string;
+  service: string;
+  sha: string;
+  environment: string;
+}
+```
+
+### `PaginatedResponse<T>`
+
+```typescript
+interface PaginatedResponse<T> {
+  data: T[];
+  total: number;
+}
+```
+
+### `WorkerGraphError`
+
+```typescript
+class WorkerGraphError extends Error {
+  statusCode: number;
+  message: string;
+}
 ```
 
 ## Error Handling
