@@ -171,9 +171,11 @@ make run
 | `/v1/incidents/{incident_id}/root-cause` | GET | Root cause analysis for an incident |
 | `/v1/incidents/{incident_id}/correlations` | GET | Correlated incidents and deployment events |
 | `/v1/incidents/{incident_id}/cascade` | GET | Cascading failure analysis for an incident |
+| `/v1/incidents/{incident_id}/correlation-graph` | GET | Correlation graph for an incident showing causal relationships |
 | `/v1/incidents/{incident_id}/action` | POST | Execute an action on an incident (acknowledge, escalate, resolve) |
 | `/v1/incidents/clusters` | GET | Clusters of correlated incidents |
 | `/v1/correlations/cascades` | GET | Analyze all incidents for cascading failure patterns |
+| `/v1/correlations/query` | GET | Query correlations with filters for time range, severity, and type |
 | `/v1/policies` | GET | List configured policies |
 | `/v1/adapters/health` | GET | Inspect registered adapter health |
 | `/v1/adapters/register` | POST | Register a runtime adapter |
