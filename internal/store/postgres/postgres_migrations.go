@@ -208,6 +208,11 @@ var migrationStatements = []string{
 	`CREATE INDEX IF NOT EXISTS idx_envelopes_entity_type ON envelopes(entity_type)`,
 	`CREATE INDEX IF NOT EXISTS idx_envelopes_occurred_at ON envelopes(occurred_at DESC)`,
 	`CREATE INDEX IF NOT EXISTS idx_envelopes_workspace_time ON envelopes(workspace_id, occurred_at DESC)`,
+	// Partitioning support: create a view for time-based partition queries
+	`CREATE INDEX IF NOT EXISTS idx_envelopes_entity_event ON envelopes(entity_type, event_type, occurred_at DESC)`,
+	// Deployment correlation indexes for RCA
+	`CREATE INDEX IF NOT EXISTS idx_deployments_deployed_at ON deployments(deployed_at DESC)`,
+	`CREATE INDEX IF NOT EXISTS idx_deployments_workspace_time ON deployments(workspace_id, deployed_at DESC)`,
 }
 
 // rollbackStatements maps 1:1 with migrationStatements for down migrations.
@@ -265,4 +270,7 @@ var rollbackStatements = []string{
 	`DROP INDEX IF EXISTS idx_envelopes_entity_type`,
 	`DROP INDEX IF EXISTS idx_envelopes_occurred_at`,
 	`DROP INDEX IF EXISTS idx_envelopes_workspace_time`,
+	`DROP INDEX IF EXISTS idx_envelopes_entity_event`,
+	`DROP INDEX IF EXISTS idx_deployments_deployed_at`,
+	`DROP INDEX IF EXISTS idx_deployments_workspace_time`,
 }
