@@ -127,10 +127,6 @@ The following hard limits apply across the system:
 
 ## PostgreSQL Migration
 
-:::warning
-The PostgreSQL driver is currently a stub — all store operations return `errNotImplemented`. These notes are for future reference when the driver is implemented.
-:::
-
 **Common gotchas**:
 
 1. **DSN format**: The DSN must be a valid PostgreSQL connection string:

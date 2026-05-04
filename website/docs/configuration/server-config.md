@@ -64,11 +64,7 @@ log:
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `driver` | string | `memory` | store backend selector |
-| `dsn` | string | `""` | backend connection string placeholder |
-
-:::warning PostgreSQL driver is a placeholder
-The `postgres` driver (`internal/store/postgres`) is a **stub implementation** — every method returns `errNotImplemented`. Setting `WG_DATABASE_DRIVER=postgres` will compile and connect to the database, but all store operations will fail at runtime. Use `memory` (the default) for all current deployments. PostgreSQL support is planned for a future release.
-:::
+| `dsn` | string | `""` | database connection string (e.g. PostgreSQL DSN) |
 
 ### `adapters`
 
@@ -219,5 +215,11 @@ The following fields are available in the YAML configuration but do not currentl
 | `adapters.bullmq.redis_tls` | bool | `false` | enable TLS for BullMQ Redis connection |
 | `adapters.bullmq.demo_mode` | bool | `false` | generate synthetic data for demos |
 | `adapters.bullmq.queue_names` | string[] | `[]` | explicit BullMQ queue names to monitor |
+| `notifications.alert_routing.enabled` | bool | `false` | enable intelligent alert routing engine |
+| `notifications.alert_routing.fatigue_window` | string | `""` | time window for alert fatigue detection (Go duration) |
+| `notifications.alert_routing.fatigue_threshold` | int | `0` | number of alerts in window before triggering fatigue suppression |
+| `notifications.alert_routing.flapping_threshold` | int | `0` | number of state changes before marking an alert as flapping |
+| `notifications.alert_routing.auto_snooze_duration` | string | `""` | duration to auto-snooze fatigued/flapping alerts (Go duration) |
+| `notifications.alert_routing.escalation_check` | string | `""` | interval for checking escalation SLA breaches (Go duration) |
 
 :::
