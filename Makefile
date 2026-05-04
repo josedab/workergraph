@@ -1,4 +1,4 @@
-.PHONY: build test test-all test-integration test-sdk lint lint-fix lint-all run clean docker docker-up docker-down docker-logs fmt fmt-all vet dashboard-dev test-dashboard run-dashboard run-all seed seed-all check check-all test-coverage dev install-hooks doctor setup test-single bench test-watch install-tools validate-api validate graph changelog help check-fast
+.PHONY: build test test-all test-integration test-sdk lint lint-fix lint-all run clean docker docker-up docker-down docker-logs fmt fmt-all vet dashboard-dev test-dashboard run-dashboard run-all seed seed-all check check-all test-coverage dev install-hooks doctor setup test-single bench test-watch install-tools validate-api api-docs validate graph changelog help check-fast
 
 VERSION ?= 0.1.0
 RUN_ALL_TIMEOUT ?= 30
@@ -255,6 +255,9 @@ install-tools: ## Install optional dev tools (air, golangci-lint, entr, git-clif
 
 validate-api: ## Validate OpenAPI spec
 	npx --yes @redocly/cli lint api/openapi.yaml
+
+api-docs: ## Generate interactive API docs from OpenAPI spec
+	npx --yes @redocly/cli build-docs api/openapi.yaml -o website/static/api/index.html
 
 graph: ## Generate package dependency graph (requires dot from Graphviz)
 	@if command -v dot >/dev/null 2>&1; then \
