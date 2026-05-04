@@ -26,10 +26,16 @@ type ConnConfig struct {
 	SentinelMaster string   `yaml:"sentinel_master" json:"sentinel_master"`
 	PoolSize       int      `yaml:"pool_size" json:"pool_size"`
 
+	SentinelPassword string `yaml:"sentinel_password" json:"sentinel_password"`
+
 	HealthCheckInterval time.Duration `yaml:"health_check_interval" json:"health_check_interval"`
 	MaxRetries          int           `yaml:"max_retries" json:"max_retries"`
 	MinRetryBackoff     time.Duration `yaml:"min_retry_backoff" json:"min_retry_backoff"`
 	MaxRetryBackoff     time.Duration `yaml:"max_retry_backoff" json:"max_retry_backoff"`
+	DialTimeout         time.Duration `yaml:"dial_timeout" json:"dial_timeout"`
+	ReadTimeout         time.Duration `yaml:"read_timeout" json:"read_timeout"`
+	WriteTimeout        time.Duration `yaml:"write_timeout" json:"write_timeout"`
+	MinIdleConns        int           `yaml:"min_idle_conns" json:"min_idle_conns"`
 }
 
 // Defaults applies default values to the configuration.
@@ -48,6 +54,18 @@ func (c *ConnConfig) Defaults() {
 	}
 	if c.MaxRetryBackoff <= 0 {
 		c.MaxRetryBackoff = 3 * time.Second
+	}
+	if c.DialTimeout <= 0 {
+		c.DialTimeout = 5 * time.Second
+	}
+	if c.ReadTimeout <= 0 {
+		c.ReadTimeout = 3 * time.Second
+	}
+	if c.WriteTimeout <= 0 {
+		c.WriteTimeout = 3 * time.Second
+	}
+	if c.MinIdleConns <= 0 {
+		c.MinIdleConns = 2
 	}
 }
 
@@ -170,15 +188,20 @@ func (mc *ManagedConn) connect() error {
 	var client redis.UniversalClient
 	if len(mc.cfg.SentinelAddrs) > 0 && mc.cfg.SentinelMaster != "" {
 		client = redis.NewFailoverClient(&redis.FailoverOptions{
-			MasterName:      mc.cfg.SentinelMaster,
-			SentinelAddrs:   mc.cfg.SentinelAddrs,
-			Password:        mc.cfg.Password,
-			DB:              mc.cfg.DB,
-			PoolSize:        mc.cfg.PoolSize,
-			TLSConfig:       tlsCfg,
-			MaxRetries:      mc.cfg.MaxRetries,
-			MinRetryBackoff: mc.cfg.MinRetryBackoff,
-			MaxRetryBackoff: mc.cfg.MaxRetryBackoff,
+			MasterName:       mc.cfg.SentinelMaster,
+			SentinelAddrs:    mc.cfg.SentinelAddrs,
+			SentinelPassword: mc.cfg.SentinelPassword,
+			Password:         mc.cfg.Password,
+			DB:               mc.cfg.DB,
+			PoolSize:         mc.cfg.PoolSize,
+			MinIdleConns:     mc.cfg.MinIdleConns,
+			TLSConfig:        tlsCfg,
+			MaxRetries:       mc.cfg.MaxRetries,
+			MinRetryBackoff:  mc.cfg.MinRetryBackoff,
+			MaxRetryBackoff:  mc.cfg.MaxRetryBackoff,
+			DialTimeout:      mc.cfg.DialTimeout,
+			ReadTimeout:      mc.cfg.ReadTimeout,
+			WriteTimeout:     mc.cfg.WriteTimeout,
 		})
 	} else {
 		client = redis.NewClient(&redis.Options{
@@ -186,10 +209,14 @@ func (mc *ManagedConn) connect() error {
 			Password:        mc.cfg.Password,
 			DB:              mc.cfg.DB,
 			PoolSize:        mc.cfg.PoolSize,
+			MinIdleConns:    mc.cfg.MinIdleConns,
 			TLSConfig:       tlsCfg,
 			MaxRetries:      mc.cfg.MaxRetries,
 			MinRetryBackoff: mc.cfg.MinRetryBackoff,
 			MaxRetryBackoff: mc.cfg.MaxRetryBackoff,
+			DialTimeout:     mc.cfg.DialTimeout,
+			ReadTimeout:     mc.cfg.ReadTimeout,
+			WriteTimeout:    mc.cfg.WriteTimeout,
 		})
 	}
 
