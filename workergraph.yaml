@@ -87,6 +87,10 @@ adapters:
 #   pagerduty:
 #     enabled: false
 #     routing_key: "your-pagerduty-routing-key"
+#   opsgenie:
+#     enabled: false
+#     api_key: "your-opsgenie-api-key"
+#     api_url: "https://api.opsgenie.com"
 #   webhook:
 #     enabled: false
 #     url: "https://example.com/webhook"

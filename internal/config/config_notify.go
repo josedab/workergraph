@@ -7,6 +7,7 @@ package config
 type NotificationsConfig struct {
 	Slack        SlackNotifyConfig     `yaml:"slack"`
 	PagerDuty    PagerDutyNotifyConfig `yaml:"pagerduty"`
+	OpsGenie     OpsGenieNotifyConfig  `yaml:"opsgenie"`
 	Webhook      WebhookNotifyConfig   `yaml:"webhook"`
 	Routing      []NotifyRoutingRule   `yaml:"routing"`
 	AlertRouting AlertRoutingConfig    `yaml:"alert_routing"`
@@ -24,22 +25,29 @@ type AlertRoutingConfig struct {
 
 // SlackNotifyConfig configures Slack notifications.
 type SlackNotifyConfig struct {
-	Enabled    bool   `yaml:"enabled"`
-	WebhookURL string `yaml:"webhook_url"`
-	Channel    string `yaml:"channel"`
-	BotToken   string `yaml:"bot_token"`
+	Enabled    bool   `yaml:"enabled" env:"WG_NOTIFY_SLACK_ENABLED"`
+	WebhookURL string `yaml:"webhook_url" env:"WG_NOTIFY_SLACK_WEBHOOK_URL"`
+	Channel    string `yaml:"channel" env:"WG_NOTIFY_SLACK_CHANNEL"`
+	BotToken   string `yaml:"bot_token" env:"WG_NOTIFY_SLACK_BOT_TOKEN"`
 }
 
 // PagerDutyNotifyConfig configures PagerDuty notifications.
 type PagerDutyNotifyConfig struct {
-	Enabled    bool   `yaml:"enabled"`
-	RoutingKey string `yaml:"routing_key"`
+	Enabled    bool   `yaml:"enabled" env:"WG_NOTIFY_PAGERDUTY_ENABLED"`
+	RoutingKey string `yaml:"routing_key" env:"WG_NOTIFY_PAGERDUTY_ROUTING_KEY"`
+}
+
+// OpsGenieNotifyConfig configures OpsGenie notifications via Alerts API v2.
+type OpsGenieNotifyConfig struct {
+	Enabled bool   `yaml:"enabled" env:"WG_NOTIFY_OPSGENIE_ENABLED"`
+	APIKey  string `yaml:"api_key" env:"WG_NOTIFY_OPSGENIE_API_KEY"`
+	APIURL  string `yaml:"api_url" env:"WG_NOTIFY_OPSGENIE_API_URL"`
 }
 
 // WebhookNotifyConfig configures generic webhook notifications.
 type WebhookNotifyConfig struct {
-	Enabled bool              `yaml:"enabled"`
-	URL     string            `yaml:"url"`
+	Enabled bool              `yaml:"enabled" env:"WG_NOTIFY_WEBHOOK_ENABLED"`
+	URL     string            `yaml:"url" env:"WG_NOTIFY_WEBHOOK_URL"`
 	Headers map[string]string `yaml:"headers"`
 }
 
