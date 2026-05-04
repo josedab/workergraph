@@ -24,6 +24,7 @@ Today, the repository provides the core control-plane building blocks: demo adap
 - **REST & GraphQL APIs** — HTTP APIs for operational queries, drill-downs, and graph exploration.
 - **Dashboard** — A Next.js dashboard is included under `web/dashboard` and can run locally or via Docker Compose.
 - **Policy Engine** — Basic policy and remediation-plan types exist today, with richer governance workflows on the roadmap.
+- **Notification Channels** — Incident notifications via **Slack**, **PagerDuty**, **OpsGenie**, and generic **webhooks** with severity-based routing.
 - **Audit Trail** — Audit entry storage is part of the data model and REST workflows.
 
 ## Dashboard Preview
@@ -210,11 +211,11 @@ make run
 | `/v1/traces` | GET | List correlation IDs of cross-queue transactions |
 | `/v1/traces/{correlation_id}` | GET | Trace a cross-queue transaction by correlation ID |
 | **Time-Travel Replay** | | |
-| `/v1/replay/sessions` | POST | Create a new replay session |
-| `/v1/replay/sessions/{session_id}` | GET | Get replay session state |
-| `/v1/replay/sessions/{session_id}/forward` | POST | Step forward in a replay session |
-| `/v1/replay/sessions/{session_id}/backward` | POST | Step backward in a replay session |
-| `/v1/replay/sessions/{session_id}/jump` | POST | Jump to a specific point in a replay session |
+| `/v1/replay/sessions` | POST | Create a new replay session *(requires time-travel engine)* |
+| `/v1/replay/sessions/{session_id}` | GET | Get replay session state *(requires time-travel engine)* |
+| `/v1/replay/sessions/{session_id}/forward` | POST | Step forward in a replay session *(requires time-travel engine)* |
+| `/v1/replay/sessions/{session_id}/backward` | POST | Step backward in a replay session *(requires time-travel engine)* |
+| `/v1/replay/sessions/{session_id}/jump` | POST | Jump to a specific point in a replay session *(requires time-travel engine)* |
 | **War Rooms** | | |
 | `/v1/rooms` | GET | List active war rooms |
 | `/v1/rooms` | POST | Create a new war room |
@@ -322,10 +323,8 @@ server:
     - "*"
 
 database:
-  driver: memory               # Current OSS default store
-  dsn: ""                      # Placeholder for persistent backends
-  # NOTE: The "postgres" driver is a stub — all operations return "not implemented".
-  # Use "memory" for all current deployments.
+  driver: memory               # Current OSS default store (also supports "postgres")
+  dsn: ""                      # Database connection string (used with postgres driver)
 
 adapters:
   sidekiq:
