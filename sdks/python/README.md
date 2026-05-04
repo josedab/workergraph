@@ -47,7 +47,7 @@ status = client.health()
 
 ## API Reference
 
-### `list_queues(status="", limit=0, offset=0)`
+### `list_queues(status="", limit=0, offset=0) -> PaginatedResponse`
 
 List queues with optional filters. Returns a `PaginatedResponse` of `Queue` objects.
 
@@ -55,7 +55,7 @@ List queues with optional filters. Returns a `PaginatedResponse` of `Queue` obje
 queues = client.list_queues(status="degraded", limit=10)
 ```
 
-### `get_queue(queue_id)`
+### `get_queue(queue_id) -> Queue`
 
 Get a single queue by ID. Returns a `Queue`.
 
@@ -63,7 +63,7 @@ Get a single queue by ID. Returns a `Queue`.
 queue = client.get_queue("orders")
 ```
 
-### `list_incidents(status="", severity="", limit=0)`
+### `list_incidents(status="", severity="", limit=0) -> PaginatedResponse`
 
 List incidents with optional filters. Returns a `PaginatedResponse` of `Incident` objects.
 
@@ -71,7 +71,7 @@ List incidents with optional filters. Returns a `PaginatedResponse` of `Incident
 incidents = client.list_incidents(status="open", severity="critical")
 ```
 
-### `get_incident(incident_id)`
+### `get_incident(incident_id) -> Incident`
 
 Get a single incident by ID. Returns an `Incident`.
 
@@ -79,7 +79,7 @@ Get a single incident by ID. Returns an `Incident`.
 incident = client.get_incident("inc-123")
 ```
 
-### `list_incident_clusters()`
+### `list_incident_clusters() -> PaginatedResponse`
 
 List correlated incident clusters.
 
@@ -87,7 +87,7 @@ List correlated incident clusters.
 clusters = client.list_incident_clusters()
 ```
 
-### `create_deployment(service, sha, environment="", source="python-sdk")`
+### `create_deployment(service, sha, environment="", source="python-sdk") -> dict`
 
 Record a deployment event.
 
@@ -99,7 +99,7 @@ client.create_deployment(
 )
 ```
 
-### `list_slos()`
+### `list_slos() -> PaginatedResponse`
 
 List all SLO definitions.
 
@@ -107,7 +107,7 @@ List all SLO definitions.
 slos = client.list_slos()
 ```
 
-### `create_slo(name, queue_id, metric, target, window="7d")`
+### `create_slo(name, queue_id, metric, target, window="7d") -> dict`
 
 Create a new SLO.
 
@@ -121,7 +121,7 @@ client.create_slo(
 )
 ```
 
-### `health()`
+### `health() -> dict`
 
 Check server health status.
 
@@ -136,6 +136,9 @@ status = client.health()
 | `Queue` | `id`, `name`, `status`, `risk_score`, `backlog_depth`, `retry_rate`, `technology`, `environment` |
 | `Incident` | `id`, `inc_type`, `severity`, `status`, `queue_ids`, `fingerprint`, `cluster_id` |
 | `SLO` | `id`, `name`, `queue_id`, `metric`, `target`, `window` |
+| `Deployment` | `id`, `service`, `sha`, `environment` |
+| `PaginatedResponse` | `data` (list), `total` (int) |
+| `Config` | `server_url`, `api_key`, `workspace_id`, `timeout`, `max_retries`, `retry_delay` |
 
 ## Error Handling
 
