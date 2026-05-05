@@ -283,7 +283,8 @@ func validateResource(r PolicyResource) error {
 		return fmt.Errorf("gitops: resource metadata.name is required")
 	}
 	switch r.Kind {
-	case PolicyKindDetector, PolicyKindPlaybook, PolicyKindSLO, PolicyKindRouting, PolicyKindBaseline:
+	case PolicyKindDetector, PolicyKindPlaybook, PolicyKindSLO, PolicyKindRouting, PolicyKindBaseline,
+		PolicyKindAdapter, PolicyKindAlertRule:
 		// valid
 	default:
 		return fmt.Errorf("gitops: unknown resource kind %q", r.Kind)
