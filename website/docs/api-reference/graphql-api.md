@@ -15,13 +15,15 @@ http://localhost:8080/graphql
 
 ## Available root queries
 
-- `queues(environment, status, riskLevel)`
-- `queue(id)`
-- `jobs(queueID, status)`
-- `job(id)`
-- `workers(poolID, status)`
-- `incidents(status, severity)`
-- `policies`
+| Query | Arguments | Description |
+|-------|-----------|-------------|
+| `queues` | `environment`, `status`, `riskLevel` | List queues. `riskLevel` filters by risk tier: `"low"`, `"medium"`, `"high"`, `"critical"` |
+| `queue` | `id` | Fetch a single queue by ID |
+| `jobs` | `queueID`, `status` | List jobs, optionally filtered by queue and status |
+| `job` | `id` | Fetch a single job by ID |
+| `workers` | `poolID`, `status` | List workers, optionally filtered by pool and status |
+| `incidents` | `status`, `severity` | List incidents, optionally filtered by status and severity |
+| `policies` | — | List all configured policies |
 
 ## Queue query
 
