@@ -51,7 +51,7 @@ func main() {
 		},
 	}
 	root.PersistentFlags().BoolVar(&debug, "debug", false, "enable debug logging for HTTP requests")
-	root.AddCommand(newServeCommand(), newVersionCommand(), newQueryCommand(), newAdapterCommand(), newMCPCommand(), newPluginCommand(), newApplyCommand(), newDriftCommand())
+	root.AddCommand(newServeCommand(), newVersionCommand(), newQueryCommand(), newAdapterCommand(), newMCPCommand(), newPluginCommand(), newApplyCommand(), newDiffCommand(), newPlanCommand(), newDriftCommand())
 	if err := root.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -397,6 +397,94 @@ func newApplyCommand() *cobra.Command {
 	}
 	cmd.Flags().StringVarP(&filePath, "file", "f", "", "path to policy file or directory")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "preview changes without applying")
+	return cmd
+}
+
+func newDiffCommand() *cobra.Command {
+	var filePath string
+	cmd := &cobra.Command{
+		Use:   "diff",
+		Short: "Show differences between local config and applied state",
+		RunE: func(_ *cobra.Command, _ []string) error {
+			if filePath == "" {
+				return fmt.Errorf("--file or -f flag is required")
+			}
+			engine := gitops.NewEngine()
+
+			info, err := os.Stat(filePath)
+			if err != nil {
+				return fmt.Errorf("cannot access %s: %w", filePath, err)
+			}
+
+			var resources []gitops.PolicyResource
+			if info.IsDir() {
+				resources, err = engine.LoadDirectory(filePath)
+			} else {
+				resources, err = engine.LoadFile(filePath)
+			}
+			if err != nil {
+				return err
+			}
+
+			diffs := engine.Diff(resources)
+			if len(diffs) == 0 {
+				fmt.Println("✓ No differences found")
+				return nil
+			}
+
+			fmt.Printf("%d difference(s):\n", len(diffs))
+			for _, d := range diffs {
+				switch d.Action {
+				case "create":
+					fmt.Printf("  + %s/%s (new resource)\n", d.ResourceKind, d.ResourceName)
+				case "update":
+					fmt.Printf("  ~ %s/%s field=%s: %s → %s\n", d.ResourceKind, d.ResourceName, d.Field, d.CurrentValue, d.DesiredValue)
+				case "delete":
+					fmt.Printf("  - %s/%s (removed)\n", d.ResourceKind, d.ResourceName)
+				}
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVarP(&filePath, "file", "f", "", "path to policy file or directory")
+	return cmd
+}
+
+func newPlanCommand() *cobra.Command {
+	var filePath string
+	cmd := &cobra.Command{
+		Use:   "plan",
+		Short: "Preview changes that would be applied (dry-run)",
+		RunE: func(_ *cobra.Command, _ []string) error {
+			if filePath == "" {
+				return fmt.Errorf("--file or -f flag is required")
+			}
+			engine := gitops.NewEngine()
+
+			result, err := engine.Plan(filePath)
+			if err != nil {
+				return err
+			}
+
+			if len(result.Changes) == 0 {
+				fmt.Println("✓ No changes would be made")
+				return nil
+			}
+
+			fmt.Printf("Plan: %d to create, %d to update, %d unchanged\n",
+				result.Creates, result.Updates, result.NoChange)
+			for _, d := range result.Changes {
+				switch d.Action {
+				case "create":
+					fmt.Printf("  + %s/%s\n", d.ResourceKind, d.ResourceName)
+				case "update":
+					fmt.Printf("  ~ %s/%s.%s: %s → %s\n", d.ResourceKind, d.ResourceName, d.Field, d.CurrentValue, d.DesiredValue)
+				}
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVarP(&filePath, "file", "f", "", "path to config directory")
 	return cmd
 }
 
