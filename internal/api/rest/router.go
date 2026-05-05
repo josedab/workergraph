@@ -56,6 +56,9 @@ func NewRouter(h *Handler, cfg RouterConfig) http.Handler {
 	r.Get("/v1/incidents", h.ListIncidents)
 	r.Get("/v1/incidents/{incident_id}", h.GetIncident)
 	r.Get("/v1/incidents/{incident_id}/root-cause", h.GetIncidentRootCause)
+	r.Post("/v1/incidents/{incident_id}/root-cause/feedback", h.SubmitRCAFeedback)
+	r.Get("/v1/incidents/{incident_id}/root-cause/feedback", h.GetRCAFeedback)
+	r.Get("/v1/rca/feedback/stats", h.GetRCAFeedbackStats)
 	r.Get("/v1/incidents/clusters", h.ListIncidentClusters)
 	r.Post("/v1/incidents/{incident_id}/action", h.IncidentAction)
 	r.Get("/v1/incidents/{incident_id}/correlations", h.GetIncidentCorrelations)
@@ -76,7 +79,10 @@ func NewRouter(h *Handler, cfg RouterConfig) http.Handler {
 
 	// Transaction trace routes
 	r.Get("/v1/traces", h.ListTraces)
+	r.Get("/v1/traces/slos", h.ListTransactionSLOs)
+	r.Post("/v1/traces/slos", h.CreateTransactionSLO)
 	r.Get("/v1/traces/{correlation_id}", h.GetTrace)
+	r.Get("/v1/traces/{correlation_id}/flow", h.GetTransactionFlow)
 
 	// Time-travel replay routes
 	r.Post("/v1/replay/sessions", h.CreateReplaySession)
@@ -142,6 +148,7 @@ func NewRouter(h *Handler, cfg RouterConfig) http.Handler {
 	r.Post("/v1/alerts/{incident_id}/acknowledge", h.AcknowledgeAlert)
 	r.Post("/v1/alerts/{fingerprint}/snooze", h.SnoozeAlert)
 	r.Get("/v1/alerts/fatigue/{fingerprint}", h.GetAlertFatigue)
+	r.Get("/v1/alerts/fatigue/report", h.GetAlertFatigueReport)
 
 	// Anomaly fingerprinting endpoints
 	r.Get("/v1/fingerprints", h.ListFingerprints)
@@ -183,6 +190,17 @@ func NewRouter(h *Handler, cfg RouterConfig) http.Handler {
 	r.Get("/v1/plugins/{name}/{version}", h.GetPlugin)
 	r.Delete("/v1/plugins/{name}/{version}", h.RemovePlugin)
 	r.Get("/v1/marketplace/plugins", h.SearchMarketplace)
+
+	// Chaos engineering and GameDay routes
+	chaosH := NewChaosHandler()
+	r.Post("/v1/chaos/faults", chaosH.InjectFault)
+	r.Get("/v1/chaos/faults", chaosH.ListFaults)
+	r.Delete("/v1/chaos/faults/{id}", chaosH.AbortFault)
+	r.Post("/v1/gameday", chaosH.CreateGameDay)
+	r.Get("/v1/gameday", chaosH.ListGameDays)
+	r.Get("/v1/gameday/{id}", chaosH.GetGameDay)
+	r.Post("/v1/gameday/{id}/start", chaosH.StartGameDay)
+	r.Post("/v1/gameday/{id}/abort", chaosH.AbortGameDay)
 
 	return r
 }

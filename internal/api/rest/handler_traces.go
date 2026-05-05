@@ -5,6 +5,8 @@ package rest
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -99,4 +101,68 @@ func (h *Handler) traceOwnedByWorkspace(ctx context.Context, txn *trace.Transact
 		}
 	}
 	return false
+}
+
+// GetTransactionFlow handles GET /v1/traces/{correlation_id}/flow.
+func (h *Handler) GetTransactionFlow(w http.ResponseWriter, r *http.Request) {
+	correlationID := chi.URLParam(r, "correlation_id")
+	if correlationID == "" {
+		writeError(w, http.StatusBadRequest, "correlation_id is required")
+		return
+	}
+	if h.lineageTracker == nil {
+		writeError(w, http.StatusServiceUnavailable, "lineage tracking not available")
+		return
+	}
+	flow, err := h.lineageTracker.BuildFlow(r.Context(), correlationID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": flow})
+}
+
+// ListTransactionSLOs handles GET /v1/traces/slos.
+func (h *Handler) ListTransactionSLOs(w http.ResponseWriter, _ *http.Request) {
+	if h.lineageTracker == nil {
+		writeError(w, http.StatusServiceUnavailable, "lineage tracking not available")
+		return
+	}
+	slos := h.lineageTracker.ListSLOs()
+	writeJSON(w, http.StatusOK, map[string]any{"data": slos})
+}
+
+// CreateTransactionSLO handles POST /v1/traces/slos.
+func (h *Handler) CreateTransactionSLO(w http.ResponseWriter, r *http.Request) {
+	if h.lineageTracker == nil {
+		writeError(w, http.StatusServiceUnavailable, "lineage tracking not available")
+		return
+	}
+	var req struct {
+		ID          string   `json:"id"`
+		Name        string   `json:"name"`
+		Description string   `json:"description"`
+		MaxLatencyMs int64   `json:"max_latency_ms"`
+		QueuePath   []string `json:"queue_path,omitempty"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	if req.Name == "" || req.MaxLatencyMs <= 0 {
+		writeError(w, http.StatusBadRequest, "name and max_latency_ms are required")
+		return
+	}
+	if req.ID == "" {
+		req.ID = fmt.Sprintf("txn-slo-%d", time.Now().UnixNano()%100000)
+	}
+	slo := trace.TransactionSLO{
+		ID:          req.ID,
+		Name:        req.Name,
+		Description: req.Description,
+		MaxLatency:  time.Duration(req.MaxLatencyMs) * time.Millisecond,
+		QueuePath:   req.QueuePath,
+	}
+	h.lineageTracker.AddSLO(slo)
+	writeJSON(w, http.StatusCreated, map[string]any{"data": slo})
 }
