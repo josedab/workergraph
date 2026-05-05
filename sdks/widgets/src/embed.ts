@@ -1,8 +1,10 @@
 import { QueueHealthBadge } from "./queue-health-badge.js";
 import { IncidentFeed } from "./incident-feed.js";
 import { SLOGauge } from "./slo-gauge.js";
+import { MiniTopology } from "./mini-topology.js";
+import { CostSparkline } from "./cost-sparkline.js";
 
-type WidgetInstance = QueueHealthBadge | IncidentFeed | SLOGauge;
+type WidgetInstance = QueueHealthBadge | IncidentFeed | SLOGauge | MiniTopology | CostSparkline;
 
 const instances: WidgetInstance[] = [];
 
@@ -30,6 +32,13 @@ function initWidget(el: HTMLElement): WidgetInstance | null {
       const sloId = el.getAttribute("data-wg-slo") ?? "";
       if (!sloId) { console.warn("[workergraph] Missing data-wg-slo"); return null; }
       return new SLOGauge({ element: el, sloId, baseUrl, token });
+    }
+    case "mini-topology": {
+      return new MiniTopology({ el, baseUrl, token });
+    }
+    case "cost-sparkline": {
+      const queueId = el.getAttribute("data-wg-queue") ?? undefined;
+      return new CostSparkline({ el, baseUrl, token, queueId });
     }
     default:
       console.warn(`[workergraph] Unknown widget type: ${type}`);

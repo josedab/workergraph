@@ -1,11 +1,26 @@
 {
   "name": "@workergraph/widgets",
-  "version": "0.1.0",
-  "description": "Lightweight embeddable widgets for WorkerGraph",
+  "version": "0.2.0",
+  "description": "Lightweight embeddable widgets for WorkerGraph – QueueHealthBadge, SLOGauge, IncidentFeed, MiniTopology, CostSparkline",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
   "files": [
     "dist"
+  ],
+  "keywords": [
+    "workergraph",
+    "widgets",
+    "embeddable",
+    "queue-monitoring",
+    "slo",
+    "incidents",
+    "web-components"
   ],
   "scripts": {
     "build": "tsc",
@@ -14,5 +29,5 @@
   "devDependencies": {
     "typescript": "^5.4.0"
   },
-  "license": "MIT"
+  "license": "Apache-2.0"
 }
