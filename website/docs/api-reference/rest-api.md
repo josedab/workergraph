@@ -688,10 +688,24 @@ curl http://localhost:8080/v1/incidents/incident-1/root-cause
 
 ### GET /v1/incidents/clusters
 
-Returns clusters of correlated incidents.
+Returns clusters of correlated incidents, grouping incidents that share common root causes or temporal patterns.
 
 ```bash
 curl http://localhost:8080/v1/incidents/clusters
+```
+
+```json
+{
+  "clusters": [
+    {
+      "id": "cluster-1",
+      "incidents": ["inc-1", "inc-3", "inc-7"],
+      "correlation_type": "temporal",
+      "confidence": 0.89,
+      "summary": "Payment queue cascade affecting 3 services"
+    }
+  ]
+}
 ```
 
 ### POST `/v1/incidents/{incident_id}/action`
@@ -1657,6 +1671,29 @@ Get alert fatigue analysis for a specific fingerprint, showing frequency and noi
 curl http://localhost:8080/v1/alerts/fatigue/fp-abc123
 ```
 
+### GET /v1/alerts/fatigue/report
+
+Aggregated alert fatigue report across all fingerprints, showing the noisiest alerts and overall fatigue score.
+
+```bash
+curl http://localhost:8080/v1/alerts/fatigue/report
+```
+
+```json
+{
+  "total_alerts_24h": 342,
+  "unique_fingerprints": 18,
+  "fatigue_score": 0.73,
+  "noisiest": [
+    {
+      "fingerprint": "fp-abc123",
+      "count_24h": 87,
+      "description": "Backlog growth on payments queue"
+    }
+  ]
+}
+```
+
 ---
 
 ## Fingerprints
@@ -1737,6 +1774,62 @@ Trace a cross-queue transaction by correlation ID, showing timeline with bottlen
 
 ```bash
 curl http://localhost:8080/v1/traces/corr-1
+```
+
+### GET /v1/traces/slos
+
+List all configured transaction SLOs.
+
+```bash
+curl http://localhost:8080/v1/traces/slos
+```
+
+```json
+{
+  "slos": [
+    {
+      "id": "tslo-1",
+      "name": "Order processing < 30s",
+      "target_latency_ms": 30000,
+      "queues": ["orders-ingest", "orders-process", "orders-notify"],
+      "compliance": 0.97
+    }
+  ]
+}
+```
+
+### POST /v1/traces/slos
+
+Create a new transaction SLO that monitors end-to-end latency across a chain of queues.
+
+```bash
+curl -X POST http://localhost:8080/v1/traces/slos \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "name": "Order processing < 30s",
+    "target_latency_ms": 30000,
+    "queues": ["orders-ingest", "orders-process", "orders-notify"]
+  }'
+```
+
+### GET `/v1/traces/{correlation_id}/flow`
+
+Get the full transaction flow for a correlation ID, including per-hop latency and bottleneck identification.
+
+```bash
+curl http://localhost:8080/v1/traces/corr-1/flow
+```
+
+```json
+{
+  "correlation_id": "corr-1",
+  "total_duration_ms": 2340,
+  "hops": [
+    {"queue": "orders-ingest", "entered_at": "2025-05-02T16:00:00Z", "duration_ms": 120},
+    {"queue": "orders-process", "entered_at": "2025-05-02T16:00:00Z", "duration_ms": 1980, "bottleneck": true},
+    {"queue": "orders-notify", "entered_at": "2025-05-02T16:00:02Z", "duration_ms": 240}
+  ]
+}
 ```
 
 ---
@@ -1841,4 +1934,106 @@ curl "http://localhost:8080/v1/correlations/query?type=deployment&severity=sev1&
     }
   ]
 }
+```
+
+---
+
+## Chaos Engineering & GameDay
+
+### POST /v1/chaos/faults
+
+Inject a fault into a queue or adapter for chaos testing.
+
+```bash
+curl -X POST http://localhost:8080/v1/chaos/faults \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "type": "latency",
+    "target": "payments",
+    "duration_seconds": 300,
+    "parameters": {"latency_ms": 5000}
+  }'
+```
+
+```json
+{
+  "id": "fault-1",
+  "type": "latency",
+  "target": "payments",
+  "status": "active",
+  "expires_at": "2025-05-02T16:05:00Z"
+}
+```
+
+### GET /v1/chaos/faults
+
+List all active faults.
+
+```bash
+curl http://localhost:8080/v1/chaos/faults
+```
+
+### DELETE `/v1/chaos/faults/{id}`
+
+Abort an active fault immediately.
+
+```bash
+curl -X DELETE http://localhost:8080/v1/chaos/faults/fault-1
+```
+
+### POST /v1/gameday
+
+Create a new GameDay exercise with a sequence of fault scenarios.
+
+```bash
+curl -X POST http://localhost:8080/v1/gameday \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "name": "Q2 Resilience Test",
+    "scenarios": [
+      {"type": "latency", "target": "payments", "duration_seconds": 120},
+      {"type": "error_rate", "target": "notifications", "duration_seconds": 60}
+    ]
+  }'
+```
+
+```json
+{
+  "id": "gd-1",
+  "name": "Q2 Resilience Test",
+  "status": "created",
+  "scenarios": 2
+}
+```
+
+### GET /v1/gameday
+
+List all GameDay exercises.
+
+```bash
+curl http://localhost:8080/v1/gameday
+```
+
+### GET `/v1/gameday/{id}`
+
+Get details of a specific GameDay exercise.
+
+```bash
+curl http://localhost:8080/v1/gameday/gd-1
+```
+
+### POST `/v1/gameday/{id}/start`
+
+Start a GameDay exercise, executing its scenarios in sequence.
+
+```bash
+curl -X POST http://localhost:8080/v1/gameday/gd-1/start
+```
+
+### POST `/v1/gameday/{id}/abort`
+
+Abort a running GameDay exercise and clean up all active faults.
+
+```bash
+curl -X POST http://localhost:8080/v1/gameday/gd-1/abort
 ```

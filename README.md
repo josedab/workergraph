@@ -210,6 +210,9 @@ make run
 | `/v1/snapshot/diff` | GET | Diff between current state and a previous snapshot |
 | `/v1/traces` | GET | List correlation IDs of cross-queue transactions |
 | `/v1/traces/{correlation_id}` | GET | Trace a cross-queue transaction by correlation ID |
+| `/v1/traces/slos` | GET | List transaction SLOs |
+| `/v1/traces/slos` | POST | Create a transaction SLO |
+| `/v1/traces/{correlation_id}/flow` | GET | Transaction flow with bottleneck highlighting |
 | **Time-Travel Replay** | | |
 | `/v1/replay/sessions` | POST | Create a new replay session *(requires time-travel engine)* |
 | `/v1/replay/sessions/{session_id}` | GET | Get replay session state *(requires time-travel engine)* |
@@ -228,6 +231,7 @@ make run
 | `/v1/alerts/{incident_id}/acknowledge` | POST | Acknowledge an alert |
 | `/v1/alerts/{fingerprint}/snooze` | POST | Snooze alerts matching a fingerprint |
 | `/v1/alerts/fatigue/{fingerprint}` | GET | Alert fatigue analysis for a fingerprint |
+| `/v1/alerts/fatigue/report` | GET | Aggregated alert fatigue report across all fingerprints |
 | `/v1/fingerprints` | GET | List fingerprints |
 | `/v1/fingerprints/{id}` | GET | Get a fingerprint by ID |
 | `/v1/fingerprints/match` | POST | Match an event against known fingerprints |
@@ -264,6 +268,15 @@ make run
 | **Natural Language Query** | | |
 | `/v1/query` | POST | Execute a natural language query |
 | `/v1/query/suggestions` | GET | Suggested queries based on system state |
+| **Chaos Engineering & GameDay** | | |
+| `/v1/chaos/faults` | POST | Inject a fault into a queue or adapter |
+| `/v1/chaos/faults` | GET | List active faults |
+| `/v1/chaos/faults/{id}` | DELETE | Abort an active fault |
+| `/v1/gameday` | POST | Create a GameDay exercise |
+| `/v1/gameday` | GET | List GameDay exercises |
+| `/v1/gameday/{id}` | GET | Get GameDay details |
+| `/v1/gameday/{id}/start` | POST | Start a GameDay exercise |
+| `/v1/gameday/{id}/abort` | POST | Abort a running GameDay |
 | **Streaming** | | |
 | `/v1/stream` | GET | Server-Sent Events stream for real-time updates |
 | `/v1/ws` | GET | WebSocket endpoint for bidirectional streaming |
