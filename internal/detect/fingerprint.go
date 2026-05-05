@@ -185,6 +185,114 @@ func (fl *FingerprintLibrary) GetFingerprint(id string) (*AnomalyFingerprint, bo
 	return &cp, true
 }
 
+// CausalChain groups related alerts by their causal chain using queue dependency graphs.
+type CausalChain struct {
+	ID             string    `json:"id"`
+	RootIncidentID string    `json:"root_incident_id"`
+	AlertIDs       []string  `json:"alert_ids"`
+	QueueIDs       []string  `json:"queue_ids"`
+	Severity       string    `json:"severity"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+// CausalChainDetector groups alerts by causal chain using temporal and queue analysis.
+type CausalChainDetector struct {
+	mu     sync.RWMutex
+	chains map[string]*CausalChain
+	window time.Duration
+}
+
+// NewCausalChainDetector creates a causal chain detector.
+func NewCausalChainDetector(window time.Duration) *CausalChainDetector {
+	if window <= 0 {
+		window = 10 * time.Minute
+	}
+	return &CausalChainDetector{
+		chains: make(map[string]*CausalChain),
+		window: window,
+	}
+}
+
+// GroupAlert assigns an incident to a causal chain based on queue overlap and timing.
+func (ccd *CausalChainDetector) GroupAlert(inc domain.Incident) string {
+	ccd.mu.Lock()
+	defer ccd.mu.Unlock()
+
+	// Find existing chain with overlapping queues within the time window
+	for id, chain := range ccd.chains {
+		if time.Since(chain.CreatedAt) > ccd.window {
+			continue
+		}
+		if hasQueueOverlap(inc.QueueIDs, chain.QueueIDs) {
+			chain.AlertIDs = append(chain.AlertIDs, inc.ID)
+			// Merge queue IDs
+			for _, qid := range inc.QueueIDs {
+				if !contains(chain.QueueIDs, qid) {
+					chain.QueueIDs = append(chain.QueueIDs, qid)
+				}
+			}
+			return id
+		}
+	}
+
+	// Create new chain
+	chainID := fmt.Sprintf("chain_%s_%d", inc.ID, time.Now().UnixNano()%10000)
+	ccd.chains[chainID] = &CausalChain{
+		ID:             chainID,
+		RootIncidentID: inc.ID,
+		AlertIDs:       []string{inc.ID},
+		QueueIDs:       inc.QueueIDs,
+		Severity:       string(inc.Severity),
+		CreatedAt:      time.Now().UTC(),
+	}
+	return chainID
+}
+
+// ListChains returns all active causal chains.
+func (ccd *CausalChainDetector) ListChains() []CausalChain {
+	ccd.mu.RLock()
+	defer ccd.mu.RUnlock()
+	result := make([]CausalChain, 0, len(ccd.chains))
+	for _, c := range ccd.chains {
+		result = append(result, *c)
+	}
+	return result
+}
+
+// GetChain returns a specific chain by ID.
+func (ccd *CausalChainDetector) GetChain(id string) (*CausalChain, bool) {
+	ccd.mu.RLock()
+	defer ccd.mu.RUnlock()
+	c, ok := ccd.chains[id]
+	if !ok {
+		return nil, false
+	}
+	cp := *c
+	return &cp, true
+}
+
+func hasQueueOverlap(a, b []string) bool {
+	set := make(map[string]bool, len(a))
+	for _, s := range a {
+		set[s] = true
+	}
+	for _, s := range b {
+		if set[s] {
+			return true
+		}
+	}
+	return false
+}
+
+func contains(slice []string, item string) bool {
+	for _, s := range slice {
+		if s == item {
+			return true
+		}
+	}
+	return false
+}
+
 func (fl *FingerprintLibrary) computeSimilarity(inc domain.Incident, metricShape []float64, fp *AnomalyFingerprint) float64 {
 	var score float64
 	weights := 0.0
