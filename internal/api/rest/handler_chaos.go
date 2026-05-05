@@ -5,7 +5,7 @@ package rest
 
 import (
 	"encoding/json"
-	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -30,6 +30,7 @@ func NewChaosHandler() *ChaosHandler {
 
 // InjectFault handles POST /v1/chaos/faults.
 func (ch *ChaosHandler) InjectFault(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req struct {
 		Type       string            `json:"type"`
 		Target     string            `json:"target"`
@@ -38,7 +39,7 @@ func (ch *ChaosHandler) InjectFault(w http.ResponseWriter, r *http.Request) {
 		Parameters map[string]string `json:"parameters,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("invalid request: %v", err))
+		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
 	if req.Type == "" || req.Target == "" {
@@ -56,7 +57,8 @@ func (ch *ChaosHandler) InjectFault(w http.ResponseWriter, r *http.Request) {
 
 	exec, err := ch.engine.Inject(r.Context(), spec)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		slog.Error("chaos: inject fault failed", "error", err)
+		writeError(w, http.StatusBadRequest, "failed to inject fault")
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"data": exec})
@@ -75,7 +77,8 @@ func (ch *ChaosHandler) ListFaults(w http.ResponseWriter, _ *http.Request) {
 func (ch *ChaosHandler) AbortFault(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if err := ch.engine.Abort(id); err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		slog.Error("chaos: abort fault failed", "id", id, "error", err)
+		writeError(w, http.StatusNotFound, "fault not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"aborted": true})
@@ -83,9 +86,10 @@ func (ch *ChaosHandler) AbortFault(w http.ResponseWriter, r *http.Request) {
 
 // CreateGameDay handles POST /v1/gameday.
 func (ch *ChaosHandler) CreateGameDay(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var gd chaos.GameDay
 	if err := json.NewDecoder(r.Body).Decode(&gd); err != nil {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("invalid request: %v", err))
+		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
 	if gd.Name == "" {
@@ -97,7 +101,8 @@ func (ch *ChaosHandler) CreateGameDay(w http.ResponseWriter, r *http.Request) {
 		gd.Scenarios = chaos.StandardScenarios()
 	}
 	if err := ch.gameday.Create(gd); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		slog.Error("chaos: create game day failed", "error", err)
+		writeError(w, http.StatusBadRequest, "failed to create game day")
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"data": gd})
@@ -107,7 +112,8 @@ func (ch *ChaosHandler) CreateGameDay(w http.ResponseWriter, r *http.Request) {
 func (ch *ChaosHandler) StartGameDay(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if err := ch.gameday.Start(r.Context(), id); err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		slog.Error("chaos: start game day failed", "id", id, "error", err)
+		writeError(w, http.StatusNotFound, "game day not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"started": true})
@@ -134,7 +140,8 @@ func (ch *ChaosHandler) ListGameDays(w http.ResponseWriter, _ *http.Request) {
 func (ch *ChaosHandler) AbortGameDay(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if err := ch.gameday.Abort(id); err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		slog.Error("chaos: abort game day failed", "id", id, "error", err)
+		writeError(w, http.StatusNotFound, "game day not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"aborted": true})

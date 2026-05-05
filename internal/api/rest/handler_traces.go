@@ -6,7 +6,6 @@ package rest
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -116,7 +115,8 @@ func (h *Handler) GetTransactionFlow(w http.ResponseWriter, r *http.Request) {
 	}
 	flow, err := h.lineageTracker.BuildFlow(r.Context(), correlationID)
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		slog.Error("failed to build transaction flow", "correlation_id", correlationID, "error", err)
+		writeError(w, http.StatusNotFound, "transaction flow not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": flow})
@@ -134,6 +134,7 @@ func (h *Handler) ListTransactionSLOs(w http.ResponseWriter, _ *http.Request) {
 
 // CreateTransactionSLO handles POST /v1/traces/slos.
 func (h *Handler) CreateTransactionSLO(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	if h.lineageTracker == nil {
 		writeError(w, http.StatusServiceUnavailable, "lineage tracking not available")
 		return
@@ -154,7 +155,7 @@ func (h *Handler) CreateTransactionSLO(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.ID == "" {
-		req.ID = fmt.Sprintf("txn-slo-%d", time.Now().UnixNano()%100000)
+		req.ID = newID("txn-slo")
 	}
 	slo := trace.TransactionSLO{
 		ID:          req.ID,

@@ -6,6 +6,7 @@ package rest
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 
 // SubmitRCAFeedback handles POST /v1/incidents/{incident_id}/root-cause/feedback.
 func (h *Handler) SubmitRCAFeedback(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	incidentID := chi.URLParam(r, "incident_id")
 	if incidentID == "" {
 		writeError(w, http.StatusBadRequest, "incident_id is required")
@@ -33,7 +35,8 @@ func (h *Handler) SubmitRCAFeedback(w http.ResponseWriter, r *http.Request) {
 		SubmittedBy string `json:"submitted_by,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("invalid request: %v", err))
+		slog.Error("rca: invalid feedback request", "error", err)
+		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
 
