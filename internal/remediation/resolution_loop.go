@@ -39,31 +39,39 @@ type LoopConfig struct {
 	AutoApproveMaxSev   domain.IncidentSeverity // auto-approve up to this severity
 	EnableLLMFallback   bool
 	DryRun              bool
+	VerificationPoints  []time.Duration // T+30s, T+60s, T+5m checks
+	MaxAttemptsPerHour  int             // circuit breaker: max per incident type per hour
+	TrustThreshold      int             // successes needed to auto-promote from dry-run
 }
 
 // DefaultLoopConfig returns production defaults.
 func DefaultLoopConfig() LoopConfig {
 	return LoopConfig{
-		PollInterval:      30 * time.Second,
-		VerificationDelay: 60 * time.Second,
-		MaxRetries:        3,
-		AutoApproveMaxSev: domain.IncidentSeveritySEV4,
-		EnableLLMFallback: true,
-		DryRun:            false,
+		PollInterval:       30 * time.Second,
+		VerificationDelay:  60 * time.Second,
+		MaxRetries:         3,
+		AutoApproveMaxSev:  domain.IncidentSeveritySEV4,
+		EnableLLMFallback:  true,
+		DryRun:             false,
+		VerificationPoints: []time.Duration{30 * time.Second, 60 * time.Second, 5 * time.Minute},
+		MaxAttemptsPerHour: 3,
+		TrustThreshold:     5,
 	}
 }
 
 // IncidentState tracks the resolution state for a single incident.
 type IncidentState struct {
-	IncidentID   string            `json:"incident_id"`
-	Phase        LoopPhase         `json:"phase"`
-	RCAResult    *rca.Analysis     `json:"rca_result,omitempty"`
-	PlaybookName string            `json:"playbook_name,omitempty"`
-	PlanID       string            `json:"plan_id,omitempty"`
-	Retries      int               `json:"retries"`
-	StartedAt    time.Time         `json:"started_at"`
-	UpdatedAt    time.Time         `json:"updated_at"`
-	Error        string            `json:"error,omitempty"`
+	IncidentID         string            `json:"incident_id"`
+	Phase              LoopPhase         `json:"phase"`
+	RCAResult          *rca.Analysis     `json:"rca_result,omitempty"`
+	PlaybookName       string            `json:"playbook_name,omitempty"`
+	PlanID             string            `json:"plan_id,omitempty"`
+	Retries            int               `json:"retries"`
+	StartedAt          time.Time         `json:"started_at"`
+	UpdatedAt          time.Time         `json:"updated_at"`
+	Error              string            `json:"error,omitempty"`
+	VerificationStep   int               `json:"verification_step"`
+	PreIncidentBaseline map[string]float64 `json:"pre_incident_baseline,omitempty"`
 }
 
 // ResolutionLoop is the autonomous incident resolution coordinator.
@@ -80,6 +88,14 @@ type ResolutionLoop struct {
 	mu         sync.RWMutex
 	active     map[string]*IncidentState // incidentID → state
 	stopCh     chan struct{}
+
+	// Circuit breaker: tracks attempts per incident type per hour
+	cbMu           sync.Mutex
+	cbAttempts     map[string][]time.Time // incidentType → attempt timestamps
+
+	// Progressive trust: tracks consecutive successes for auto-promotion
+	trustMu        sync.Mutex
+	trustSuccesses map[string]int // incidentType → consecutive success count
 }
 
 // NewResolutionLoop creates a new resolution loop coordinator.
@@ -93,15 +109,17 @@ func NewResolutionLoop(
 	audit store.AuditStore,
 ) *ResolutionLoop {
 	return &ResolutionLoop{
-		cfg:       cfg,
-		engine:    engine,
-		rcaEngine: rcaEngine,
-		playbooks: playbooks,
-		incidents: incidents,
-		queues:    queues,
-		audit:     audit,
-		active:    make(map[string]*IncidentState),
-		stopCh:    make(chan struct{}),
+		cfg:            cfg,
+		engine:         engine,
+		rcaEngine:      rcaEngine,
+		playbooks:      playbooks,
+		incidents:      incidents,
+		queues:         queues,
+		audit:          audit,
+		active:         make(map[string]*IncidentState),
+		stopCh:         make(chan struct{}),
+		cbAttempts:     make(map[string][]time.Time),
+		trustSuccesses: make(map[string]int),
 	}
 }
 
@@ -312,6 +330,17 @@ func (rl *ResolutionLoop) phaseCheckApproval(ctx context.Context, state *Inciden
 }
 
 func (rl *ResolutionLoop) executePlaybook(ctx context.Context, state *IncidentState, incident domain.Incident, pb *playbook.Playbook) {
+	// Circuit breaker check
+	if !rl.circuitBreakerAllows(string(incident.IncType)) {
+		rl.updatePhase(state, PhaseEscalated)
+		rl.logAudit(ctx, incident.WorkspaceID, state.IncidentID, "circuit_breaker_tripped",
+			fmt.Sprintf("Max remediation attempts per hour reached for %s", incident.IncType))
+		return
+	}
+
+	// Capture pre-incident baseline for verification comparison
+	rl.CaptureBaseline(ctx, state, incident.QueueIDs)
+
 	planID := fmt.Sprintf("plan-%s-%d", state.IncidentID, time.Now().UnixNano())
 	state.PlanID = planID
 
@@ -373,9 +402,23 @@ func (rl *ResolutionLoop) executePlaybook(ctx context.Context, state *IncidentSt
 }
 
 func (rl *ResolutionLoop) phaseVerify(ctx context.Context, state *IncidentState) {
-	// Wait for verification delay before checking
-	if time.Since(state.UpdatedAt) < rl.cfg.VerificationDelay {
+	// Multi-point verification: T+30s, T+60s, T+5m
+	points := rl.cfg.VerificationPoints
+	if len(points) == 0 {
+		points = []time.Duration{rl.cfg.VerificationDelay}
+	}
+
+	// Determine which verification point we're at
+	elapsed := time.Since(state.UpdatedAt)
+	step := state.VerificationStep
+	if step >= len(points) {
+		// All verification points passed — resolve
+		rl.updatePhase(state, PhaseResolved)
 		return
+	}
+
+	if elapsed < points[step] {
+		return // Not yet time for this verification point
 	}
 
 	incident, err := rl.incidents.GetIncident(ctx, state.IncidentID)
@@ -384,13 +427,18 @@ func (rl *ResolutionLoop) phaseVerify(ctx context.Context, state *IncidentState)
 		return
 	}
 
-	// Check if incident is still active
 	if incident.Status == domain.IncidentStatusResolved {
-		rl.updatePhase(state, PhaseResolved)
+		rl.mu.Lock()
+		state.VerificationStep++
+		rl.mu.Unlock()
+		if state.VerificationStep >= len(points) {
+			rl.updatePhase(state, PhaseResolved)
+			rl.recordTrustSuccess(string(incident.IncType))
+		}
 		return
 	}
 
-	// Check affected queues for improvement
+	// Compare against pre-incident baselines
 	resolved := true
 	for _, qid := range incident.QueueIDs {
 		q, err := rl.queues.GetQueue(ctx, qid)
@@ -401,16 +449,39 @@ func (rl *ResolutionLoop) phaseVerify(ctx context.Context, state *IncidentState)
 			resolved = false
 			break
 		}
+		// Check if backlog has improved compared to baseline
+		if state.PreIncidentBaseline != nil {
+			if baseline, ok := state.PreIncidentBaseline[qid]; ok {
+				if float64(q.BacklogDepth) > baseline*1.5 {
+					resolved = false
+					break
+				}
+			}
+		}
 	}
 
 	if resolved {
-		rl.updatePhase(state, PhaseResolved)
+		rl.mu.Lock()
+		state.VerificationStep++
+		rl.mu.Unlock()
+		if state.VerificationStep >= len(points) {
+			rl.updatePhase(state, PhaseResolved)
+			rl.recordTrustSuccess(string(incident.IncType))
+		}
 	} else if state.Retries < rl.cfg.MaxRetries {
 		state.Retries++
+		rl.mu.Lock()
+		state.VerificationStep = 0
+		rl.mu.Unlock()
 		rl.updatePhase(state, PhaseExecuting)
-		slog.Info("resolution_loop: verification failed, retrying", "incident_id", state.IncidentID, "retry", state.Retries)
+		slog.Info("resolution_loop: verification failed, retrying",
+			"incident_id", state.IncidentID,
+			"retry", state.Retries,
+			"step", step,
+		)
 	} else {
 		rl.updatePhase(state, PhaseEscalated)
+		rl.recordTrustFailure(string(incident.IncType))
 		rl.logAudit(ctx, "", state.IncidentID, "escalated", "Verification failed after max retries")
 	}
 }
@@ -497,4 +568,97 @@ func severityToRisk(sev domain.IncidentSeverity) domain.RiskLevel {
 	default:
 		return domain.RiskLevelLow
 	}
+}
+
+// circuitBreakerAllows checks if the circuit breaker allows another attempt
+// for this incident type within the hour window.
+func (rl *ResolutionLoop) circuitBreakerAllows(incidentType string) bool {
+	rl.cbMu.Lock()
+	defer rl.cbMu.Unlock()
+
+	maxAttempts := rl.cfg.MaxAttemptsPerHour
+	if maxAttempts <= 0 {
+		maxAttempts = 3
+	}
+
+	now := time.Now()
+	cutoff := now.Add(-1 * time.Hour)
+
+	// Prune old entries
+	var recent []time.Time
+	for _, t := range rl.cbAttempts[incidentType] {
+		if t.After(cutoff) {
+			recent = append(recent, t)
+		}
+	}
+	rl.cbAttempts[incidentType] = recent
+
+	if len(recent) >= maxAttempts {
+		slog.Warn("resolution_loop: circuit breaker tripped",
+			"incident_type", incidentType,
+			"attempts", len(recent),
+			"max", maxAttempts,
+		)
+		return false
+	}
+
+	rl.cbAttempts[incidentType] = append(rl.cbAttempts[incidentType], now)
+	return true
+}
+
+// recordTrustSuccess records a successful remediation for the trust model.
+func (rl *ResolutionLoop) recordTrustSuccess(incidentType string) {
+	rl.trustMu.Lock()
+	defer rl.trustMu.Unlock()
+	rl.trustSuccesses[incidentType]++
+	count := rl.trustSuccesses[incidentType]
+	if rl.cfg.TrustThreshold > 0 && count >= rl.cfg.TrustThreshold {
+		slog.Info("resolution_loop: trust threshold reached, auto-promotion eligible",
+			"incident_type", incidentType,
+			"successes", count,
+		)
+	}
+}
+
+// recordTrustFailure resets the trust counter for an incident type.
+func (rl *ResolutionLoop) recordTrustFailure(incidentType string) {
+	rl.trustMu.Lock()
+	defer rl.trustMu.Unlock()
+	rl.trustSuccesses[incidentType] = 0
+}
+
+// IsTrusted returns true if the incident type has exceeded the trust threshold.
+func (rl *ResolutionLoop) IsTrusted(incidentType string) bool {
+	rl.trustMu.Lock()
+	defer rl.trustMu.Unlock()
+	if rl.cfg.TrustThreshold <= 0 {
+		return false
+	}
+	return rl.trustSuccesses[incidentType] >= rl.cfg.TrustThreshold
+}
+
+// TrustStats returns the progressive trust model statistics.
+func (rl *ResolutionLoop) TrustStats() map[string]int {
+	rl.trustMu.Lock()
+	defer rl.trustMu.Unlock()
+	result := make(map[string]int, len(rl.trustSuccesses))
+	for k, v := range rl.trustSuccesses {
+		result[k] = v
+	}
+	return result
+}
+
+// CaptureBaseline captures pre-incident queue metrics for later comparison.
+func (rl *ResolutionLoop) CaptureBaseline(ctx context.Context, state *IncidentState, queueIDs []string) {
+	baseline := make(map[string]float64, len(queueIDs))
+	for _, qid := range queueIDs {
+		q, err := rl.queues.GetQueue(ctx, qid)
+		if err != nil {
+			continue
+		}
+		baseline[qid] = float64(q.BacklogDepth)
+	}
+	rl.mu.Lock()
+	state.PreIncidentBaseline = baseline
+	rl.mu.Unlock()
 }
