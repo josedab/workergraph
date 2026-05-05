@@ -1,0 +1,36 @@
+# WorkerGraph Playground - Fly.io Deployment
+# Deploy: fly launch --config deploy/fly/fly.toml
+# URL: demo.workergraph.io
+
+app = "workergraph-demo"
+primary_region = "iad"
+kill_signal = "SIGINT"
+kill_timeout = "5s"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  WG_SERVER_HTTP_ADDR = ":8080"
+  WG_DATABASE_DRIVER = "memory"
+  WG_LOG_LEVEL = "info"
+  WG_PLAYGROUND_ENABLED = "true"
+  WG_PLAYGROUND_SCENARIOS = "ecommerce,payment_storm,retry_storm,stalled_webhooks"
+  WG_PLAYGROUND_SESSION_DURATION = "30m"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = true
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "requests"
+    hard_limit = 250
+    soft_limit = 200
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory_mb = 512
