@@ -67,6 +67,8 @@ const sidebars: SidebarsConfig = {
       items: [
         'deployment/docker-compose',
         'deployment/kubernetes',
+        'deployment/fly-io',
+        'deployment/terraform',
         'deployment/production',
       ],
     },
