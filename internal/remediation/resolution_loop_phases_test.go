@@ -23,7 +23,7 @@ func newTestLoop(t *testing.T, cfg remediation.LoopConfig, playbooks []*playbook
 	s := memory.NewStore()
 	engine := remediation.NewEngine(s, s)
 	engine.RegisterExecutor(remediation.NewGenericExecutor(domain.TechnologySidekiq))
-	loop := remediation.NewResolutionLoop(cfg, engine, nil, playbooks, s, s, s)
+	loop := remediation.NewResolutionLoop(cfg, engine, nil, remediation.StaticPlaybooks(playbooks), s, s, s)
 	return loop, s
 }
 

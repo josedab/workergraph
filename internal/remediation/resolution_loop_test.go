@@ -37,7 +37,7 @@ func TestResolutionLoop_HandleIncident(t *testing.T) {
 	cfg.VerificationDelay = 100 * time.Millisecond
 	cfg.DryRun = true
 
-	loop := remediation.NewResolutionLoop(cfg, engine, nil, []*playbook.Playbook{pb}, store, store, store)
+	loop := remediation.NewResolutionLoop(cfg, engine, nil, remediation.StaticPlaybooks([]*playbook.Playbook{pb}), store, store, store)
 
 	incident := domain.Incident{
 		ID:          "inc-test-1",
@@ -70,7 +70,7 @@ func TestResolutionLoop_CanAutoApprove(t *testing.T) {
 	cfg := remediation.DefaultLoopConfig()
 	cfg.AutoApproveMaxSev = domain.IncidentSeveritySEV3
 
-	loop := remediation.NewResolutionLoop(cfg, engine, nil, nil, store, store, store)
+	loop := remediation.NewResolutionLoop(cfg, engine, nil, remediation.StaticPlaybooks(nil), store, store, store)
 
 	// SEV4 and SEV5 should auto-approve with threshold at SEV3
 	incident := domain.Incident{
