@@ -24,72 +24,77 @@ type Store struct {
 	muIncidents          sync.RWMutex
 	muPolicies           sync.RWMutex
 	muRemediations       sync.RWMutex
+	muResolutionStates   sync.RWMutex
 	muDeployments        sync.RWMutex
 	muOwners             sync.RWMutex
 	muAudit              sync.RWMutex
 	muSlos               sync.RWMutex
 	muMaintenanceWindows sync.RWMutex
 	queues               map[string]domain.Queue
-	jobs         map[string]domain.Job
-	attempts     map[string]domain.Attempt
-	workers      map[string]domain.Worker
-	pools        map[string]domain.WorkerPool
-	incidents    map[string]domain.Incident
-	policies     map[string]domain.Policy
-	remediations map[string]domain.RemediationPlan
-	deployments  map[string]domain.Deployment
-	owners       map[string]domain.Owner
-	audit        []domain.AuditEntry
-	slos         map[string]domain.SLO
-	maintenanceWindows map[string]domain.MaintenanceWindow
+	jobs                 map[string]domain.Job
+	attempts             map[string]domain.Attempt
+	workers              map[string]domain.Worker
+	pools                map[string]domain.WorkerPool
+	incidents            map[string]domain.Incident
+	policies             map[string]domain.Policy
+	remediations         map[string]domain.RemediationPlan
+	resolutionStates     map[string]storepkg.ResolutionStateRecord
+	deployments          map[string]domain.Deployment
+	owners               map[string]domain.Owner
+	audit                []domain.AuditEntry
+	slos                 map[string]domain.SLO
+	maintenanceWindows   map[string]domain.MaintenanceWindow
 }
 
 var (
-	_ storepkg.QueueStore       = (*Store)(nil)
-	_ storepkg.JobStore         = (*Store)(nil)
-	_ storepkg.AttemptStore     = (*Store)(nil)
-	_ storepkg.WorkerStore      = (*Store)(nil)
-	_ storepkg.WorkerPoolStore  = (*Store)(nil)
-	_ storepkg.IncidentStore    = (*Store)(nil)
-	_ storepkg.PolicyStore      = (*Store)(nil)
-	_ storepkg.RemediationStore = (*Store)(nil)
-	_ storepkg.DeploymentStore  = (*Store)(nil)
-	_ storepkg.OwnerStore       = (*Store)(nil)
-	_ storepkg.AuditStore       = (*Store)(nil)
-	_ storepkg.GraphStore       = (*Store)(nil)
+	_ storepkg.QueueStore           = (*Store)(nil)
+	_ storepkg.JobStore             = (*Store)(nil)
+	_ storepkg.AttemptStore         = (*Store)(nil)
+	_ storepkg.WorkerStore          = (*Store)(nil)
+	_ storepkg.WorkerPoolStore      = (*Store)(nil)
+	_ storepkg.IncidentStore        = (*Store)(nil)
+	_ storepkg.PolicyStore          = (*Store)(nil)
+	_ storepkg.RemediationStore     = (*Store)(nil)
+	_ storepkg.ResolutionStateStore = (*Store)(nil)
+	_ storepkg.DeploymentStore      = (*Store)(nil)
+	_ storepkg.OwnerStore           = (*Store)(nil)
+	_ storepkg.AuditStore           = (*Store)(nil)
+	_ storepkg.GraphStore           = (*Store)(nil)
 )
 
 // NewStore creates a new in-memory Store with empty collections.
 func NewStore() *Store {
 	return &Store{
-		queues:       make(map[string]domain.Queue),
-		jobs:         make(map[string]domain.Job),
-		attempts:     make(map[string]domain.Attempt),
-		workers:      make(map[string]domain.Worker),
-		pools:        make(map[string]domain.WorkerPool),
-		incidents:    make(map[string]domain.Incident),
-		policies:     make(map[string]domain.Policy),
-		remediations: make(map[string]domain.RemediationPlan),
-		deployments:  make(map[string]domain.Deployment),
-		owners:       make(map[string]domain.Owner),
-		audit:        make([]domain.AuditEntry, 0),
-		slos:         make(map[string]domain.SLO),
+		queues:             make(map[string]domain.Queue),
+		jobs:               make(map[string]domain.Job),
+		attempts:           make(map[string]domain.Attempt),
+		workers:            make(map[string]domain.Worker),
+		pools:              make(map[string]domain.WorkerPool),
+		incidents:          make(map[string]domain.Incident),
+		policies:           make(map[string]domain.Policy),
+		remediations:       make(map[string]domain.RemediationPlan),
+		resolutionStates:   make(map[string]storepkg.ResolutionStateRecord),
+		deployments:        make(map[string]domain.Deployment),
+		owners:             make(map[string]domain.Owner),
+		audit:              make([]domain.AuditEntry, 0),
+		slos:               make(map[string]domain.SLO),
 		maintenanceWindows: make(map[string]domain.MaintenanceWindow),
 	}
 }
 
-func (s *Store) Queues() storepkg.QueueStore             { return s }
-func (s *Store) Jobs() storepkg.JobStore                 { return s }
-func (s *Store) Attempts() storepkg.AttemptStore         { return s }
-func (s *Store) Workers() storepkg.WorkerStore           { return s }
-func (s *Store) WorkerPools() storepkg.WorkerPoolStore   { return s }
-func (s *Store) Incidents() storepkg.IncidentStore       { return s }
-func (s *Store) Policies() storepkg.PolicyStore          { return s }
-func (s *Store) Remediations() storepkg.RemediationStore { return s }
-func (s *Store) Deployments() storepkg.DeploymentStore   { return s }
-func (s *Store) Owners() storepkg.OwnerStore             { return s }
-func (s *Store) Audit() storepkg.AuditStore              { return s }
-func (s *Store) Graph() storepkg.GraphStore              { return s }
+func (s *Store) Queues() storepkg.QueueStore                     { return s }
+func (s *Store) Jobs() storepkg.JobStore                         { return s }
+func (s *Store) Attempts() storepkg.AttemptStore                 { return s }
+func (s *Store) Workers() storepkg.WorkerStore                   { return s }
+func (s *Store) WorkerPools() storepkg.WorkerPoolStore           { return s }
+func (s *Store) Incidents() storepkg.IncidentStore               { return s }
+func (s *Store) Policies() storepkg.PolicyStore                  { return s }
+func (s *Store) Remediations() storepkg.RemediationStore         { return s }
+func (s *Store) ResolutionStates() storepkg.ResolutionStateStore { return s }
+func (s *Store) Deployments() storepkg.DeploymentStore           { return s }
+func (s *Store) Owners() storepkg.OwnerStore                     { return s }
+func (s *Store) Audit() storepkg.AuditStore                      { return s }
+func (s *Store) Graph() storepkg.GraphStore                      { return s }
 
 // Shared helpers
 

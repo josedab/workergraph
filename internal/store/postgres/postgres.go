@@ -47,21 +47,21 @@ func DefaultStoreConfig(connString string) StoreConfig {
 }
 
 var (
-	_ storepkg.QueueStore              = (*Store)(nil)
-	_ storepkg.JobStore                = (*Store)(nil)
-	_ storepkg.AttemptStore            = (*Store)(nil)
-	_ storepkg.WorkerStore             = (*Store)(nil)
-	_ storepkg.WorkerPoolStore         = (*Store)(nil)
-	_ storepkg.IncidentStore           = (*Store)(nil)
-	_ storepkg.PolicyStore             = (*Store)(nil)
-	_ storepkg.RemediationStore        = (*Store)(nil)
-	_ storepkg.DeploymentStore         = (*Store)(nil)
-	_ storepkg.OwnerStore              = (*Store)(nil)
-	_ storepkg.AuditStore              = (*Store)(nil)
-	_ storepkg.GraphStore              = (*Store)(nil)
-	_ storepkg.SLOStore                = (*Store)(nil)
-	_ storepkg.MaintenanceWindowStore  = (*Store)(nil)
-	_ storepkg.EnvelopeStore           = (*Store)(nil)
+	_ storepkg.QueueStore             = (*Store)(nil)
+	_ storepkg.JobStore               = (*Store)(nil)
+	_ storepkg.AttemptStore           = (*Store)(nil)
+	_ storepkg.WorkerStore            = (*Store)(nil)
+	_ storepkg.WorkerPoolStore        = (*Store)(nil)
+	_ storepkg.IncidentStore          = (*Store)(nil)
+	_ storepkg.PolicyStore            = (*Store)(nil)
+	_ storepkg.RemediationStore       = (*Store)(nil)
+	_ storepkg.DeploymentStore        = (*Store)(nil)
+	_ storepkg.OwnerStore             = (*Store)(nil)
+	_ storepkg.AuditStore             = (*Store)(nil)
+	_ storepkg.GraphStore             = (*Store)(nil)
+	_ storepkg.SLOStore               = (*Store)(nil)
+	_ storepkg.MaintenanceWindowStore = (*Store)(nil)
+	_ storepkg.EnvelopeStore          = (*Store)(nil)
 )
 
 // NewStore opens a PostgreSQL connection and returns a new Store.
@@ -118,21 +118,22 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
-func (s *Store) Queues() storepkg.QueueStore             { return s }
-func (s *Store) Jobs() storepkg.JobStore                 { return s }
-func (s *Store) Attempts() storepkg.AttemptStore         { return s }
-func (s *Store) Workers() storepkg.WorkerStore           { return s }
-func (s *Store) WorkerPools() storepkg.WorkerPoolStore   { return s }
-func (s *Store) Incidents() storepkg.IncidentStore       { return s }
-func (s *Store) Policies() storepkg.PolicyStore          { return s }
-func (s *Store) Remediations() storepkg.RemediationStore { return s }
-func (s *Store) Deployments() storepkg.DeploymentStore   { return s }
-func (s *Store) Owners() storepkg.OwnerStore             { return s }
-func (s *Store) Audit() storepkg.AuditStore              { return s }
-func (s *Store) Graph() storepkg.GraphStore              { return s }
-func (s *Store) SLOs() storepkg.SLOStore                 { return s }
+func (s *Store) Queues() storepkg.QueueStore                         { return s }
+func (s *Store) Jobs() storepkg.JobStore                             { return s }
+func (s *Store) Attempts() storepkg.AttemptStore                     { return s }
+func (s *Store) Workers() storepkg.WorkerStore                       { return s }
+func (s *Store) WorkerPools() storepkg.WorkerPoolStore               { return s }
+func (s *Store) Incidents() storepkg.IncidentStore                   { return s }
+func (s *Store) Policies() storepkg.PolicyStore                      { return s }
+func (s *Store) Remediations() storepkg.RemediationStore             { return s }
+func (s *Store) ResolutionStates() storepkg.ResolutionStateStore     { return s }
+func (s *Store) Deployments() storepkg.DeploymentStore               { return s }
+func (s *Store) Owners() storepkg.OwnerStore                         { return s }
+func (s *Store) Audit() storepkg.AuditStore                          { return s }
+func (s *Store) Graph() storepkg.GraphStore                          { return s }
+func (s *Store) SLOs() storepkg.SLOStore                             { return s }
 func (s *Store) MaintenanceWindows() storepkg.MaintenanceWindowStore { return s }
-func (s *Store) Envelopes() storepkg.EnvelopeStore                  { return s }
+func (s *Store) Envelopes() storepkg.EnvelopeStore                   { return s }
 
 // Migrate creates all required tables, indexes, and the migration tracking table.
 func (s *Store) Migrate(ctx context.Context) error {

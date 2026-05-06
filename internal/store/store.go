@@ -74,6 +74,26 @@ type RemediationStore interface {
 	ListRemediationPlans(context.Context) ([]domain.RemediationPlan, error)
 }
 
+// ResolutionStateRecord is an opaque, versioned snapshot of an autonomous
+// remediation resolution loop's per-incident state, keyed by incident ID.
+// Payload is an owner-defined encoding (the internal/remediation package
+// uses JSON); this package only persists and retrieves it, so it has no
+// compile-time dependency on internal/remediation.
+type ResolutionStateRecord struct {
+	IncidentID string
+	Payload    []byte
+	UpdatedAt  time.Time
+}
+
+// ResolutionStateStore persists autonomous resolution loop state so
+// in-flight incidents (their phase, retry count, plan ID, etc.) survive a
+// process restart instead of restarting from scratch.
+type ResolutionStateStore interface {
+	UpsertResolutionState(context.Context, ResolutionStateRecord) error
+	ListResolutionStates(context.Context) ([]ResolutionStateRecord, error)
+	DeleteResolutionState(ctx context.Context, incidentID string) error
+}
+
 // DeploymentStore provides persistence operations for Deployment entities.
 type DeploymentStore interface {
 	UpsertDeployment(context.Context, domain.Deployment) error

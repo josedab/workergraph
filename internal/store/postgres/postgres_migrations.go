@@ -115,6 +115,11 @@ var migrationStatements = []string{
 		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 	)`,
 	`CREATE INDEX IF NOT EXISTS idx_remediation_plans_incident_id ON remediation_plans(incident_id)`,
+	`CREATE TABLE IF NOT EXISTS resolution_states (
+		incident_id TEXT PRIMARY KEY,
+		payload JSONB NOT NULL DEFAULT '{}',
+		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+	)`,
 	`CREATE TABLE IF NOT EXISTS deployments (
 		id TEXT PRIMARY KEY,
 		workspace_id TEXT NOT NULL DEFAULT '',
