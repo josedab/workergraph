@@ -28,8 +28,8 @@ import (
 	"github.com/workergraph/workergraph/internal/slo"
 	"github.com/workergraph/workergraph/internal/store"
 	"github.com/workergraph/workergraph/internal/store/memory"
-	"github.com/workergraph/workergraph/internal/store/replay"
 	pgstore "github.com/workergraph/workergraph/internal/store/postgres"
+	"github.com/workergraph/workergraph/internal/store/replay"
 )
 
 type registeredAdapter struct {
@@ -61,19 +61,20 @@ func Run(cfg *config.Config) error {
 	defer stop()
 
 	var (
-		queues       store.QueueStore
-		jobs         store.JobStore
-		attempts     store.AttemptStore
-		workers      store.WorkerStore
-		pools        store.WorkerPoolStore
-		incidents    store.IncidentStore
-		policies     store.PolicyStore
-		remediations store.RemediationStore
-		deployments  store.DeploymentStore
-		owners       store.OwnerStore
-		audit        store.AuditStore
-		graph        store.GraphStore
-		slos         store.SLOStore
+		queues           store.QueueStore
+		jobs             store.JobStore
+		attempts         store.AttemptStore
+		workers          store.WorkerStore
+		pools            store.WorkerPoolStore
+		incidents        store.IncidentStore
+		policies         store.PolicyStore
+		remediations     store.RemediationStore
+		resolutionStates store.ResolutionStateStore
+		deployments      store.DeploymentStore
+		owners           store.OwnerStore
+		audit            store.AuditStore
+		graph            store.GraphStore
+		slos             store.SLOStore
 	)
 
 	if strings.EqualFold(cfg.Database.Driver, "postgres") && cfg.Database.DSN != "" {
@@ -94,6 +95,7 @@ func Run(cfg *config.Config) error {
 		incidents = pgStore.Incidents()
 		policies = pgStore.Policies()
 		remediations = pgStore.Remediations()
+		resolutionStates = pgStore.ResolutionStates()
 		deployments = pgStore.Deployments()
 		owners = pgStore.Owners()
 		audit = pgStore.Audit()
@@ -109,6 +111,7 @@ func Run(cfg *config.Config) error {
 		incidents = memStore.Incidents()
 		policies = memStore.Policies()
 		remediations = memStore.Remediations()
+		resolutionStates = memStore.ResolutionStates()
 		deployments = memStore.Deployments()
 		owners = memStore.Owners()
 		audit = memStore.Audit()
@@ -198,6 +201,23 @@ func Run(cfg *config.Config) error {
 	}
 
 	restHandler := rest.NewHandler(queues, jobs, attempts, workers, pools, incidents, policies, remediations, deployments, owners, audit, graph, registry, eventBus, metricsStore, slos, eventLog)
+
+	remediationEngine, resolutionLoop, err := buildRemediationLoop(cfg, incidents, queues, remediations, audit, restHandler)
+	if err != nil {
+		return fmt.Errorf("remediation: %w", err)
+	}
+	if resolutionLoop != nil {
+		resolutionLoop.SetStateStore(resolutionStates)
+		if err := resolutionLoop.LoadPersistedState(ctx); err != nil {
+			logger.Warn("failed to restore persisted resolution loop state", "error", err)
+		}
+		restHandler.SetResolutionLoop(resolutionLoop, remediationEngine)
+		g.Go(func() error {
+			return resolutionLoop.Run(gCtx)
+		})
+		logger.Info("autonomous remediation resolution loop enabled", "dry_run", cfg.Remediation.DryRun, "auto_approve_max_severity", cfg.Remediation.AutoApproveMaxSeverity)
+	}
+
 	mux := buildAPIMux(cfg, restHandler, apiDeps{
 		queues: queues, jobs: jobs, attempts: attempts, workers: workers,
 		pools: pools, incidents: incidents, policies: policies, owners: owners,
@@ -232,4 +252,3 @@ func Run(cfg *config.Config) error {
 	logger.Info("WorkerGraph server stopped")
 	return nil
 }
-

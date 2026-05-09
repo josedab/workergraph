@@ -18,8 +18,8 @@ import (
 	"github.com/workergraph/workergraph/internal/adapter"
 	bullmqadapter "github.com/workergraph/workergraph/internal/adapter/bullmq"
 	celeryadapter "github.com/workergraph/workergraph/internal/adapter/celery"
-	k8sadapter "github.com/workergraph/workergraph/internal/adapter/kubernetes"
 	kafkaadapter "github.com/workergraph/workergraph/internal/adapter/kafka"
+	k8sadapter "github.com/workergraph/workergraph/internal/adapter/kubernetes"
 	sidekiqadapter "github.com/workergraph/workergraph/internal/adapter/sidekiq"
 	sqsadapter "github.com/workergraph/workergraph/internal/adapter/sqs"
 	temporaladapter "github.com/workergraph/workergraph/internal/adapter/temporal"
@@ -34,6 +34,7 @@ import (
 	"github.com/workergraph/workergraph/internal/domain"
 	apimiddleware "github.com/workergraph/workergraph/internal/middleware"
 	wgotel "github.com/workergraph/workergraph/internal/otel"
+	"github.com/workergraph/workergraph/internal/remediation"
 	"github.com/workergraph/workergraph/internal/store"
 )
 
@@ -270,6 +271,96 @@ func buildDetectionEngine(queues store.QueueStore, workers store.WorkerStore, in
 	engine.Register(detect.NewIsolationForestDetector(mlBuffer, 0.65))
 	engine.Register(detect.NewDBSCANDetector(mlBuffer, 2.0, 3))
 	return engine
+}
+
+// buildRemediationExecutors registers one remediation executor per enabled
+// adapter technology, reusing the same connection settings already
+// configured for that technology's polling adapter. Technologies with no
+// dedicated executor (or that aren't enabled) fall back to nothing here;
+// buildRemediationEngine adds a generic logging executor as a safety net so
+// unregistered technologies still produce an auditable (non-fatal) result
+// instead of failing plan execution outright.
+func buildRemediationExecutors(cfg *config.Config, engine *remediation.Engine) {
+	if cfg.Adapters.Sidekiq.Enabled {
+		engine.RegisterExecutor(remediation.NewSidekiqExecutor(remediation.SidekiqConfig{
+			RedisAddr:     cfg.Adapters.Sidekiq.RedisAddr,
+			RedisPassword: cfg.Adapters.Sidekiq.RedisPassword,
+			RedisDB:       cfg.Adapters.Sidekiq.RedisDB,
+			Namespace:     cfg.Adapters.Sidekiq.Namespace,
+		}))
+	}
+	if cfg.Adapters.Celery.Enabled {
+		engine.RegisterExecutor(remediation.NewCeleryExecutor(remediation.CeleryConfig{
+			BrokerURL: cfg.Adapters.Celery.BrokerURL,
+			RedisAddr: cfg.Adapters.Celery.RedisAddr,
+		}))
+	}
+	if cfg.Adapters.BullMQ.Enabled {
+		engine.RegisterExecutor(remediation.NewBullMQExecutor(remediation.BullMQConfig{
+			RedisAddr:     cfg.Adapters.BullMQ.RedisAddr,
+			RedisPassword: cfg.Adapters.BullMQ.RedisPassword,
+			QueuePrefix:   cfg.Adapters.BullMQ.QueuePrefix,
+		}))
+	}
+	if cfg.Adapters.Kubernetes.Enabled {
+		engine.RegisterExecutor(remediation.NewKubernetesExecutor(remediation.KubernetesConfig{
+			APIServer:   cfg.Adapters.Kubernetes.APIServer,
+			BearerToken: cfg.Adapters.Kubernetes.BearerToken,
+			Namespace:   cfg.Adapters.Kubernetes.Namespace,
+			Insecure:    cfg.Adapters.Kubernetes.Insecure,
+		}))
+	}
+	// Generic fallback for any technology without a dedicated executor above
+	// (or when no adapters are enabled at all, e.g. in tests): it always
+	// succeeds and logs/records the action rather than mutating anything,
+	// which keeps the loop from failing outright on unconfigured tech.
+	engine.RegisterExecutor(remediation.NewGenericExecutor(domain.TechnologyGeneric))
+}
+
+// buildRemediationLoop constructs the remediation engine and autonomous
+// resolution loop described by cfg.Remediation, or returns (nil, nil) if
+// the feature is disabled. It shares the RCA and playbook engines already
+// owned by restHandler so playbooks registered at runtime via the REST API
+// take effect immediately, rather than being frozen at server startup.
+func buildRemediationLoop(cfg *config.Config, incidents store.IncidentStore, queues store.QueueStore, remediations store.RemediationStore, audit store.AuditStore, restHandler *rest.Handler) (*remediation.Engine, *remediation.ResolutionLoop, error) {
+	if !cfg.Remediation.Enabled {
+		return nil, nil, nil
+	}
+
+	pollInterval, err := time.ParseDuration(cfg.Remediation.PollInterval)
+	if err != nil {
+		return nil, nil, fmt.Errorf("remediation poll interval: %w", err)
+	}
+	verificationDelay, err := time.ParseDuration(cfg.Remediation.VerificationDelay)
+	if err != nil {
+		return nil, nil, fmt.Errorf("remediation verification delay: %w", err)
+	}
+
+	engine := remediation.NewEngine(remediations, audit)
+	buildRemediationExecutors(cfg, engine)
+
+	loopCfg := remediation.LoopConfig{
+		PollInterval:       pollInterval,
+		VerificationDelay:  verificationDelay,
+		MaxRetries:         cfg.Remediation.MaxRetries,
+		AutoApproveMaxSev:  domain.IncidentSeverity(strings.ToLower(cfg.Remediation.AutoApproveMaxSeverity)),
+		EnableLLMFallback:  cfg.Remediation.EnableLLMFallback,
+		DryRun:             cfg.Remediation.DryRun,
+		VerificationPoints: []time.Duration{30 * time.Second, 60 * time.Second, 5 * time.Minute},
+		MaxAttemptsPerHour: cfg.Remediation.MaxAttemptsPerHour,
+		TrustThreshold:     cfg.Remediation.TrustThreshold,
+	}
+
+	loop := remediation.NewResolutionLoop(
+		loopCfg,
+		engine,
+		restHandler.RCAEngine(),
+		restHandler.PlaybookEngine(),
+		incidents,
+		queues,
+		audit,
+	)
+	return engine, loop, nil
 }
 
 // apiDeps groups store and service dependencies needed to build the API mux.
