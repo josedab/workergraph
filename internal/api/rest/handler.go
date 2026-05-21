@@ -22,6 +22,7 @@ import (
 	"github.com/workergraph/workergraph/internal/playbook"
 	"github.com/workergraph/workergraph/internal/plugin"
 	"github.com/workergraph/workergraph/internal/rca"
+	"github.com/workergraph/workergraph/internal/remediation"
 	"github.com/workergraph/workergraph/internal/slo"
 	"github.com/workergraph/workergraph/internal/store"
 	"github.com/workergraph/workergraph/internal/store/replay"
@@ -74,6 +75,23 @@ type Handler struct {
 	correlationEngine *graph.CorrelationEngine
 	rcaEngine         *rca.Engine
 	lineageTracker    *trace.LineageTracker
+
+	// resolutionLoop and its remediation engine are optional: they are only
+	// set (via SetResolutionLoop) when the autonomous remediation feature is
+	// enabled in config. When nil, the approval/status endpoints report that
+	// the feature is disabled rather than panicking.
+	resolutionLoop    *remediation.ResolutionLoop
+	remediationEngine *remediation.Engine
+}
+
+// SetResolutionLoop wires the autonomous resolution loop (and the
+// remediation engine that backs it) into the handler so the approval and
+// status REST endpoints can inspect and act on it. It is called once during
+// server startup when remediation.enabled is true; if never called, the
+// corresponding endpoints respond that the feature is disabled.
+func (h *Handler) SetResolutionLoop(loop *remediation.ResolutionLoop, engine *remediation.Engine) {
+	h.resolutionLoop = loop
+	h.remediationEngine = engine
 }
 
 type remediationActionRequest struct {
@@ -138,6 +156,21 @@ func NewHandler(
 	rcaEng := rca.NewEngine(rca.DefaultConfig())
 	lineage := trace.NewLineageTracker(jobs, queues, attempts)
 	return &Handler{queues: queues, jobs: jobs, attempts: attempts, workers: workers, pools: pools, incidents: incidents, policies: policies, remediations: remediations, deployments: deployments, owners: owners, audit: audit, graph: graphStore, adapters: adapters, bus: bus, metrics: metricsStore, correlator: correlator, workspaces: tenant.NewWorkspaceStore(), playbookEngine: playbook.NewEngine(nil), clusterEngine: ce, changeCorrelator: cc, sloStore: sloStore, sloComputer: sc, eventLog: eventLog, replayEngine: re, costEngine: costEng, adapterMetrics: adapterMet, federationHub: fedHub, queryParser: qParser, cascadeEngine: cascadeEng, pluginRegistry: plugin.NewRegistry(), marketplaceClient: plugin.NewMarketplaceClient(""), traceAssembler: traceAsm, timeTravelEngine: tte, alertRouter: alertRtr, fingerprintLib: fpLib, meshHub: meshFed, warRoomStore: wrStore, warRoomSync: wrSync, correlationEngine: corrEng, rcaEngine: rcaEng, lineageTracker: lineage}
+}
+
+// PlaybookEngine returns the handler's playbook engine, so other components
+// (such as the autonomous remediation resolution loop) can share the same
+// live, API-managed set of registered playbooks instead of maintaining a
+// separate, potentially stale copy.
+func (h *Handler) PlaybookEngine() *playbook.Engine {
+	return h.playbookEngine
+}
+
+// RCAEngine returns the handler's root-cause-analysis engine, so other
+// components can reuse the same instance rather than constructing a
+// duplicate one with its own independent state.
+func (h *Handler) RCAEngine() *rca.Engine {
+	return h.rcaEngine
 }
 
 // RegisterAdapter handles POST /v1/adapters/register. This endpoint is a
