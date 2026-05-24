@@ -474,6 +474,52 @@ Returns the updated `RemediationPlan` with `status: "approved"`.
 }
 ```
 
+## GET `/v1/remediations/loop/status`
+
+Reports whether the [autonomous resolution loop](../guides/autonomous-remediation.md)
+is enabled and, if so, a snapshot of the incidents it is tracking plus its
+progressive trust statistics.
+
+```bash
+curl http://localhost:8080/v1/remediations/loop/status
+```
+
+```json
+{
+  "enabled": true,
+  "active_incidents": {
+    "incident-1": {
+      "incident_id": "incident-1",
+      "phase": "verifying",
+      "playbook_name": "backlog-fix",
+      "plan_id": "plan-incident-1-1690000000000",
+      "retries": 0
+    }
+  },
+  "trust_stats": {"backlog_growth": 2},
+  "pending_approvals": 0
+}
+```
+
+## GET `/v1/remediations/loop/approvals`
+
+Lists remediation plans awaiting human approval before the resolution loop
+will execute them (incidents above `auto_approve_max_severity`).
+
+```bash
+curl http://localhost:8080/v1/remediations/loop/approvals
+```
+
+## POST `/v1/remediations/loop/approvals/{plan_id}/approve`
+
+Approves a pending plan so the loop executes it on its next poll.
+
+```bash
+curl -X POST http://localhost:8080/v1/remediations/loop/approvals/plan-incident-1-1690000000000/approve \
+  -H 'Content-Type: application/json' \
+  -d '{"approver": "you@example.com"}'
+```
+
 ## GET `/v1/queues/{queue_id}/metrics`
 
 Returns time-series metrics for a specific queue.

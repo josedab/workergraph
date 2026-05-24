@@ -178,9 +178,12 @@ Before deploying to production, verify:
 - [ ] `NEXT_PUBLIC_API_URL` on the dashboard points to the external server URL
 - [ ] Adapter credentials (Redis, SQS, Kafka, etc.) use production values
 - [ ] Log level is set to `info` or `warn` (not `debug`)
+- [ ] If enabling `remediation.enabled`, it starts with `dry_run: true` per the
+      [Autonomous Remediation](../guides/autonomous-remediation.md) rollout guide
 
 ## Related Resources
 
+- **[Autonomous Remediation](../guides/autonomous-remediation.md)** — safety mechanisms, rollout steps, and monitoring for the resolution loop
 - **[Docker Compose guide](./docker-compose.md)** — development and staging deployment with Docker Compose
 - **[Kubernetes deployment](./kubernetes.md)** — Helm chart and raw manifest deployment
 - **[`Dockerfile`](https://github.com/workergraph/workergraph/blob/main/Dockerfile)** — server container image definition

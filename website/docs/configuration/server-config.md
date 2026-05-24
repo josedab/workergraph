@@ -41,6 +41,17 @@ adapters:
     poll_interval: "10s"
     workspace_id: "demo"
 
+remediation:
+  enabled: false
+  dry_run: true
+  poll_interval: "30s"
+  verification_delay: "60s"
+  max_retries: 3
+  auto_approve_max_severity: "sev4"
+  max_attempts_per_hour: 3
+  trust_threshold: 5
+  enable_llm_fallback: true
+
 log:
   level: info
   format: text
@@ -69,6 +80,24 @@ log:
 ### `adapters`
 
 See [Adapter Configuration](./adapter-config.md).
+
+### `remediation`
+
+Controls the autonomous incident resolution loop. See
+[Autonomous Remediation](../guides/autonomous-remediation.md) for the full
+operational guide before enabling this in production.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `enabled` | bool | `false` | turn the resolution loop on; disabled by default because it can take real actions against your job systems |
+| `dry_run` | bool | `true` | when enabled, simulate actions (log/audit only) instead of calling adapters for real |
+| `poll_interval` | string | `30s` | how often the loop scans for new incidents and advances active ones (Go duration) |
+| `verification_delay` | string | `60s` | fallback delay before the first post-remediation health check (Go duration) |
+| `max_retries` | int | `3` | max retries per incident for execution and verification failures |
+| `auto_approve_max_severity` | string | `sev4` | incidents at or below this severity may auto-execute; more severe incidents always require approval via the REST API |
+| `max_attempts_per_hour` | int | `3` | circuit breaker: max autonomous attempts per incident type per hour |
+| `trust_threshold` | int | `5` | consecutive verified successes before an incident type is eligible for auto-promotion out of dry-run |
+| `enable_llm_fallback` | bool | `true` | when no playbook matches, escalate with RCA recommendations instead of a bare "no playbook" message |
 
 ### `log`
 
@@ -176,6 +205,15 @@ Environment variables override YAML values. After loading `workergraph.yaml`, th
 | `WG_ADAPTERS_BULLMQ_QUEUE_PREFIX` | string | `bull` | BullMQ queue key prefix |
 | `WG_ADAPTERS_BULLMQ_POLL_INTERVAL` | string | `25s` | poll interval (Go duration) |
 | `WG_ADAPTERS_BULLMQ_WORKSPACE_ID` | string | `demo-bullmq` | workspace scope for emitted entities |
+| `WG_REMEDIATION_ENABLED` | bool | `false` | enable the autonomous resolution loop |
+| `WG_REMEDIATION_DRY_RUN` | bool | `true` | simulate actions instead of calling adapters for real |
+| `WG_REMEDIATION_POLL_INTERVAL` | string | `30s` | loop poll interval (Go duration) |
+| `WG_REMEDIATION_VERIFICATION_DELAY` | string | `60s` | fallback post-remediation health check delay (Go duration) |
+| `WG_REMEDIATION_MAX_RETRIES` | int | `3` | max retries per incident |
+| `WG_REMEDIATION_AUTO_APPROVE_MAX_SEVERITY` | string | `sev4` | incidents at/below this severity may auto-execute |
+| `WG_REMEDIATION_MAX_ATTEMPTS_PER_HOUR` | int | `3` | circuit breaker limit per incident type per hour |
+| `WG_REMEDIATION_TRUST_THRESHOLD` | int | `5` | consecutive successes before auto-promotion eligibility |
+| `WG_REMEDIATION_ENABLE_LLM_FALLBACK` | bool | `true` | use RCA recommendations when no playbook matches |
 | `WG_OTEL_ENABLED` | bool | `false` | enable OpenTelemetry tracing (`true`/`false`) |
 | `WG_OTEL_ENDPOINT` | string | `""` | OpenTelemetry collector endpoint (e.g., `localhost:4317`) |
 | `WG_OTEL_SERVICE_NAME` | string | `""` | service name reported to the OpenTelemetry collector |

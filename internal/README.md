@@ -144,7 +144,7 @@ graph TD
 | `plugin` | Plugin system and conformance |
 | `policy` | Policy engine |
 | `rca` | Root cause analysis (LLM + pattern matching) |
-| `remediation` | Remediation execution (scale, restart, pause) |
+| `remediation` | Remediation execution (scale, restart, pause) and the autonomous incident `ResolutionLoop` (RCA → playbook match → approve → execute → verify → resolve). Disabled by default; see `remediation.enabled` in config and the [Autonomous Remediation guide](../website/docs/guides/autonomous-remediation.md). |
 | `sampling` | Event sampling |
 | `server` | Main HTTP server orchestration |
 | `slo` | SLO definition and computation |

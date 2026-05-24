@@ -110,6 +110,29 @@ adapters:
 #   service_name: "workergraph"
 #   sample_rate: 1.0
 
+# remediation:
+#   # Autonomous incident resolution loop: detect -> RCA -> playbook match ->
+#   # approve -> execute -> verify -> resolve. Disabled by default because it
+#   # can take real actions (scale, restart, pause, drain) against your job
+#   # systems. Read docs/remediation.md before enabling in production.
+#   enabled: false
+#   # Even when enabled, dry_run keeps the loop observation-only (it logs and
+#   # audits the actions it *would* take without calling adapters for real).
+#   dry_run: true
+#   poll_interval: "30s"
+#   verification_delay: "60s"
+#   max_retries: 3
+#   # Incidents at or below this severity (sev4, sev5 by default) may
+#   # auto-execute; sev1-sev3 always require human approval via
+#   # POST /v1/remediations/approvals/{plan_id}/approve.
+#   auto_approve_max_severity: "sev4"
+#   # Circuit breaker: max autonomous attempts per incident type per hour.
+#   max_attempts_per_hour: 3
+#   # Consecutive verified successes before an incident type becomes
+#   # eligible for auto-promotion out of dry-run (see IsTrusted/TrustStats).
+#   trust_threshold: 5
+#   enable_llm_fallback: true
+
 log:
   level: info
   format: text

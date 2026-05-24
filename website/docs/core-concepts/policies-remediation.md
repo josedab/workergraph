@@ -134,3 +134,12 @@ This keeps WorkerGraph safe for production environments:
 - action planning is explicit
 - approvals are visible
 - rollback is part of the plan, not an afterthought
+
+## Going further: autonomous resolution
+
+The manual flow above always waits for a human to request and approve
+actions. If you want WorkerGraph to also *drive* matching playbooks through
+to resolution on its own — while still requiring human approval for higher
+severities — see [Autonomous Remediation](../guides/autonomous-remediation.md).
+It's disabled by default and documents the safety mechanisms and rollout
+steps to follow before enabling it in production.

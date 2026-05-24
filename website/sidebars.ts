@@ -34,6 +34,7 @@ const sidebars: SidebarsConfig = {
         'guides/writing-custom-adapters',
         'guides/writing-custom-detectors',
         'guides/playbooks',
+        'guides/autonomous-remediation',
         'guides/plugin-system',
         'guides/gitops-configuration',
         'guides/status-page',
