@@ -35,6 +35,17 @@ data:
     adapters:
       {{- toYaml .Values.server.config.adapters | nindent 6 }}
 
+    remediation:
+      enabled: {{ .Values.server.config.remediation.enabled }}
+      dry_run: {{ .Values.server.config.remediation.dryRun }}
+      poll_interval: {{ .Values.server.config.remediation.pollInterval | quote }}
+      verification_delay: {{ .Values.server.config.remediation.verificationDelay | quote }}
+      max_retries: {{ .Values.server.config.remediation.maxRetries }}
+      auto_approve_max_severity: {{ .Values.server.config.remediation.autoApproveMaxSeverity | quote }}
+      max_attempts_per_hour: {{ .Values.server.config.remediation.maxAttemptsPerHour }}
+      trust_threshold: {{ .Values.server.config.remediation.trustThreshold }}
+      enable_llm_fallback: {{ .Values.server.config.remediation.enableLLMFallback }}
+
     log:
       level: {{ .Values.server.config.logLevel | quote }}
       format: {{ .Values.server.config.logFormat | default "text" | quote }}

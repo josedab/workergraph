@@ -41,6 +41,16 @@ server:
         enabled: false
       kubernetes:
         enabled: false
+    remediation:
+      enabled: false
+      dryRun: true
+      pollInterval: "30s"
+      verificationDelay: "60s"
+      maxRetries: 3
+      autoApproveMaxSeverity: "sev4"
+      maxAttemptsPerHour: 3
+      trustThreshold: 5
+      enableLLMFallback: true
 
 dashboard:
   enabled: true

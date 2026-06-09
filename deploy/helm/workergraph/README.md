@@ -73,6 +73,24 @@ helm uninstall workergraph
 | `server.config.adapters.bullmq.enabled` | bool | `false` | Enable BullMQ adapter |
 | `server.config.adapters.kubernetes.enabled` | bool | `false` | Enable Kubernetes adapter |
 
+### Autonomous Remediation
+
+Controls the autonomous incident resolution loop. Disabled by default; see
+the [Autonomous Remediation guide](https://github.com/workergraph/workergraph/blob/main/website/docs/guides/autonomous-remediation.md)
+before enabling this in production.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `server.config.remediation.enabled` | bool | `false` | Enable the autonomous resolution loop |
+| `server.config.remediation.dryRun` | bool | `true` | Simulate actions instead of calling adapters for real |
+| `server.config.remediation.pollInterval` | string | `30s` | Loop poll interval (Go duration) |
+| `server.config.remediation.verificationDelay` | string | `60s` | Fallback post-remediation health check delay (Go duration) |
+| `server.config.remediation.maxRetries` | int | `3` | Max retries per incident |
+| `server.config.remediation.autoApproveMaxSeverity` | string | `sev4` | Incidents at/below this severity may auto-execute |
+| `server.config.remediation.maxAttemptsPerHour` | int | `3` | Circuit breaker limit per incident type per hour |
+| `server.config.remediation.trustThreshold` | int | `5` | Consecutive successes before auto-promotion eligibility |
+| `server.config.remediation.enableLLMFallback` | bool | `true` | Use RCA recommendations when no playbook matches |
+
 ### Dashboard
 
 | Key | Type | Default | Description |
