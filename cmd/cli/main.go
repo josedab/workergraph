@@ -248,66 +248,27 @@ func loadConfig(path string) (*config.Config, error) {
 	return nil, err
 }
 
-func fetchAndPrint(ctx context.Context, out io.Writer, serverURL, endpoint string, params map[string]string, format string) error {
+// httpRequestAndPrint issues an HTTP request and prints the response body,
+// pretty-printed as indented JSON unless format is "json" (raw passthrough).
+// It is shared by fetchAndPrint (GET, with query parameters) and
+// postAndPrint (POST, with an optional JSON body) so the request/response
+// plumbing — URL building, connection-refused handling, and output
+// formatting — is defined in exactly one place.
+func httpRequestAndPrint(ctx context.Context, out io.Writer, method, serverURL, endpoint string, query map[string]string, body any, format string) error {
 	base, err := url.Parse(serverURL)
 	if err != nil {
 		return err
 	}
 	base.Path = strings.TrimSuffix(base.Path, "/") + endpoint
-	query := base.Query()
-	for key, value := range params {
-		if value != "" {
-			query.Set(key, value)
+	if len(query) > 0 {
+		q := base.Query()
+		for key, value := range query {
+			if value != "" {
+				q.Set(key, value)
+			}
 		}
+		base.RawQuery = q.Encode()
 	}
-	base.RawQuery = query.Encode()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, base.String(), nil)
-	if err != nil {
-		return err
-	}
-	slog.Debug("HTTP request", "method", request.Method, "url", base.String())
-	client := &http.Client{Timeout: 30 * time.Second}
-	response, err := client.Do(request)
-	if err != nil {
-		if isConnectionRefused(err) {
-			return fmt.Errorf("cannot reach WorkerGraph server at %s. Is the server running?\n  Try: make run", serverURL)
-		}
-		return err
-	}
-	defer response.Body.Close()
-	body, err := io.ReadAll(response.Body)
-	if err != nil {
-		return err
-	}
-	slog.Debug("HTTP response", "status", response.Status, "body_length", len(body))
-	if response.StatusCode >= http.StatusBadRequest {
-		return fmt.Errorf("server returned %s: %s", response.Status, strings.TrimSpace(string(body)))
-	}
-	var payload any
-	if err := json.Unmarshal(body, &payload); err != nil {
-		_, err = out.Write(body)
-		return err
-	}
-	if format == "json" {
-		_, err = fmt.Fprintln(out, string(body))
-		return err
-	}
-	formatted, err := json.MarshalIndent(payload, "", "  ")
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprintln(out, string(formatted))
-	return err
-}
-
-// postAndPrint issues a POST request with an optional JSON body and prints
-// the response the same way fetchAndPrint does for GET requests.
-func postAndPrint(ctx context.Context, out io.Writer, serverURL, endpoint string, body any, format string) error {
-	base, err := url.Parse(serverURL)
-	if err != nil {
-		return err
-	}
-	base.Path = strings.TrimSuffix(base.Path, "/") + endpoint
 
 	var reqBody io.Reader
 	if body != nil {
@@ -318,7 +279,7 @@ func postAndPrint(ctx context.Context, out io.Writer, serverURL, endpoint string
 		reqBody = strings.NewReader(string(encoded))
 	}
 
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, base.String(), reqBody)
+	request, err := http.NewRequestWithContext(ctx, method, base.String(), reqBody)
 	if err != nil {
 		return err
 	}
@@ -358,6 +319,16 @@ func postAndPrint(ctx context.Context, out io.Writer, serverURL, endpoint string
 	}
 	_, err = fmt.Fprintln(out, string(formatted))
 	return err
+}
+
+func fetchAndPrint(ctx context.Context, out io.Writer, serverURL, endpoint string, params map[string]string, format string) error {
+	return httpRequestAndPrint(ctx, out, http.MethodGet, serverURL, endpoint, params, nil, format)
+}
+
+// postAndPrint issues a POST request with an optional JSON body and prints
+// the response the same way fetchAndPrint does for GET requests.
+func postAndPrint(ctx context.Context, out io.Writer, serverURL, endpoint string, body any, format string) error {
+	return httpRequestAndPrint(ctx, out, http.MethodPost, serverURL, endpoint, nil, body, format)
 }
 
 func isConnectionRefused(err error) bool {
