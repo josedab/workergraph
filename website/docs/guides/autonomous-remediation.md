@@ -114,7 +114,7 @@ Recommended rollout:
 ## Approving pending plans
 
 When an incident requires approval, the loop registers a request with the
-remediation engine's approval gate. List and approve them via:
+remediation engine's approval gate. List and approve them via the REST API:
 
 ```bash
 # See what's waiting on a human
@@ -126,6 +126,15 @@ curl -X POST http://localhost:8080/v1/remediations/loop/approvals/plan-inc-123-1
   -d '{"approver": "you@example.com"}'
 ```
 
+...or the equivalent CLI commands, documented in the
+[CLI reference](../api-reference/cli.md):
+
+```bash
+workergraph remediation approvals list --server http://localhost:8080
+workergraph remediation approvals approve plan-inc-123-169... \
+  --server http://localhost:8080 --approver you@example.com
+```
+
 Approving a plan does not execute it synchronously — it lets the loop
 proceed to execute it on its next poll (`poll_interval`, default 30s).
 
@@ -133,6 +142,8 @@ proceed to execute it on its next poll (`poll_interval`, default 30s).
 
 ```bash
 curl http://localhost:8080/v1/remediations/loop/status
+# or
+workergraph remediation status --server http://localhost:8080
 ```
 
 Returns whether the loop is enabled, a snapshot of the incidents it is

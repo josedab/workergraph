@@ -89,6 +89,38 @@ Use `--format json` for scripting and CI integration:
 
 This calls `/v1/adapters/health` and prints formatted JSON.
 
+### `workergraph remediation status`
+
+```bash
+./bin/workergraph remediation status --server http://localhost:8080
+```
+
+Calls `GET /v1/remediations/loop/status`: reports whether the
+[autonomous resolution loop](../guides/autonomous-remediation.md) is
+enabled and, if so, the incidents it is currently tracking plus its
+progressive trust statistics.
+
+### `workergraph remediation approvals list`
+
+```bash
+./bin/workergraph remediation approvals list --server http://localhost:8080
+```
+
+Calls `GET /v1/remediations/loop/approvals`: lists remediation plans
+currently awaiting human approval before the resolution loop will execute
+them.
+
+### `workergraph remediation approvals approve`
+
+```bash
+./bin/workergraph remediation approvals approve plan-incident-1-169... \
+  --server http://localhost:8080 --approver you@example.com
+```
+
+Calls `POST /v1/remediations/loop/approvals/{plan_id}/approve`. Approving a
+plan lets the loop execute it on its next poll; it does not execute
+anything synchronously.
+
 ### `workergraph mcp`
 
 ```bash

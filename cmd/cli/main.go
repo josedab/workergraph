@@ -51,7 +51,7 @@ func main() {
 		},
 	}
 	root.PersistentFlags().BoolVar(&debug, "debug", false, "enable debug logging for HTTP requests")
-	root.AddCommand(newServeCommand(), newVersionCommand(), newQueryCommand(), newAdapterCommand(), newMCPCommand(), newPluginCommand(), newApplyCommand(), newDiffCommand(), newPlanCommand(), newDriftCommand())
+	root.AddCommand(newServeCommand(), newVersionCommand(), newQueryCommand(), newAdapterCommand(), newMCPCommand(), newPluginCommand(), newApplyCommand(), newDiffCommand(), newPlanCommand(), newDriftCommand(), newRemediationCommand())
 	if err := root.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -163,6 +163,66 @@ func newAdapterCommand() *cobra.Command {
 	return adapter
 }
 
+// newRemediationCommand returns the `remediation` command group for
+// operating the autonomous resolution loop from the CLI: checking its
+// status and reviewing/approving plans awaiting human sign-off.
+func newRemediationCommand() *cobra.Command {
+	remediation := &cobra.Command{Use: "remediation", Short: "Inspect and approve autonomous remediation plans"}
+	remediation.AddCommand(newRemediationStatusCommand(), newRemediationApprovalsCommand())
+	return remediation
+}
+
+func newRemediationStatusCommand() *cobra.Command {
+	var serverURL, format string
+	cmd := &cobra.Command{
+		Use:   "status",
+		Short: "Show whether the autonomous resolution loop is enabled and what it's tracking",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return fetchAndPrint(cmd.Context(), cmd.OutOrStdout(), serverURL, "/v1/remediations/loop/status", nil, format)
+		},
+	}
+	cmd.Flags().StringVar(&serverURL, "server", "http://localhost:8080", "WorkerGraph server base URL")
+	cmd.Flags().StringVar(&format, "format", "text", "output format: text or json")
+	return cmd
+}
+
+func newRemediationApprovalsCommand() *cobra.Command {
+	approvals := &cobra.Command{Use: "approvals", Short: "Review and approve remediation plans awaiting human sign-off"}
+	approvals.AddCommand(newRemediationApprovalsListCommand(), newRemediationApprovalsApproveCommand())
+	return approvals
+}
+
+func newRemediationApprovalsListCommand() *cobra.Command {
+	var serverURL, format string
+	cmd := &cobra.Command{
+		Use:   "list",
+		Short: "List remediation plans awaiting approval",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return fetchAndPrint(cmd.Context(), cmd.OutOrStdout(), serverURL, "/v1/remediations/loop/approvals", nil, format)
+		},
+	}
+	cmd.Flags().StringVar(&serverURL, "server", "http://localhost:8080", "WorkerGraph server base URL")
+	cmd.Flags().StringVar(&format, "format", "text", "output format: text or json")
+	return cmd
+}
+
+func newRemediationApprovalsApproveCommand() *cobra.Command {
+	var serverURL, format, approver string
+	cmd := &cobra.Command{
+		Use:   "approve <plan-id>",
+		Short: "Approve a pending remediation plan so the resolution loop executes it on its next poll",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			endpoint := "/v1/remediations/loop/approvals/" + url.PathEscape(args[0]) + "/approve"
+			return postAndPrint(cmd.Context(), cmd.OutOrStdout(), serverURL, endpoint, map[string]string{"approver": approver}, format)
+		},
+	}
+	cmd.Flags().StringVar(&serverURL, "server", "http://localhost:8080", "WorkerGraph server base URL")
+	cmd.Flags().StringVar(&format, "format", "text", "output format: text or json")
+	cmd.Flags().StringVar(&approver, "approver", "cli", "identity recorded as the approver")
+	return cmd
+}
+
 func newMCPCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "mcp",
@@ -230,6 +290,66 @@ func fetchAndPrint(ctx context.Context, out io.Writer, serverURL, endpoint strin
 	}
 	if format == "json" {
 		_, err = fmt.Fprintln(out, string(body))
+		return err
+	}
+	formatted, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, string(formatted))
+	return err
+}
+
+// postAndPrint issues a POST request with an optional JSON body and prints
+// the response the same way fetchAndPrint does for GET requests.
+func postAndPrint(ctx context.Context, out io.Writer, serverURL, endpoint string, body any, format string) error {
+	base, err := url.Parse(serverURL)
+	if err != nil {
+		return err
+	}
+	base.Path = strings.TrimSuffix(base.Path, "/") + endpoint
+
+	var reqBody io.Reader
+	if body != nil {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		reqBody = strings.NewReader(string(encoded))
+	}
+
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, base.String(), reqBody)
+	if err != nil {
+		return err
+	}
+	if reqBody != nil {
+		request.Header.Set("Content-Type", "application/json")
+	}
+	slog.Debug("HTTP request", "method", request.Method, "url", base.String())
+	client := &http.Client{Timeout: 30 * time.Second}
+	response, err := client.Do(request)
+	if err != nil {
+		if isConnectionRefused(err) {
+			return fmt.Errorf("cannot reach WorkerGraph server at %s. Is the server running?\n  Try: make run", serverURL)
+		}
+		return err
+	}
+	defer response.Body.Close()
+	respBody, err := io.ReadAll(response.Body)
+	if err != nil {
+		return err
+	}
+	slog.Debug("HTTP response", "status", response.Status, "body_length", len(respBody))
+	if response.StatusCode >= http.StatusBadRequest {
+		return fmt.Errorf("server returned %s: %s", response.Status, strings.TrimSpace(string(respBody)))
+	}
+	var payload any
+	if err := json.Unmarshal(respBody, &payload); err != nil {
+		_, err = out.Write(respBody)
+		return err
+	}
+	if format == "json" {
+		_, err = fmt.Fprintln(out, string(respBody))
 		return err
 	}
 	formatted, err := json.MarshalIndent(payload, "", "  ")
