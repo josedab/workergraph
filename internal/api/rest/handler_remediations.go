@@ -50,23 +50,22 @@ func (h *Handler) PlanRemediation(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "access denied: workspace mismatch")
 		return
 	}
-	evidence := make([]string, 0)
-	for _, finding := range incident.Findings {
-		if finding.Summary != "" {
-			evidence = append(evidence, finding.Summary)
-		}
-		evidence = append(evidence, finding.EvidenceRefs...)
+
+	steps, rollback := remediationStepsAndRollback(req.RequestedActions)
+	plan := domain.RemediationPlan{
+		ID:                newID("plan"),
+		WorkspaceID:       incident.WorkspaceID,
+		IncidentID:        req.IncidentID,
+		RiskLevel:         domain.RiskLevelMedium,
+		Status:            "approval_required",
+		Summary:           fmt.Sprintf("Execute %d requested remediation action(s) for incident %s.", len(req.RequestedActions), req.IncidentID),
+		RequiredApprovals: []string{"operator", "queue_owner"},
+		Steps:             steps,
+		Rollback:          rollback,
+		Evidence:          evidenceFromIncident(incident),
+		CreatedBy:         "api",
+		CreatedAt:         time.Now().UTC(),
 	}
-	if len(evidence) == 0 {
-		evidence = []string{"requested actions captured from API request"}
-	}
-	steps := make([]domain.RemediationStep, 0, len(req.RequestedActions))
-	rollback := make([]string, 0, len(req.RequestedActions))
-	for i, action := range req.RequestedActions {
-		steps = append(steps, domain.RemediationStep{Step: i + 1, Action: action.Type, Target: action.Target, ExpectedEffect: expectedEffect(action.Type), Parameters: action.Parameters})
-		rollback = append(rollback, rollbackAction(action.Type, action.Target, action.Parameters))
-	}
-	plan := domain.RemediationPlan{ID: newID("plan"), WorkspaceID: incident.WorkspaceID, IncidentID: req.IncidentID, RiskLevel: domain.RiskLevelMedium, Status: "approval_required", Summary: fmt.Sprintf("Execute %d requested remediation action(s) for incident %s.", len(req.RequestedActions), req.IncidentID), RequiredApprovals: []string{"operator", "queue_owner"}, Steps: steps, Rollback: rollback, Evidence: evidence, CreatedBy: "api", CreatedAt: time.Now().UTC()}
 	if err := h.remediations.UpsertRemediationPlan(ctx, plan); err != nil {
 		h.writeStoreError(w, err, "failed to create remediation plan")
 		return
@@ -77,6 +76,36 @@ func (h *Handler) PlanRemediation(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusCreated, plan)
+}
+
+// evidenceFromIncident extracts remediation-plan evidence strings from an
+// incident's findings (each finding's non-empty summary followed by its
+// evidence refs, in finding order), falling back to a generic placeholder
+// when the incident has no findings to cite.
+func evidenceFromIncident(incident domain.Incident) []string {
+	evidence := make([]string, 0)
+	for _, finding := range incident.Findings {
+		if finding.Summary != "" {
+			evidence = append(evidence, finding.Summary)
+		}
+		evidence = append(evidence, finding.EvidenceRefs...)
+	}
+	if len(evidence) == 0 {
+		evidence = []string{"requested actions captured from API request"}
+	}
+	return evidence
+}
+
+// remediationStepsAndRollback converts requested remediation actions into
+// ordered plan steps and their corresponding rollback instructions.
+func remediationStepsAndRollback(actions []remediationActionRequest) ([]domain.RemediationStep, []string) {
+	steps := make([]domain.RemediationStep, 0, len(actions))
+	rollback := make([]string, 0, len(actions))
+	for i, action := range actions {
+		steps = append(steps, domain.RemediationStep{Step: i + 1, Action: action.Type, Target: action.Target, ExpectedEffect: expectedEffect(action.Type), Parameters: action.Parameters})
+		rollback = append(rollback, rollbackAction(action.Type, action.Target, action.Parameters))
+	}
+	return steps, rollback
 }
 
 // ApproveRemediation handles POST /v1/remediations/{id}/approve. It transitions
