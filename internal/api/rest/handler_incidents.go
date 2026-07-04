@@ -4,6 +4,7 @@
 package rest
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -182,15 +183,7 @@ func (h *Handler) IncidentAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	switch req.Action {
-	case "dismiss":
-		incident.Status = domain.IncidentStatusResolved
-	case "acknowledge":
-		incident.Status = domain.IncidentStatusInvestigating
-	case "resolve":
-		incident.Status = domain.IncidentStatusResolved
-		incident.ResolvedAt = time.Now().UTC()
-	default:
+	if !applyIncidentAction(&incident, req.Action) {
 		writeError(w, http.StatusBadRequest, "action must be dismiss, acknowledge, or resolve")
 		return
 	}
@@ -201,21 +194,10 @@ func (h *Handler) IncidentAction(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.Suppress && h.clusterEngine != nil && incident.Fingerprint != "" {
-		var expiresAt time.Time
-		if req.ExpiresIn != "" {
-			d, err := time.ParseDuration(req.ExpiresIn)
-			if err != nil || d <= 0 {
-				writeError(w, http.StatusBadRequest, "invalid expires_in duration")
-				return
-			}
-			if d > maxSnoozeDuration {
-				writeError(w, http.StatusBadRequest, "suppression duration cannot exceed 7 days")
-				return
-			}
-			expiresAt = time.Now().Add(d)
-		} else {
-			// Default suppression: 1 hour if not specified
-			expiresAt = time.Now().Add(1 * time.Hour)
+		expiresAt, err := suppressionExpiry(req.ExpiresIn)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
 		}
 		h.clusterEngine.AddSuppression(domain.SuppressionRule{
 			ID:          newID("supp"),
@@ -228,6 +210,42 @@ func (h *Handler) IncidentAction(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{"data": incident})
+}
+
+// applyIncidentAction mutates incident's status (and ResolvedAt, for
+// "resolve") according to action, reporting false if action is not one of
+// the supported dismiss/acknowledge/resolve values.
+func applyIncidentAction(incident *domain.Incident, action string) bool {
+	switch action {
+	case "dismiss":
+		incident.Status = domain.IncidentStatusResolved
+	case "acknowledge":
+		incident.Status = domain.IncidentStatusInvestigating
+	case "resolve":
+		incident.Status = domain.IncidentStatusResolved
+		incident.ResolvedAt = time.Now().UTC()
+	default:
+		return false
+	}
+	return true
+}
+
+// suppressionExpiry computes the suppression expiry time from a requested
+// duration string, defaulting to 1 hour when expiresIn is empty and
+// rejecting durations that are invalid, non-positive, or exceed
+// maxSnoozeDuration.
+func suppressionExpiry(expiresIn string) (time.Time, error) {
+	if expiresIn == "" {
+		return time.Now().Add(1 * time.Hour), nil
+	}
+	d, err := time.ParseDuration(expiresIn)
+	if err != nil || d <= 0 {
+		return time.Time{}, errors.New("invalid expires_in duration")
+	}
+	if d > maxSnoozeDuration {
+		return time.Time{}, errors.New("suppression duration cannot exceed 7 days")
+	}
+	return time.Now().Add(d), nil
 }
 
 // GetIncidentCorrelations handles GET /v1/incidents/{incident_id}/correlations.

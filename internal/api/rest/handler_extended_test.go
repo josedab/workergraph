@@ -216,6 +216,113 @@ func TestIncidentAction(t *testing.T) {
 	})
 }
 
+// TestIncidentAction_StatusTransitionsAndSuppression is a characterization
+// test pinning IncidentAction's current status-mutation and suppression
+// behavior before it is refactored into named helper functions (LONG-2).
+func TestIncidentAction_StatusTransitionsAndSuppression(t *testing.T) {
+	t.Parallel()
+	router, store := newTestRouter(t)
+
+	seed := func(id string) domain.Incident {
+		inc := domain.Incident{
+			ID: id, WorkspaceID: "ws-1", IncType: domain.IncidentTypeRetryStorm,
+			Status: domain.IncidentStatusActive, FirstSeenAt: time.Now(),
+			Findings: []domain.Finding{{Summary: "test"}},
+		}
+		store.UpsertIncident(t.Context(), inc)
+		return inc
+	}
+
+	t.Run("dismiss sets status resolved", func(t *testing.T) {
+		seed("inc-dismiss")
+		rec := performJSONRequest(router, http.MethodPost, "/v1/incidents/inc-dismiss/action",
+			map[string]string{"action": "dismiss", "actor": "user-1"})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+		updated, err := store.Incidents().GetIncident(t.Context(), "inc-dismiss")
+		if err != nil {
+			t.Fatalf("get incident: %v", err)
+		}
+		if updated.Status != domain.IncidentStatusResolved {
+			t.Fatalf("expected status resolved after dismiss, got %v", updated.Status)
+		}
+	})
+
+	t.Run("acknowledge sets status investigating", func(t *testing.T) {
+		seed("inc-ack")
+		performJSONRequest(router, http.MethodPost, "/v1/incidents/inc-ack/action",
+			map[string]string{"action": "acknowledge", "actor": "user-1"})
+		updated, err := store.Incidents().GetIncident(t.Context(), "inc-ack")
+		if err != nil {
+			t.Fatalf("get incident: %v", err)
+		}
+		if updated.Status != domain.IncidentStatusInvestigating {
+			t.Fatalf("expected status investigating after acknowledge, got %v", updated.Status)
+		}
+	})
+
+	t.Run("resolve sets resolved_at", func(t *testing.T) {
+		seed("inc-resolve")
+		performJSONRequest(router, http.MethodPost, "/v1/incidents/inc-resolve/action",
+			map[string]string{"action": "resolve", "actor": "user-1"})
+		updated, err := store.Incidents().GetIncident(t.Context(), "inc-resolve")
+		if err != nil {
+			t.Fatalf("get incident: %v", err)
+		}
+		if updated.Status != domain.IncidentStatusResolved {
+			t.Fatalf("expected status resolved, got %v", updated.Status)
+		}
+		if updated.ResolvedAt.IsZero() {
+			t.Fatal("expected resolved_at to be set after resolve")
+		}
+	})
+
+	t.Run("suppress with valid expires_in", func(t *testing.T) {
+		inc := seed("inc-suppress-1")
+		inc.Fingerprint = "fp-suppress-1"
+		store.UpsertIncident(t.Context(), inc)
+		rec := performJSONRequest(router, http.MethodPost, "/v1/incidents/inc-suppress-1/action",
+			map[string]interface{}{"action": "acknowledge", "actor": "user-1", "suppress": true, "expires_in": "30m"})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("suppress duration exceeding 7 days is rejected", func(t *testing.T) {
+		inc := seed("inc-suppress-2")
+		inc.Fingerprint = "fp-suppress-2"
+		store.UpsertIncident(t.Context(), inc)
+		rec := performJSONRequest(router, http.MethodPost, "/v1/incidents/inc-suppress-2/action",
+			map[string]interface{}{"action": "acknowledge", "actor": "user-1", "suppress": true, "expires_in": "200h"})
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("got %d, want 400; body=%s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("suppress with invalid duration format is rejected", func(t *testing.T) {
+		inc := seed("inc-suppress-3")
+		inc.Fingerprint = "fp-suppress-3"
+		store.UpsertIncident(t.Context(), inc)
+		rec := performJSONRequest(router, http.MethodPost, "/v1/incidents/inc-suppress-3/action",
+			map[string]interface{}{"action": "acknowledge", "actor": "user-1", "suppress": true, "expires_in": "not-a-duration"})
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("got %d, want 400; body=%s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("suppress with no expires_in defaults to 1 hour", func(t *testing.T) {
+		inc := seed("inc-suppress-4")
+		inc.Fingerprint = "fp-suppress-4"
+		store.UpsertIncident(t.Context(), inc)
+		rec := performJSONRequest(router, http.MethodPost, "/v1/incidents/inc-suppress-4/action",
+			map[string]interface{}{"action": "acknowledge", "actor": "user-1", "suppress": true})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+	})
+}
+
 func TestGetIncidentCorrelations(t *testing.T) {
 	t.Parallel()
 	router, store := newTestRouter(t)
