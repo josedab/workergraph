@@ -8,8 +8,15 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
+	"github.com/workergraph/workergraph/internal/adapter"
+	rest "github.com/workergraph/workergraph/internal/api/rest"
+	"github.com/workergraph/workergraph/internal/bus"
 	"github.com/workergraph/workergraph/internal/domain"
+	"github.com/workergraph/workergraph/internal/metrics"
+	"github.com/workergraph/workergraph/internal/store/memory"
+	"github.com/workergraph/workergraph/internal/store/replay"
 )
 
 func TestListQueues_Pagination(t *testing.T) {
@@ -172,6 +179,70 @@ func TestGetQueueCapacityPlan(t *testing.T) {
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("got %d, want 422; body=%s", rec.Code, rec.Body.String())
 	}
+}
+
+// TestGetQueueCapacityPlan_WithSufficientData is a characterization test
+// pinning QueueCapacityPlan's success path (data gathering, worker-state
+// aggregation, SLO threshold parsing, and plan generation) before it is
+// refactored into named helper functions (LONG-3).
+func TestGetQueueCapacityPlan_WithSufficientData(t *testing.T) {
+	store := memory.NewStore()
+	eventBus := bus.New(16)
+	t.Cleanup(func() { eventBus.Close() })
+	metricsStore := metrics.NewMetricsStore(24 * time.Hour)
+	eventLog := replay.NewEventLog(24 * time.Hour)
+	handler := rest.NewHandler(
+		store.Queues(), store.Jobs(), store.Attempts(), store.Workers(),
+		store.WorkerPools(), store.Incidents(), store.Policies(),
+		store.Remediations(), store.Deployments(), store.Owners(),
+		store.Audit(), store.Graph(), adapter.NewRegistry(), eventBus,
+		metricsStore, store.SLOs(), eventLog,
+	)
+	router := rest.NewRouter(handler, rest.RouterConfig{CORSOrigins: []string{"*"}})
+	ctx := context.Background()
+
+	store.UpsertQueue(ctx, domain.Queue{ID: "q-cap-1", WorkspaceID: "ws-1", Status: domain.QueueStatusHealthy})
+	store.UpsertWorker(ctx, domain.Worker{ID: "w-1", PoolID: "pool-1", Status: domain.WorkerStatusBusy, Occupancy: 0.5})
+	store.UpsertWorker(ctx, domain.Worker{ID: "w-2", PoolID: "pool-1", Status: domain.WorkerStatusBusy, Occupancy: 0.7})
+
+	// Record raw metric points spread across 3 distinct 5-minute buckets
+	// within the last 24h, so MetricsStore.Query's raw-point fallback
+	// aggregates them into >=3 rollup points.
+	now := time.Now().UTC()
+	for i, ago := range []time.Duration{3 * time.Hour, 2 * time.Hour, 1 * time.Hour} {
+		metricsStore.Record(metrics.MetricPoint{
+			Timestamp:    now.Add(-ago),
+			QueueID:      "q-cap-1",
+			BacklogDepth: 10 + i*5,
+			WorkerCount:  2,
+		})
+	}
+
+	t.Run("generates a plan from historical data", func(t *testing.T) {
+		rec := performRequest(router, http.MethodGet, "/v1/queues/q-cap-1/capacity-plan")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+		var resp map[string]interface{}
+		json.Unmarshal(rec.Body.Bytes(), &resp)
+		if resp["data"] == nil {
+			t.Fatalf("expected non-nil plan data, got %v", resp)
+		}
+	})
+
+	t.Run("accepts SLO threshold query params", func(t *testing.T) {
+		rec := performRequest(router, http.MethodGet, "/v1/queues/q-cap-1/capacity-plan?max_backlog=100&max_latency_ms=5000")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("ignores unparseable SLO threshold query params", func(t *testing.T) {
+		rec := performRequest(router, http.MethodGet, "/v1/queues/q-cap-1/capacity-plan?max_backlog=not-a-number")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("got %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+	})
 }
 
 func TestListQueues_WorkspaceIsolation(t *testing.T) {

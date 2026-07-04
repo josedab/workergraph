@@ -4,6 +4,7 @@
 package rest
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/workergraph/workergraph/internal/domain"
 	"github.com/workergraph/workergraph/internal/forecast"
+	"github.com/workergraph/workergraph/internal/metrics"
 )
 
 // ListQueues handles GET /v1/queues. It returns queues filtered by environment,
@@ -271,16 +273,38 @@ func (h *Handler) QueueCapacityPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	depths, timestamps := capacityHistoryFromDataPoints(dataPoints)
+
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	state := h.currentCapacityState(ctx, depths[len(depths)-1])
+	sloThresholds := capacitySLOThresholdsFromQuery(r)
+
+	plan, err := forecast.GenerateCapacityPlan(queueID, depths, timestamps, state, sloThresholds)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "capacity planning failed")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{"data": plan})
+}
+
+// capacityHistoryFromDataPoints splits a series of metric rollups into
+// parallel backlog-depth and timestamp slices, in the order returned by
+// MetricsStore.Query.
+func capacityHistoryFromDataPoints(dataPoints []metrics.RollupPoint) ([]float64, []time.Time) {
 	depths := make([]float64, len(dataPoints))
 	timestamps := make([]time.Time, len(dataPoints))
 	for i, dp := range dataPoints {
 		depths[i] = dp.BacklogDepthAvg
 		timestamps[i] = dp.Timestamp
 	}
+	return depths, timestamps
+}
 
-	// Gather current state
-	ctx, cancel := storeCtx(r)
-	defer cancel()
+// currentCapacityState gathers the current worker count and average
+// occupancy to build the forecast.CapacityState used for capacity planning.
+func (h *Handler) currentCapacityState(ctx context.Context, currentDepth float64) forecast.CapacityState {
 	workerCount := 0
 	avgOccupancy := 0.0
 	if workers, err := h.workers.ListWorkers(ctx, domain.WorkerFilters{Limit: 100}); err == nil {
@@ -292,15 +316,19 @@ func (h *Handler) QueueCapacityPlan(w http.ResponseWriter, r *http.Request) {
 			avgOccupancy /= float64(workerCount)
 		}
 	}
-
-	state := forecast.CapacityState{
-		QueueDepth:     depths[len(depths)-1],
+	return forecast.CapacityState{
+		QueueDepth:     currentDepth,
 		WorkerCount:    workerCount,
 		AvgOccupancy:   avgOccupancy,
 		ProcessingRate: 10.0 * float64(workerCount),
 	}
+}
 
-	// Parse SLO thresholds from query params
+// capacitySLOThresholdsFromQuery parses the optional max_backlog and
+// max_latency_ms query parameters into the SLO threshold map expected by
+// forecast.GenerateCapacityPlan, silently ignoring unparseable or
+// non-positive values (same as the inline behavior it replaces).
+func capacitySLOThresholdsFromQuery(r *http.Request) map[string]float64 {
 	sloThresholds := map[string]float64{}
 	if v, err := strconv.ParseFloat(r.URL.Query().Get("max_backlog"), 64); err == nil && v > 0 {
 		sloThresholds["max_backlog_depth"] = v
@@ -308,12 +336,5 @@ func (h *Handler) QueueCapacityPlan(w http.ResponseWriter, r *http.Request) {
 	if v, err := strconv.ParseFloat(r.URL.Query().Get("max_latency_ms"), 64); err == nil && v > 0 {
 		sloThresholds["max_processing_latency_ms"] = v
 	}
-
-	plan, err := forecast.GenerateCapacityPlan(queueID, depths, timestamps, state, sloThresholds)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "capacity planning failed")
-		return
-	}
-
-	writeJSON(w, http.StatusOK, map[string]any{"data": plan})
+	return sloThresholds
 }
