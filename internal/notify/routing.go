@@ -72,8 +72,8 @@ type RoutingConfig struct {
 type AlertRouter struct {
 	mu             sync.RWMutex
 	cfg            RoutingConfig
-	alertStates    map[string]*AlertState
-	fatigueMap     map[string]*FatigueMetrics
+	fatigue        *fatigueTracker
+	alerts         *alertStateTracker
 	channelSenders map[string]ChannelSender
 }
 
@@ -102,8 +102,8 @@ func NewAlertRouter(cfg RoutingConfig) *AlertRouter {
 	}
 	return &AlertRouter{
 		cfg:            cfg,
-		alertStates:    make(map[string]*AlertState),
-		fatigueMap:     make(map[string]*FatigueMetrics),
+		fatigue:        newFatigueTracker(cfg.FatigueWindow, cfg.FlappingThreshold, cfg.AutoSnoozeDuration),
+		alerts:         newAlertStateTracker(),
 		channelSenders: make(map[string]ChannelSender),
 	}
 }
@@ -126,7 +126,7 @@ func (ar *AlertRouter) Route(ctx context.Context, envelope domain.Envelope) (*Al
 	incType := extractString(envelope.SourceMetadata, "inc_type", envelope.EventType)
 
 	// Check fatigue / snooze
-	if ar.isSnoozed(fingerprint) {
+	if ar.fatigue.isSnoozed(fingerprint) {
 		slog.Debug("alert snoozed", "fingerprint", fingerprint)
 		return &AlertRoutingResult{
 			Snoozed: true,
@@ -135,11 +135,11 @@ func (ar *AlertRouter) Route(ctx context.Context, envelope domain.Envelope) (*Al
 	}
 
 	// Track fatigue
-	ar.trackFatigue(fingerprint, severity)
+	ar.fatigue.track(fingerprint, severity)
 
 	// Check for flapping and auto-snooze
-	if ar.isFlapping(fingerprint) {
-		ar.autoSnooze(fingerprint)
+	if ar.fatigue.isFlapping(fingerprint) {
+		ar.fatigue.autoSnooze(fingerprint)
 		slog.Warn("auto-snoozed flapping alert", "fingerprint", fingerprint)
 		return &AlertRoutingResult{
 			Snoozed: true,
@@ -190,7 +190,7 @@ func (ar *AlertRouter) Route(ctx context.Context, envelope domain.Envelope) (*Al
 	sort.Strings(result.MatchedRules)
 
 	// Track alert state for escalation
-	ar.trackAlertState(envelope.EntityID, fingerprint, severity, matchedRules)
+	ar.alerts.track(envelope.EntityID, fingerprint, severity, matchedRules)
 
 	if len(sendErrors) > 0 {
 		return result, fmt.Errorf("routing: partial send failures: %s", strings.Join(sendErrors, "; "))
@@ -200,86 +200,27 @@ func (ar *AlertRouter) Route(ctx context.Context, envelope domain.Envelope) (*Al
 
 // CheckEscalations scans alert states and escalates unacknowledged alerts past SLA.
 func (ar *AlertRouter) CheckEscalations(ctx context.Context) []EscalationEvent {
-	ar.mu.Lock()
-	defer ar.mu.Unlock()
-
-	now := time.Now()
-	var escalations []EscalationEvent
-
-	for id, state := range ar.alertStates {
-		if state.Acknowledged || state.Escalated || state.Snoozed {
-			continue
-		}
-
-		rule := ar.findRuleByID(state.MatchedRule)
-		if rule == nil {
-			continue
-		}
-
-		if rule.EscalateAfter > 0 && now.Sub(state.FirstAlerted) > rule.EscalateAfter {
-			state.Escalated = true
-			escalations = append(escalations, EscalationEvent{
-				IncidentID:    id,
-				Fingerprint:   state.Fingerprint,
-				Severity:      state.Severity,
-				OriginalRule:  rule.ID,
-				EscalateTo:    rule.EscalateTo,
-				ElapsedTime:   now.Sub(state.FirstAlerted),
-				EscalatedAt:   now,
-			})
-		}
-	}
-
-	return escalations
+	return ar.alerts.checkEscalations(ar.findRuleByID)
 }
 
 // AcknowledgeAlert marks an alert as acknowledged, preventing escalation.
 func (ar *AlertRouter) AcknowledgeAlert(incidentID string) bool {
-	ar.mu.Lock()
-	defer ar.mu.Unlock()
-	state, ok := ar.alertStates[incidentID]
-	if !ok {
-		return false
-	}
-	state.Acknowledged = true
-	return true
+	return ar.alerts.acknowledge(incidentID)
 }
 
 // SnoozeAlert manually snoozes an alert fingerprint for the given duration.
 func (ar *AlertRouter) SnoozeAlert(fingerprint string, duration time.Duration) {
-	ar.mu.Lock()
-	defer ar.mu.Unlock()
-	ar.fatigueMap[fingerprint] = &FatigueMetrics{
-		Fingerprint: fingerprint,
-		SnoozeUntil: time.Now().Add(duration),
-		IsFlapping:  false,
-	}
+	ar.fatigue.snooze(fingerprint, duration)
 }
 
 // GetFatigueMetrics returns fatigue metrics for a fingerprint.
 func (ar *AlertRouter) GetFatigueMetrics(fingerprint string) (*FatigueMetrics, bool) {
-	ar.mu.RLock()
-	defer ar.mu.RUnlock()
-	m, ok := ar.fatigueMap[fingerprint]
-	if !ok {
-		return nil, false
-	}
-	cp := *m
-	return &cp, true
+	return ar.fatigue.get(fingerprint)
 }
 
 // ListAlertStates returns all tracked alert states.
 func (ar *AlertRouter) ListAlertStates() []AlertState {
-	ar.mu.RLock()
-	defer ar.mu.RUnlock()
-	result := make([]AlertState, 0, len(ar.alertStates))
-	for _, s := range ar.alertStates {
-		result = append(result, *s)
-	}
-	sort.Slice(result, func(i, j int) bool {
-		return result[i].LastAlerted.After(result[j].LastAlerted)
-	})
-	return result
+	return ar.alerts.list()
 }
 
 // RunEscalationLoop periodically checks for alerts needing escalation.
@@ -359,94 +300,6 @@ func (ar *AlertRouter) defaultRouting(severity string) []AdvancedRoutingRule {
 		Name:     "Default Routing",
 		Channels: channels,
 	}}
-}
-
-func (ar *AlertRouter) trackFatigue(fingerprint, severity string) {
-	ar.mu.Lock()
-	defer ar.mu.Unlock()
-
-	now := time.Now()
-	m, ok := ar.fatigueMap[fingerprint]
-	if !ok {
-		ar.fatigueMap[fingerprint] = &FatigueMetrics{
-			Fingerprint: fingerprint,
-			AlertCount:  1,
-			WindowStart: now,
-			TriggerCount: 1,
-		}
-		return
-	}
-
-	if now.Sub(m.WindowStart) > ar.cfg.FatigueWindow {
-		m.AlertCount = 1
-		m.WindowStart = now
-		m.TriggerCount = 1
-		m.ResolveCount = 0
-		m.IsFlapping = false
-	} else {
-		m.AlertCount++
-		m.TriggerCount++
-	}
-}
-
-func (ar *AlertRouter) isFlapping(fingerprint string) bool {
-	ar.mu.RLock()
-	defer ar.mu.RUnlock()
-	m, ok := ar.fatigueMap[fingerprint]
-	if !ok {
-		return false
-	}
-	return m.AlertCount >= ar.cfg.FlappingThreshold
-}
-
-func (ar *AlertRouter) isSnoozed(fingerprint string) bool {
-	ar.mu.RLock()
-	defer ar.mu.RUnlock()
-	m, ok := ar.fatigueMap[fingerprint]
-	if !ok {
-		return false
-	}
-	if m.SnoozeUntil.IsZero() {
-		return false
-	}
-	return time.Now().Before(m.SnoozeUntil)
-}
-
-func (ar *AlertRouter) autoSnooze(fingerprint string) {
-	ar.mu.Lock()
-	defer ar.mu.Unlock()
-	m, ok := ar.fatigueMap[fingerprint]
-	if !ok {
-		return
-	}
-	m.IsFlapping = true
-	m.SnoozeUntil = time.Now().Add(ar.cfg.AutoSnoozeDuration)
-}
-
-func (ar *AlertRouter) trackAlertState(incidentID, fingerprint, severity string, rules []AdvancedRoutingRule) {
-	ar.mu.Lock()
-	defer ar.mu.Unlock()
-
-	now := time.Now()
-	state, ok := ar.alertStates[incidentID]
-	if !ok {
-		ruleID := ""
-		if len(rules) > 0 {
-			ruleID = rules[0].ID
-		}
-		ar.alertStates[incidentID] = &AlertState{
-			IncidentID:   incidentID,
-			Fingerprint:  fingerprint,
-			Severity:     severity,
-			FirstAlerted: now,
-			LastAlerted:  now,
-			AlertCount:   1,
-			MatchedRule:  ruleID,
-		}
-		return
-	}
-	state.LastAlerted = now
-	state.AlertCount++
 }
 
 func (ar *AlertRouter) findRuleByID(id string) *AdvancedRoutingRule {
