@@ -258,90 +258,108 @@ func (ac *AdaptiveComputer) ComputeAll(ctx context.Context) error {
 			ac.buffers[s.ID] = buf
 		}
 
-		// Determine effective target (adaptive or configured)
-		target := s.Target
-		if baseline, ok := ac.baselines[s.ID]; ok && baseline.AdaptiveTarget > 0 {
-			target = baseline.AdaptiveTarget
-		}
-
+		target := ac.effectiveTarget(s)
 		compliant := value <= target
 		buf.Add(now, value, compliant)
 
 		// Update baseline from historical data
 		ac.updateBaseline(s.ID, buf, now)
 
-		// Compute SLI/budget for each window
-		if ac.results[s.ID] == nil {
-			ac.results[s.ID] = make(map[string]domain.SLI)
-		}
-		if ac.budgets[s.ID] == nil {
-			ac.budgets[s.ID] = make(map[string]domain.ErrorBudget)
-		}
-
-		for _, w := range ac.windows {
-			windowStart := now.Add(-w.Duration)
-			complianceRate := buf.ComplianceRate(windowStart)
-
-			totalBudget := 1.0 - (target / 100.0)
-			if totalBudget <= 0 {
-				totalBudget = 0.1 // 10% default error budget
-			}
-			consumed := 1.0 - complianceRate
-			remaining := totalBudget - consumed
-			if remaining < 0 {
-				remaining = 0
-			}
-			burnRate := 0.0
-			if totalBudget > 0 {
-				burnRate = consumed / totalBudget
-			}
-
-			status := domain.SLOStatus(remaining, totalBudget)
-
-			ac.results[s.ID][w.Name] = domain.SLI{
-				SLOID:      s.ID,
-				Value:      value,
-				Target:     target,
-				Compliant:  compliant,
-				Window:     w.Name,
-				MeasuredAt: now,
-			}
-
-			ac.budgets[s.ID][w.Name] = domain.ErrorBudget{
-				SLOID:           s.ID,
-				TotalBudget:     totalBudget,
-				ConsumedBudget:  consumed,
-				RemainingBudget: remaining,
-				BurnRate:        burnRate,
-				Status:          status,
-				MeasuredAt:      now,
-			}
-		}
-
-		// Check burn-rate alerts
-		for _, alert := range ac.burnAlerts {
-			windowStart := now.Add(-alert.Window)
-			complianceRate := buf.ComplianceRate(windowStart)
-			errorRate := 1.0 - complianceRate
-			budgetConsumed := errorRate
-
-			if budgetConsumed >= alert.BudgetPercent {
-				newBreaches = append(newBreaches, SLOBreach{
-					SLOID:      s.ID,
-					SLOName:    s.Name,
-					AlertName:  alert.Name,
-					BurnRate:   budgetConsumed / alert.BudgetPercent,
-					Consumed:   budgetConsumed * 100,
-					Window:     alert.Window.String(),
-					Severity:   alert.Severity,
-					DetectedAt: now,
-				})
-			}
-		}
+		ac.recordWindowedResults(s.ID, value, target, compliant, buf, now)
+		newBreaches = append(newBreaches, ac.detectBurnRateBreaches(s, buf, now)...)
 	}
 
 	ac.breaches = newBreaches
 	return nil
+}
+
+// effectiveTarget returns s's adaptive target if a baseline has been
+// learned for it, otherwise its configured target. Callers must hold ac.mu
+// (matches ComputeAll's existing locking around baselines).
+func (ac *AdaptiveComputer) effectiveTarget(s domain.SLO) float64 {
+	target := s.Target
+	if baseline, ok := ac.baselines[s.ID]; ok && baseline.AdaptiveTarget > 0 {
+		target = baseline.AdaptiveTarget
+	}
+	return target
+}
+
+// recordWindowedResults computes and stores the SLI and error budget for
+// sloID across every configured evaluation window. Callers must hold ac.mu.
+func (ac *AdaptiveComputer) recordWindowedResults(sloID string, value, target float64, compliant bool, buf *RingBuffer, now time.Time) {
+	if ac.results[sloID] == nil {
+		ac.results[sloID] = make(map[string]domain.SLI)
+	}
+	if ac.budgets[sloID] == nil {
+		ac.budgets[sloID] = make(map[string]domain.ErrorBudget)
+	}
+
+	for _, w := range ac.windows {
+		windowStart := now.Add(-w.Duration)
+		complianceRate := buf.ComplianceRate(windowStart)
+
+		totalBudget := 1.0 - (target / 100.0)
+		if totalBudget <= 0 {
+			totalBudget = 0.1 // 10% default error budget
+		}
+		consumed := 1.0 - complianceRate
+		remaining := totalBudget - consumed
+		if remaining < 0 {
+			remaining = 0
+		}
+		burnRate := 0.0
+		if totalBudget > 0 {
+			burnRate = consumed / totalBudget
+		}
+
+		status := domain.SLOStatus(remaining, totalBudget)
+
+		ac.results[sloID][w.Name] = domain.SLI{
+			SLOID:      sloID,
+			Value:      value,
+			Target:     target,
+			Compliant:  compliant,
+			Window:     w.Name,
+			MeasuredAt: now,
+		}
+
+		ac.budgets[sloID][w.Name] = domain.ErrorBudget{
+			SLOID:           sloID,
+			TotalBudget:     totalBudget,
+			ConsumedBudget:  consumed,
+			RemainingBudget: remaining,
+			BurnRate:        burnRate,
+			Status:          status,
+			MeasuredAt:      now,
+		}
+	}
+}
+
+// detectBurnRateBreaches evaluates s's configured burn-rate alerts against
+// buf and returns any whose consumed budget has crossed the alert's
+// threshold. Callers must hold ac.mu.
+func (ac *AdaptiveComputer) detectBurnRateBreaches(s domain.SLO, buf *RingBuffer, now time.Time) []SLOBreach {
+	var breaches []SLOBreach
+	for _, alert := range ac.burnAlerts {
+		windowStart := now.Add(-alert.Window)
+		complianceRate := buf.ComplianceRate(windowStart)
+		errorRate := 1.0 - complianceRate
+		budgetConsumed := errorRate
+
+		if budgetConsumed >= alert.BudgetPercent {
+			breaches = append(breaches, SLOBreach{
+				SLOID:      s.ID,
+				SLOName:    s.Name,
+				AlertName:  alert.Name,
+				BurnRate:   budgetConsumed / alert.BudgetPercent,
+				Consumed:   budgetConsumed * 100,
+				Window:     alert.Window.String(),
+				Severity:   alert.Severity,
+				DetectedAt: now,
+			})
+		}
+	}
+	return breaches
 }
 
 func (ac *AdaptiveComputer) updateBaseline(sloID string, buf *RingBuffer, now time.Time) {
