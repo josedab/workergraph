@@ -16,6 +16,6 @@
     "url": "https://github.com/workergraph/workergraph"
   },
   "devDependencies": {
-    "typescript": "^5.0.0"
+    "typescript": "^7.0.2"
   }
 }
